@@ -66,7 +66,12 @@ jest.mock('@/ui-component/button/RBACButtons', () => {
     }
     return { PermissionButton: gate('button'), StyledPermissionButton: gate('button'), PermissionIconButton: gate('button') }
 })
-jest.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ hasPermission: () => true }) }))
+const mockAuth = { update: true }
+jest.mock('@/hooks/useAuth', () => ({
+    useAuth: () => ({
+        hasPermission: (permissionId) => (String(permissionId).includes('chatflows:update') ? mockAuth.update : true)
+    })
+}))
 jest.mock('react-redux', () => ({ useSelector: (selector) => selector({ customization: { isDarkMode: false } }) }))
 jest.mock('@/ui-component/button/FlowListMenu', () => ({ __esModule: true, default: () => null }))
 
@@ -110,6 +115,7 @@ let root
 beforeEach(async () => {
     localStorage.clear()
     jest.clearAllMocks()
+    mockAuth.update = true
     harnessesApi.listHarnesses.mockResolvedValue({ data: teams })
     harnessesApi.updateHarnessCategory.mockResolvedValue({ data: teams[0] })
     container = document.createElement('div')
@@ -221,6 +227,22 @@ it('shows the Query Lab path from the harness list', async () => {
     expect(queryLabHrefs()).toEqual(expect.arrayContaining(expected))
     await act(async () => fireEvent.click(within(container).getByTitle('List View')))
     expect(queryLabHrefs()).toEqual(expect.arrayContaining(expected))
+})
+
+it('keeps Query Lab closed for a viewer without update permission', async () => {
+    mockAuth.update = false
+    await act(async () => root.render(createElement(Harnesses)))
+    expect(container.textContent).toContain('Changing Query Lab needs update permission.')
+    const queryLabButtons = () => [...container.querySelectorAll('button')].filter((button) => button.textContent === 'Query Lab')
+    expect(queryLabButtons().length).toBeGreaterThan(0)
+    for (const button of queryLabButtons()) {
+        expect(button.disabled).toBe(true)
+        expect(button.getAttribute('title')).toBe('Changing Query Lab needs update permission.')
+    }
+    expect([...container.querySelectorAll('a')].filter((link) => link.textContent === 'Query Lab')).toHaveLength(0)
+    await act(async () => fireEvent.click(within(container).getByTitle('List View')))
+    expect([...container.querySelectorAll('a')].filter((link) => link.textContent === 'Query Lab')).toHaveLength(0)
+    for (const button of queryLabButtons()) expect(button.disabled).toBe(true)
 })
 
 it('keeps card actions above the harness name', () => {

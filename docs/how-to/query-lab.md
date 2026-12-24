@@ -1,6 +1,6 @@
 # Query Lab
 
-Query Lab is an opt-in mode inside Harness Studio, beside **Canvas**. It is not a left-menu page. Open a saved harness from the Agent Team list, or choose **Query Lab** on that harness, then use **Canvas | Query Lab**. A new unsaved harness cannot open Query Lab yet: save it first, and add a specialist if it has none. Query Lab stays off until you enable it.
+Query Lab is an opt-in mode inside Harness Studio, beside **Canvas**. It is not a left-menu page. Open a saved harness from the Agent Team list, or choose **Query Lab** on that harness, then use **Canvas | Query Lab**. A new unsaved harness cannot open Query Lab yet: save it first, and add a specialist if it has none. Query Lab stays off until you enable it. Changing Query Lab needs update permission. A viewer without that permission can still open the harness, and the Query Lab buttons on the Agent Team list and the saved harness page stay closed.
 
 It helps harness builders inspect PostgreSQL, Snowflake and Salesforce catalogs, choose tables, partitioned tables, views, and materialized views for each specialist, and request bounded model suggestions before applying changes to the harness graph.
 
@@ -196,7 +196,7 @@ Before any graph change takes effect, select **Preview sync** and review **Sync 
 -   **Shared pin-free node with unmapped consumer:** if a shared `PostgreSQL (MCP)` node still has another unmapped consumer, Query Lab clones the node for the managed specialist rather than silently adopting the manual selection.
 -   **Shared pin-free node with diverging scopes:** if two specialists share one `PostgreSQL (MCP)` node with different scopes and no saved pinned queries, **Sync preview** offers an explicit **Split by scope** confirmation that clones the node and rewires only the listed specialist(s).
 -   **Shared node with pinned queries (`409 SHARED_NODE_HAS_PINS`):** if a shared `PostgreSQL (MCP)` node already has saved pinned queries, Query Lab refuses automatic splitting and explains how to separate connections or migrate pins first.
--   **Two-stage save:** **Apply mapping changes** updates the local canvas and marks it dirty (`Applied changes need Save`); **Save harness** uses the standard Harness Studio save and draft/publish lifecycle. Specialists inherit their mapped scopes at runtime once saved (for Draft testing) and published (for Live traffic and Dashflows).
+-   **Two-stage save:** **Apply mapping changes** updates the local canvas and marks it dirty (`Applied changes need Save`); **Save harness** uses the standard Harness Studio save and draft/publish lifecycle. Specialists inherit their mapped scopes at runtime once saved (for Draft testing) and published (for Live traffic and Dashflows). After mapping changes are applied, save the harness, then publish from the header so Live uses the saved tables. Dashflows can use those published tables only for an eligible PostgreSQL source after team-dataset approval.
 
 ## Requesting bounded model suggestions
 

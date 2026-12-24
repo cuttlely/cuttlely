@@ -362,6 +362,11 @@ describe('QueryLabModeSwitch & QueryLabWorkbench UI', () => {
             byTestId(container, 'ql-apply-mapping-changes').click()
         })
         expect(onApplyGraphUpdate).toHaveBeenCalledTimes(1)
+        expect(container.querySelector('[data-testid="ql-applied-needs-save"]')).not.toBeNull()
+        expect(byTestId(container, 'ql-workbench-status').textContent).toMatch(/Save the harness/)
+        expect(byTestId(container, 'ql-workbench-status').textContent).toMatch(/Live uses the saved tables/)
+        expect(byTestId(container, 'ql-workbench-status').textContent).not.toMatch(/Dashflows/)
+        expect(container.textContent).not.toContain('Live and Dashflows use the saved tables')
         const updated = onApplyGraphUpdate.mock.calls[0][0].nodes
         expect(updated[0].data).toMatchObject({
             name: tool,
@@ -531,6 +536,10 @@ describe('QueryLabModeSwitch & QueryLabWorkbench UI', () => {
         })
         expect(onApplyGraphUpdate).toHaveBeenCalledTimes(1)
         expect(container.querySelector('[data-testid="ql-applied-needs-save"]')).not.toBeNull()
+        expect(byTestId(container, 'ql-workbench-status').textContent).toMatch(/Save the harness/)
+        expect(byTestId(container, 'ql-workbench-status').textContent).toMatch(/Live uses the saved tables/)
+        expect(byTestId(container, 'ql-workbench-status').textContent).toMatch(/eligible PostgreSQL source after team-dataset approval/)
+        expect(container.textContent).not.toContain('Live and Dashflows use the saved tables')
 
         const saveBtn = container.querySelector('[data-testid="ql-save-harness"]')
         await act(async () => {

@@ -16,7 +16,8 @@ import {
     QUERY_LAB_MAPPING_EXPLAIN,
     QUERY_LAB_NO_SPECIALIST,
     QUERY_LAB_ORDERED_PATH,
-    QUERY_LAB_SCOPE_EXPLAIN
+    QUERY_LAB_SCOPE_EXPLAIN,
+    queryLabAppliedSavePublish
 } from './copy'
 
 const connectionDialects = { postgreSQLMCP: 'postgres', snowflakeQueryLab: 'snowflake', salesforceQueryLab: 'soql' }
@@ -237,7 +238,7 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
                 <Typography variant='body2' color='text.secondary' sx={{ mt: 0.5 }} data-testid='ql-mapping-scope-explain'>
                     {QUERY_LAB_MAPPING_EXPLAIN} {QUERY_LAB_SCOPE_EXPLAIN}
                 </Typography>
-                <Typography variant='body2' color='text.secondary' sx={{ mt: 0.5 }}>
+                <Typography variant='body2' color='text.secondary' sx={{ mt: 0.5 }} data-testid='ql-workbench-status'>
                     {ql.specialists.length === 0
                         ? QUERY_LAB_NO_SPECIALIST
                         : interactionBlocked
@@ -245,7 +246,9 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
                         : pendingSelectionEdits
                         ? QUERY_LAB_CHECKED_TABLES_EXPLAIN
                         : ql.appliedNeedsSave
-                        ? 'Save the harness. Then publish from the header so Live and Dashflows use the saved tables.'
+                        ? queryLabAppliedSavePublish({
+                              postgresSource: Boolean(ql.activePostgresNode && !ql.activePostgresNode.requiresManagedScope)
+                          })
                         : 'Pick a specialist and inspect its tables. Select only the data it needs. Browsing reads the catalog without sampling business rows.'}
                 </Typography>
                 {ql.specialists.length === 0 && (

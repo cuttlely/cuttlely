@@ -17,6 +17,17 @@ export const QUERY_LAB_INHERITED_EXPLAIN =
 export const QUERY_LAB_CHECKED_TABLES_EXPLAIN =
     'The checked tables are what this specialist may read. Apply mapping changes writes that selection.'
 
+export const QUERY_LAB_UPDATE_PERMISSION = 'Changing Query Lab needs update permission.'
+
+export const QUERY_LAB_APPLIED_SAVE_PUBLISH = 'Save the harness. Then publish from the header so Live uses the saved tables.'
+
+export const QUERY_LAB_APPLIED_DASHFLOWS =
+    'Dashflows can use those published tables only for an eligible PostgreSQL source after team-dataset approval.'
+
+export function queryLabAppliedSavePublish({ postgresSource = false } = {}) {
+    return postgresSource ? `${QUERY_LAB_APPLIED_SAVE_PUBLISH} ${QUERY_LAB_APPLIED_DASHFLOWS}` : QUERY_LAB_APPLIED_SAVE_PUBLISH
+}
+
 export const QUERY_LAB_NO_SPECIALIST =
     'Query Lab needs a specialist. Add one here, then connect a database node on Canvas. Query Lab does not create a specialist unless you ask.'
 

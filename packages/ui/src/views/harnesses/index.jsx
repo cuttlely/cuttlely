@@ -30,6 +30,7 @@ import { t } from '@/i18n'
 import TryTheDemo from '@/ui-component/flow/TryTheDemo'
 import { HARNESS_LABEL } from '@/ui-component/flow/buildChoices'
 import useApi from '@/hooks/useApi'
+import { useAuth } from '@/hooks/useAuth'
 import { useWorkspaceUi } from '@/views/workspace-ui/preference'
 import { teamRunPath } from '@/views/workspace-ui/navigation'
 import {
@@ -43,7 +44,7 @@ import {
     harnessNodeImages
 } from '@/utils/harnessCard'
 import { HARNESS_CATEGORY_PERMISSION } from '@/utils/flowCategoryPermission'
-import { QUERY_LAB_LIST_PATH, queryLabCanvasPath } from '@/views/canvas/queryLab/copy'
+import { QUERY_LAB_LIST_PATH, QUERY_LAB_UPDATE_PERMISSION, queryLabCanvasPath } from '@/views/canvas/queryLab/copy'
 import { baseURL } from '@/store/constant'
 
 import { IconLayoutGrid, IconList, IconPlus, IconTag, IconTemplate, IconTrash } from '@tabler/icons-react'
@@ -59,6 +60,8 @@ const actionButtonSx = {
 
 const Harnesses = () => {
     const navigate = useNavigate()
+    const { hasPermission } = useAuth()
+    const canChangeQueryLab = hasPermission('chatflows:update')
     const { enabled } = useWorkspaceUi()
     const openPath = (harness) =>
         enabled && harness.chatflowId && !harness.orphaned
@@ -101,11 +104,22 @@ const Harnesses = () => {
 
     const renderRowActions = (harness) => (
         <>
-            {harness.chatflowId && !harness.orphaned && (
+            {harness.chatflowId && !harness.orphaned && canChangeQueryLab && (
                 <Button
                     component={Link}
                     to={queryLabCanvasPath(harness.chatflowId, { openLab: true })}
                     size='small'
+                    onClick={(event) => event.stopPropagation()}
+                    data-testid={`harness-query-lab-${harness.chatflowId}`}
+                >
+                    Query Lab
+                </Button>
+            )}
+            {harness.chatflowId && !harness.orphaned && !canChangeQueryLab && (
+                <Button
+                    size='small'
+                    disabled
+                    title={QUERY_LAB_UPDATE_PERMISSION}
                     onClick={(event) => event.stopPropagation()}
                     data-testid={`harness-query-lab-${harness.chatflowId}`}
                 >
@@ -234,7 +248,9 @@ const Harnesses = () => {
                     search={search}
                     onSearchChange={(value) => setSearch(value)}
                     searchPlaceholder='Search harnesses'
-                    description={`An agent team you can run from this page and call by name from a chatflow. ${QUERY_LAB_LIST_PATH}`}
+                    description={`An agent team you can run from this page and call by name from a chatflow. ${QUERY_LAB_LIST_PATH}${
+                        canChangeQueryLab ? '' : ` ${QUERY_LAB_UPDATE_PERMISSION}`
+                    }`}
                 >
                     <ToggleButtonGroup
                         sx={{ borderRadius: 2, maxHeight: 40, flexShrink: 0 }}

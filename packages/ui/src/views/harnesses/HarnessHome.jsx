@@ -7,6 +7,7 @@ import { Alert, Box, Button, Chip, Paper, Stack, TextField, Typography } from '@
 import QueryEvidence from './QueryEvidence'
 import harnessesApi from '@/api/harnesses'
 import useApi from '@/hooks/useApi'
+import { useAuth } from '@/hooks/useAuth'
 import ViewHeader from '@/layout/MainLayout/ViewHeader'
 import MainCard from '@/ui-component/cards/MainCard'
 import { StyledPermissionButton } from '@/ui-component/button/RBACButtons'
@@ -20,7 +21,7 @@ import { teamRunPath } from '@/views/workspace-ui/navigation'
 import { useWorkspaceUi } from '@/views/workspace-ui/preference'
 import HarnessSchedule from './HarnessSchedule'
 import { harnessOpenProblem } from '@/utils/harnessCard'
-import { QUERY_LAB_LIST_PATH, queryLabCanvasPath } from '@/views/canvas/queryLab/copy'
+import { QUERY_LAB_LIST_PATH, QUERY_LAB_UPDATE_PERMISSION, queryLabCanvasPath } from '@/views/canvas/queryLab/copy'
 
 const STATUS_COLOR = {
     succeeded: 'success',
@@ -57,6 +58,8 @@ function latencyLabel(run) {
 const HarnessHome = () => {
     const { name } = useParams()
     const navigate = useNavigate()
+    const { hasPermission } = useAuth()
+    const canChangeQueryLab = hasPermission('chatflows:update')
     const { enabled } = useWorkspaceUi()
     const [query, setQuery] = useSearchParams()
     const selectedId = query.get('run')
@@ -237,7 +240,7 @@ const HarnessHome = () => {
                     >
                         Open canvas
                     </Button>
-                    {harness?.chatflowId && (
+                    {harness?.chatflowId && canChangeQueryLab && (
                         <Button
                             variant='outlined'
                             onClick={() => navigate(queryLabCanvasPath(harness.chatflowId, { openLab: true }))}
@@ -246,6 +249,22 @@ const HarnessHome = () => {
                         >
                             Query Lab
                         </Button>
+                    )}
+                    {harness?.chatflowId && !canChangeQueryLab && (
+                        <Button
+                            variant='outlined'
+                            disabled
+                            title={QUERY_LAB_UPDATE_PERMISSION}
+                            sx={{ borderRadius: 2, height: 40 }}
+                            data-testid='harness-home-query-lab'
+                        >
+                            Query Lab
+                        </Button>
+                    )}
+                    {harness?.chatflowId && !canChangeQueryLab && (
+                        <Typography variant='body2' color='text.secondary' data-testid='harness-home-query-lab-permission'>
+                            {QUERY_LAB_UPDATE_PERMISSION}
+                        </Typography>
                     )}
                 </ViewHeader>
                 {harnessApi.error && <Alert severity='error'>Could not load this harness.</Alert>}

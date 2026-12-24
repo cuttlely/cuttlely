@@ -1,4 +1,6 @@
 import {
+    QUERY_LAB_APPLIED_DASHFLOWS,
+    QUERY_LAB_APPLIED_SAVE_PUBLISH,
     QUERY_LAB_CHECKED_TABLES_EXPLAIN,
     QUERY_LAB_CONTRACT_EXPLAIN,
     QUERY_LAB_INHERITED_EXPLAIN,
@@ -7,6 +9,8 @@ import {
     QUERY_LAB_NO_SPECIALIST,
     QUERY_LAB_ORDERED_PATH,
     QUERY_LAB_SCOPE_EXPLAIN,
+    QUERY_LAB_UPDATE_PERMISSION,
+    queryLabAppliedSavePublish,
     queryLabCanvasPath,
     queryLabMissingReason,
     queryLabRequestedFromSearch
@@ -39,5 +43,21 @@ describe('Query Lab novice copy', () => {
         expect(queryLabCanvasPath('abc 1', { openLab: true })).toBe('/harnesscanvas/abc%201?studio=queryLab')
         expect(queryLabRequestedFromSearch('?studio=queryLab')).toBe(true)
         expect(queryLabRequestedFromSearch('')).toBe(false)
+    })
+
+    test('says changing Query Lab needs update permission', () => {
+        expect(QUERY_LAB_UPDATE_PERMISSION).toBe('Changing Query Lab needs update permission.')
+    })
+
+    test('keeps save and publish clear and qualifies Dashflows for PostgreSQL', () => {
+        expect(QUERY_LAB_APPLIED_SAVE_PUBLISH).toMatch(/Save the harness/)
+        expect(QUERY_LAB_APPLIED_SAVE_PUBLISH).toMatch(/publish from the header so Live uses the saved tables/)
+        expect(QUERY_LAB_APPLIED_SAVE_PUBLISH).not.toMatch(/Dashflows/)
+        expect(queryLabAppliedSavePublish()).toBe(QUERY_LAB_APPLIED_SAVE_PUBLISH)
+        expect(queryLabAppliedSavePublish({ postgresSource: true })).toBe(
+            `${QUERY_LAB_APPLIED_SAVE_PUBLISH} ${QUERY_LAB_APPLIED_DASHFLOWS}`
+        )
+        expect(QUERY_LAB_APPLIED_DASHFLOWS).toMatch(/eligible PostgreSQL source after team-dataset approval/)
+        expect(queryLabAppliedSavePublish({ postgresSource: true })).not.toMatch(/Live and Dashflows use the saved tables/)
     })
 })
