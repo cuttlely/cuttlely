@@ -53,6 +53,7 @@ jest.mock('@/ui-component/dialog/ViewLeadsDialog', () => () => null)
 jest.mock('@/ui-component/dialog/ExportAsTemplateDialog', () => () => null)
 jest.mock('@/views/vectorstore/UpsertHistoryDialog', () => () => null)
 jest.mock('@/ui-component/dialog/ChatflowConfigurationDialog', () => () => null)
+jest.mock('@/views/harnesses/HarnessScheduleDialog', () => () => null)
 jest.mock('@/views/canvas/VersionHistoryDrawer', () => () => null)
 jest.mock('@/views/canvas/PublishDialog', () => () => null)
 jest.mock('@/ui-component/editor/CodeEditor', () => {

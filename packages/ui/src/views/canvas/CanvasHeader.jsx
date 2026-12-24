@@ -43,6 +43,7 @@ import CanvasWorkspaceMenu from '@/views/workspace-ui/CanvasWorkspaceMenu'
 import PublishDialog from '@/views/canvas/PublishDialog'
 import QueryLabModeSwitch from './queryLab/QueryLabModeSwitch'
 import EditCanvasJsonDialog from './EditCanvasJsonDialog'
+import HarnessScheduleDialog from '@/views/harnesses/HarnessScheduleDialog'
 import { canvasKindFromFlags, serializeEditableCanvas } from './editCanvasJson'
 
 // API
@@ -280,6 +281,7 @@ const CanvasHeader = ({
     const [scheduleCanEnable, setScheduleCanEnable] = useState(false)
     const [scheduleCanEnableReason, setScheduleCanEnableReason] = useState('')
     const [scheduleStatusLoaded, setScheduleStatusLoaded] = useState(false)
+    const [harnessScheduleOpen, setHarnessScheduleOpen] = useState(false)
 
     const isScheduleFlow = useMemo(() => {
         if (!chatflow?.flowData || !isAgentflowV2) return false
@@ -296,6 +298,10 @@ const CanvasHeader = ({
         setSettingsOpen(false)
         if (setting === 'importAndVerify') {
             setImportVerifyOpen(true)
+            return
+        }
+        if (setting === 'harnessSchedule') {
+            if (isHarnessCanvas && chatflow?.id && chatflow?.name) setHarnessScheduleOpen(true)
             return
         }
 
@@ -1252,6 +1258,9 @@ const CanvasHeader = ({
                 onCancel={() => setChatflowConfigurationDialogOpen(false)}
                 isAgentCanvas={isAgentCanvas}
             />
+            {isHarnessCanvas && chatflow?.id ? (
+                <HarnessScheduleDialog open={harnessScheduleOpen} name={chatflow.name} onClose={() => setHarnessScheduleOpen(false)} />
+            ) : null}
             {canEditJson && (
                 <EditCanvasJsonDialog
                     open={editJsonOpen}
