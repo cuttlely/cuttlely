@@ -12,6 +12,10 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 -   Query Lab is easier to find from the agent team list and a new harness. The workbench names the ordered path, explains mapping, scope, semantic contracts and **Inherited**, and says when a specialist or a save is still missing. An applied empty managed scope means the specialist may read nothing. An older unrestricted connection with no checked tables can still read every readable table until a managed selection is applied. Query Lab stays optional and off unless enabled.
 
+### Fixed
+
+-   Agent team cards keep Query Lab and the other card actions above a long harness name, including on narrow cards.
+
 ## [2.7.1] - 2026-12-24
 
 ### Added

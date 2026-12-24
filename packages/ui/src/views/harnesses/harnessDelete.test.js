@@ -29,7 +29,7 @@ jest.mock('@/ui-component/cards/MainCard', () => ({
 }))
 jest.mock('@/ui-component/cards/ItemCard', () => ({
     __esModule: true,
-    default: ({ data }) => require('react').createElement('article', null, `${data.name} ${data.description}`)
+    default: ({ data, headerActions }) => require('react').createElement('article', null, headerActions, `${data.name} ${data.description}`)
 }))
 jest.mock('@/ui-component/flow/WhichFlow', () => ({ __esModule: true, default: () => null }))
 jest.mock('@/ui-component/flow/TryTheDemo', () => ({ __esModule: true, default: () => null }))

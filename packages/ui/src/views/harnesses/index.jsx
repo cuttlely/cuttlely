@@ -334,7 +334,7 @@ const Harnesses = () => {
                 ) : (
                     <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 2 }}>
                         {harnesses.map((harness) => (
-                            <Box key={rowId(harness)} sx={{ position: 'relative' }}>
+                            <Box key={rowId(harness)}>
                                 <ItemCard
                                     data={{
                                         name: harness.name,
@@ -344,11 +344,9 @@ const Harnesses = () => {
                                     }}
                                     images={images[rowId(harness)]}
                                     categories={harnessCategories(harness)}
+                                    headerActions={renderRowActions(harness)}
                                     onClick={() => navigate(openPath(harness))}
                                 />
-                                <Stack direction='row' sx={{ position: 'absolute', top: 8, right: 8 }}>
-                                    {renderRowActions(harness)}
-                                </Stack>
                             </Box>
                         ))}
                     </Box>

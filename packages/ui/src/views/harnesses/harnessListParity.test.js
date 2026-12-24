@@ -33,11 +33,12 @@ jest.mock('@/ui-component/cards/MainCard', () => ({
 }))
 jest.mock('@/ui-component/cards/ItemCard', () => ({
     __esModule: true,
-    default: ({ data, images, categories }) => {
+    default: ({ data, images, categories, headerActions }) => {
         const React = require('react')
         return React.createElement(
             'article',
             null,
+            headerActions ? React.createElement('div', { 'data-testid': 'item-card-header-actions' }, headerActions) : null,
             `${data.name} ${data.description}`,
             ...(images || []).map((image) => React.createElement('img', { key: image.imageSrc, src: image.imageSrc, alt: image.label })),
             ...(categories || []).map((tag) => React.createElement('span', { key: tag, 'data-chip': tag }, tag))
@@ -208,18 +209,26 @@ it('builds node icons and chips from the stored record without failing on old sh
     expect(harnessCategories({})).toEqual([])
 })
 
-it('shows the Query Lab path from the harness list', () => {
+it('shows the Query Lab path from the harness list', async () => {
     expect(container.textContent).toMatch(/Canvas \| Query Lab/)
     expect(container.textContent).toMatch(/must be saved, and it needs a specialist/)
-    const hrefs = [...container.querySelectorAll('a')]
-        .filter((link) => link.textContent === 'Query Lab')
-        .map((link) => link.getAttribute('href'))
-    expect(hrefs).toEqual(
-        expect.arrayContaining([
-            '/harnesscanvas/11111111-1111-4111-8111-111111111111?studio=queryLab',
-            '/harnesscanvas/33333333-3333-4333-8333-333333333333?studio=queryLab'
-        ])
-    )
+    const queryLabHrefs = () =>
+        [...container.querySelectorAll('a')].filter((link) => link.textContent === 'Query Lab').map((link) => link.getAttribute('href'))
+    const expected = [
+        '/harnesscanvas/11111111-1111-4111-8111-111111111111?studio=queryLab',
+        '/harnesscanvas/33333333-3333-4333-8333-333333333333?studio=queryLab'
+    ]
+    expect(queryLabHrefs()).toEqual(expect.arrayContaining(expected))
+    await act(async () => fireEvent.click(within(container).getByTitle('List View')))
+    expect(queryLabHrefs()).toEqual(expect.arrayContaining(expected))
+})
+
+it('keeps card actions above the harness name', () => {
+    const article = [...container.querySelectorAll('article')].find((card) => card.textContent.includes('ZZ-TEST-alpha'))
+    const actions = article.querySelector('[data-testid="item-card-header-actions"]')
+    expect(actions).toBeTruthy()
+    expect(actions.querySelector('a')?.textContent).toBe('Query Lab')
+    expect(article.textContent.indexOf('Query Lab')).toBeLessThan(article.textContent.indexOf('ZZ-TEST-alpha'))
 })
 
 it('the real card renders the chips and node icons it is given', async () => {
@@ -246,6 +255,36 @@ it('the real card renders the chips and node icons it is given', async () => {
     expect(within(holder).getByText('ops')).toBeTruthy()
     expect(holder.querySelectorAll('img')).toHaveLength(3)
     expect(within(holder).getByText('+ 1 More')).toBeTruthy()
+    act(() => cardRoot.unmount())
+    holder.remove()
+})
+
+it('the real card keeps header actions above a long harness name', async () => {
+    const RealItemCard = jest.requireActual('@/ui-component/cards/ItemCard').default
+    const { ThemeProvider, createTheme } = require('@mui/material/styles')
+    const theme = createTheme({ palette: { card: { main: '#fff', hover: '#eee' } } })
+    const longName = 'Quarterly-revenue-agent-team-with-a-very-long-name'
+    const holder = document.createElement('div')
+    holder.style.width = '240px'
+    document.body.appendChild(holder)
+    const cardRoot = createRoot(holder)
+    await act(async () =>
+        cardRoot.render(
+            createElement(
+                ThemeProvider,
+                { theme },
+                createElement(RealItemCard, {
+                    data: { name: longName, type: 'HARNESS' },
+                    headerActions: createElement('a', { href: '/harnesscanvas/demo?studio=queryLab' }, 'Query Lab')
+                })
+            )
+        )
+    )
+    const actions = within(holder).getByTestId('item-card-header-actions')
+    const title = within(holder).getByText(longName)
+    expect(actions.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(getComputedStyle(actions).position).not.toBe('absolute')
+    expect(within(actions).getByRole('link', { name: 'Query Lab' }).getAttribute('href')).toBe('/harnesscanvas/demo?studio=queryLab')
     act(() => cardRoot.unmount())
     holder.remove()
 })
