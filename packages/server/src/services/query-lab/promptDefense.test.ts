@@ -257,6 +257,32 @@ describe('Query Lab promptDefense', () => {
         expect(JSON.stringify(validated)).not.toContain('nonexistent_col')
     })
 
+    test('replaces schema echoes with checked field names and drops placeholder questions', () => {
+        const relationName = '"analytics"."daily_mv"'
+        const built = buildSuggestionPrompt({
+            purpose: 'question',
+            question: 'Revenue by day',
+            relations: [
+                makeRelation('analytics', 'daily_mv', 'materialized_view', { quotedName: relationName, columns: ['day', 'revenue'] })
+            ]
+        })
+        const parse = (columns: string[]) =>
+            parseAndValidateSuggestionOutput(
+                JSON.stringify({
+                    suggestions: [
+                        { relationName, rationale: '<plain text <= 500 chars>', confidence: 0.9, citations: [{ relationName, columns }] }
+                    ],
+                    starterQuestions: ['<plain text question <= 300 chars, no SQL>']
+                }),
+                built.candidateMap
+            )
+        const result = parse(['day', 'revenue'])
+        expect(result.suggestions[0].rationale).toBe('This source contains the cited fields day, revenue.')
+        expect(result.starterQuestions).toEqual([])
+        expect(parse(['invented']).suggestions).toEqual([])
+        expect(parse([]).suggestions[0].rationale).toContain('did not explain')
+    })
+
     test('returns normal empty result with fixed warnings when JSON is valid but zero items survive catalog validation', () => {
         const built = buildSuggestionPrompt({
             purpose: 'question',

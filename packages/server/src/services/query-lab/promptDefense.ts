@@ -529,9 +529,18 @@ export function parseAndValidateSuggestionOutput(
         }
         seenRelations.add(candidate.relation.name)
 
+        // Smaller models sometimes echo the schema instead of explaining their choice.
+        // Use only checked citations for the fallback, without inferring any business meaning.
+        let explanation = stripControlChars(rationale).trim()
+        if (!explanation || explanation === '<plain text <= 500 chars>') {
+            const fields = [...new Set(validatedCitations.flatMap((citation) => citation.columns))].slice(0, 5)
+            explanation = fields.length
+                ? `This source contains the cited fields ${stripControlChars(fields.join(', '))}.`
+                : 'Review the source before using it. The assistant did not explain its choice.'
+        }
         suggestions.push({
             relation: candidate.relation,
-            rationale: stripControlChars(rationale.trim()).slice(0, MAX_RATIONALE_CHARS),
+            rationale: explanation.slice(0, MAX_RATIONALE_CHARS),
             confidence,
             citations: validatedCitations
         })
@@ -544,7 +553,7 @@ export function parseAndValidateSuggestionOutput(
     for (const q of parsed.starterQuestions) {
         if (typeof q !== 'string') throw invalid()
         const clean = stripControlChars(q.trim())
-        if (!clean || clean.length > MAX_STARTER_QUESTION_CHARS) continue
+        if (!clean || clean.length > MAX_STARTER_QUESTION_CHARS || clean === '<plain text question <= 300 chars, no SQL>') continue
         if (SQL_STATEMENT_RE.test(clean)) continue
         starterQuestions.push(clean)
     }
