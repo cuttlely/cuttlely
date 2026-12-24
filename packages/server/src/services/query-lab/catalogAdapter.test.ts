@@ -10,10 +10,12 @@ const cases: Record<string, { relation: string; credentialFile: string }> = {
     postgres: { relation: 'public.orders', credentialFile: 'PostgresUrl' },
     snowflake: { relation: 'SALES.ORDERS', credentialFile: 'SnowflakeQueryLab' },
     soql: { relation: 'sfdc.Account', credentialFile: 'SalesforceQueryLab' },
-    bigquery: { relation: 'sales.orders', credentialFile: 'BigQueryQueryLab' }
+    bigquery: { relation: 'sales.orders', credentialFile: 'BigQueryQueryLab' },
+    databricks: { relation: 'sales.orders', credentialFile: 'DatabricksQueryLab' }
 }
 
 it('registers every Query Lab tool in the existing source registry', () => {
+    expect(adapterForNode('databricksQueryLab')).toMatchObject({ dialect: 'databricks', credentialName: 'DatabricksQueryLab' })
     const registered = catalogAdapters.map((adapter) => adapter.nodeName)
     const tools = manifest.nodes.filter((node: any) => node.file.includes('/QueryLab/') || node.name === 'postgreSQLMCP')
     expect(tools.map((node: any) => node.name).sort()).toEqual([...registered].sort())

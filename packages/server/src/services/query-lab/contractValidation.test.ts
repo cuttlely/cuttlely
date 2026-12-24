@@ -379,7 +379,7 @@ describe('semantic contract source boundaries', () => {
     })
 })
 
-it.each(['soql', 'snowflake', 'bigquery'])(
+it.each(['soql', 'snowflake', 'bigquery', 'databricks'])(
     'accepts a single exact field aggregate in %s, rejects free-form fragments and missing fields',
     async (dialect) => {
         const form = sample()

@@ -147,6 +147,8 @@ async function buildNode(binding, ctx, cache, input) {
                       ? 'SnowflakeQueryLab'
                       : binding.nodeName === 'bigqueryQueryLab'
                       ? 'BigQueryQueryLab'
+                      : binding.nodeName === 'databricksQueryLab'
+                      ? 'DatabricksQueryLab'
                       : 'SalesforceQueryLab'
               )
             : await flowOptions.queryLabCredentialVersion(binding.credential)

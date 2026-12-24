@@ -82,6 +82,7 @@ describe('Query Lab manual mapping workbench model', () => {
 it.each([
     ['snowflakeQueryLab', 'REPORTING', 'ORDERS'],
     ['bigqueryQueryLab', 'sales', 'orders'],
+    ['databricksQueryLab', 'sales', 'orders'],
     ['salesforceQueryLab', 'sfdc', 'Account']
 ])('maps %s through the shared connection inventory and blocks a second analyst connection', (tool, schema, relation) => {
     const remote = { id: 'remote', data: { name: tool, inputs: { analystRelations: ['unreviewed'] } } }

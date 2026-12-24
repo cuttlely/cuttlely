@@ -27,7 +27,8 @@ const relations: Record<string, string> = {
     postgres: 'public.orders',
     soql: 'sfdc.Account',
     snowflake: 'DB.ORDERS',
-    bigquery: 'sales.orders'
+    bigquery: 'sales.orders',
+    databricks: 'sales.orders'
 }
 it.each(catalogAdapters)(
     'routes $nodeName by workspace credential kind and checks the selected specialist scope',
@@ -102,5 +103,19 @@ it.each(catalogAdapters)(
         await expect(checkScope(relation)).resolves.toBe(1)
         await expect(checkScope([])).resolves.toBe(0)
         await expect(checkScope('other.private')).rejects.toMatchObject({ code: 'QL_RELATION_UNAVAILABLE' })
+        if (dialect === 'databricks') {
+            for (const [code, statusCode, retryable] of [
+                ['QL_SOURCE_PERMISSION', 403, false],
+                ['QL_SOURCE_TIMEOUT', 504, true],
+                ['QL_SOURCE_RESULT_BUDGET', 422, false]
+            ] as const) {
+                resetQueryLabCatalogForTests()
+                mockProvider.mockRejectedValueOnce({ code, message: 'synthetic-secret' })
+                const failure = await read('team').catch((error) => error)
+                expect(failure).toMatchObject({ code, statusCode, retryable })
+                expect(failure.message).not.toContain('synthetic-secret')
+                if (code === 'QL_SOURCE_PERMISSION') expect(failure.message).toMatch(/service principal.*warehouse.*catalog.*schemas/)
+            }
+        }
     }
 )

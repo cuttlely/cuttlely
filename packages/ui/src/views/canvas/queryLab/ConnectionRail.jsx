@@ -71,7 +71,8 @@ const ConnectionRail = ({
 
                 {postgresNodes.length === 0 ? (
                     <Typography variant='body2' color='text.secondary'>
-                        Add a PostgreSQL, Snowflake or Salesforce connection on the Canvas and wire it to a specialist.
+                        Add a PostgreSQL, Snowflake, Salesforce, BigQuery or Databricks connection on the Canvas and wire it to a
+                        specialist.
                     </Typography>
                 ) : (
                     <List dense disablePadding>

@@ -3,13 +3,13 @@
     "registration": "NodesPool loads every nodeClass under packages/components/nodes, then the packs in CUTTLELY_NODE_PACKS. Unset loads the packs that ship with the install. packages/components/nodes/index.ts re-exports this catalog. tier is core (a bundled template, a sample canvas, or a Build with AI recipe), supported, legacy (DEPRECATING badge), or hidden (a category the server skips at load). credential is set when the card has a credential slot.",
     "langgraphUpgradeBlocked": false,
     "counts": {
-        "native": 262,
+        "native": 263,
         "adapt": 17,
         "replaced": 15
     },
     "tiers": {
         "core": 88,
-        "supported": 182,
+        "supported": 183,
         "legacy": 24,
         "hidden": 0
     },
@@ -1448,6 +1448,19 @@
             "category": "Tools",
             "folder": "harness",
             "file": "packages/components/nodes/harness/QueryLab/BigQueryQueryLab.ts",
+            "disposition": "native",
+            "reason": "Runs on the current node interface. A harness binds it through init and run.",
+            "credential": {
+                "optional": false
+            },
+            "tier": "supported"
+        },
+        {
+            "name": "databricksQueryLab",
+            "label": "Databricks · Query Lab",
+            "category": "Tools",
+            "folder": "harness",
+            "file": "packages/components/nodes/harness/QueryLab/DatabricksQueryLab.ts",
             "disposition": "native",
             "reason": "Runs on the current node interface. A harness binds it through init and run.",
             "credential": {
