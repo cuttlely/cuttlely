@@ -43,7 +43,7 @@ Node 20+ 和 Docker
 
 **2.0.4 修正了验证报告已交付、可选解读缺乏证据时的运行状态。** 此版本还更新了依赖项和 Gmail MIME 编码。[更新日志](../CHANGELOG.md)。
 
-**即将发布** · **2.7.1 支持从 PostgreSQL 创建仪表板。** 选择表和汇总方式，预览后保存为[私有草稿](../docs/how-to/dashflows.md#build-from-postgresql)。Query Lab 可以按工作区配置模型，也可以不使用 AI 浏览表。
+**即将发布** · **2.7.1 支持从 PostgreSQL 创建仪表板。** 选择表和汇总方式，预览后保存为[私有草稿](../docs/how-to/dashflows.md#build-from-postgresql)。Query Lab 可以[按工作区配置模型](../docs/how-to/server-settings.md#query-lab-assistant)，也可以不使用 AI 浏览表。
 
 **2.7.0 的 Query Lab 支持审批指标和验证查询结果。** [用三笔订单核对营收](../docs/how-to/query-lab.md#test-a-revenue-total)，并在私有仪表板中追溯数据来源。
 
