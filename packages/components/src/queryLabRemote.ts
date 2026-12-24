@@ -19,6 +19,7 @@ export class QueryLabScanBudgetError extends Error {
 
 const sfApi = '/services/data/v62.0'
 const noComment = { comment: null, commentTruncated: false }
+const bigQueryIdentifier = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/
 
 function check(condition: unknown): asserts condition {
     if (!condition) throw new Error('Invalid remote Query Lab input or response.')
@@ -30,7 +31,7 @@ function id(value: unknown, dialect: Dialect = 'snowflake'): string {
             (dialect === 'snowflake'
                 ? /^[A-Za-z_][A-Za-z0-9_$]{0,254}$/
                 : dialect === 'bigquery'
-                ? /^[A-Za-z_][A-Za-z0-9_]{0,127}$/
+                ? bigQueryIdentifier
                 : /^[A-Za-z][A-Za-z0-9_]{0,127}$/
             ).test(value)
     )
@@ -71,7 +72,7 @@ function checkBigQueryBudget(result: Record<string, any>) {
     if (
         errors.some(
             (error) =>
-                error?.reason === 'billingTierLimitExceeded' ||
+                ['billingTierLimitExceeded', 'bytesBilledLimitExceeded'].includes(error?.reason) ||
                 (['invalid', 'invalidQuery', 'quotaExceeded'].includes(error?.reason) &&
                     typeof error.message === 'string' &&
                     /bytes billed|maximumBytesBilled|maximum bytes billed/i.test(error.message.slice(0, 8192)))
@@ -372,50 +373,89 @@ const BIGQUERY_TYPES = new Set([
     'STRUCT'
 ])
 
-function bigQueryFields(value: unknown, budget = { remaining: 50000 }, depth = 0): BigQueryField[] {
+function supportedBigQueryIdentifier(value: string) {
+    return bigQueryIdentifier.test(value) && !['__proto__', 'constructor', 'prototype'].includes(value)
+}
+
+function bigQueryTableId(value: unknown): string {
+    // BigQuery permits names that the projection identifier grammar cannot express.
+    check(typeof value === 'string' && /^[\p{L}\p{N}\p{M}\p{Pc}\p{Pd}\p{Zs}]{1,1024}$/u.test(value))
+    return value
+}
+
+function bigQueryFields(value: unknown, budget = { remaining: 50000 }, depth = 0, support?: { supported: boolean }): BigQueryField[] {
     check(Array.isArray(value) && value.length > 0 && depth <= 10)
     budget.remaining -= value.length
     check(budget.remaining >= 0)
     const fields = value.map((field) => {
-        const name = id(field?.name, 'bigquery')
-        check(BIGQUERY_TYPES.has(field.type))
+        check(typeof field?.name === 'string' && field.name.length > 0 && typeof field.type === 'string' && field.type.length > 0)
+        const name = field.name
+        const supported = supportedBigQueryIdentifier(name) && BIGQUERY_TYPES.has(field.type)
+        if (support) support.supported = support.supported && supported
+        else check(supported)
         const mode = field.mode ?? 'NULLABLE'
         check(['NULLABLE', 'REQUIRED', 'REPEATED'].includes(mode))
         const nested = field.type === 'RECORD' || field.type === 'STRUCT'
-        return { name, type: field.type, mode, fields: nested ? bigQueryFields(field.fields, budget, depth + 1) : [] }
+        return { name, type: field.type, mode, fields: nested ? bigQueryFields(field.fields, budget, depth + 1, support) : [] }
     })
     check(new Set(fields.map((field) => field.name.toLowerCase())).size === fields.length)
     return fields
 }
 
-async function describeBigQuery(request: Request, data: Credential, schemas: string[]): Promise<Details> {
+async function describeBigQuery(request: Request, data: Credential, schemas: string[], relation?: string): Promise<Details> {
     const config = bigQueryConfig(data)
     check(schemas.length <= 20 && schemas.every((schema) => config.datasets.includes(schema)))
     const details: Details = new Map()
     const budget = { remaining: 50000 }
-    for (const dataset of schemas.length ? [...new Set(schemas)].sort() : config.datasets) {
+    const datasets = schemas.length ? [...new Set(schemas)].sort() : config.datasets
+    let selected: { dataset: string; name: string } | undefined
+    if (relation !== undefined) {
+        check(typeof relation === 'string')
+        const parts = relation.split('.')
+        check(parts.length === 2 && datasets.includes(parts[0]))
+        selected = { dataset: parts[0], name: bigQueryTableId(parts[1]) }
+    }
+    let tableCount = 0
+    for (const dataset of selected ? [selected.dataset] : datasets) {
         const base = '/bigquery/v2/projects/' + config.project + '/datasets/' + dataset + '/tables'
-        const listed = await request(base + '?maxResults=2001')
-        check(!listed.nextPageToken && (listed.tables === undefined || Array.isArray(listed.tables)))
-        const tables = listed.tables ?? []
-        check(details.size + tables.length <= 2000)
-        for (const table of tables) {
-            const reference = table.tableReference
-            check(reference?.projectId === config.project && reference.datasetId === dataset)
-            const name = id(reference.tableId, 'bigquery')
-            check(!details.has(dataset + '.' + name))
-            const result = await request(base + '/' + name)
+        let names: string[]
+        if (selected) names = [selected.name]
+        else {
+            const listed = await request(base + '?maxResults=2001')
+            check(!listed.nextPageToken && (listed.tables === undefined || Array.isArray(listed.tables)))
+            const tables = listed.tables ?? []
+            tableCount += tables.length
+            check(tableCount <= 2000)
+            names = tables.map((table: any) => {
+                const reference = table?.tableReference
+                check(reference?.projectId === config.project && reference.datasetId === dataset)
+                return bigQueryTableId(reference.tableId)
+            })
+            check(new Set(names).size === names.length)
+        }
+        const described: Array<ReturnType<typeof newDetail> | undefined> = new Array(names.length)
+        let next = 0
+        const describe = async (name: string) => {
+            const result = await request(base + '/' + encodeURIComponent(name))
             check(
                 result.tableReference?.projectId === config.project &&
                     result.tableReference.datasetId === dataset &&
                     result.tableReference.tableId === name &&
+                    !result.nextPageToken &&
                     typeof result.location === 'string' &&
                     result.location.toLowerCase() === config.location.toLowerCase()
             )
-            check(['TABLE', 'VIEW', 'MATERIALIZED_VIEW', 'EXTERNAL', 'SNAPSHOT', 'CLONE'].includes(result.type))
+            check(typeof result.type === 'string' && result.type.length > 0)
+            const support = {
+                supported:
+                    supportedBigQueryIdentifier(name) &&
+                    ['TABLE', 'VIEW', 'MATERIALIZED_VIEW', 'EXTERNAL', 'SNAPSHOT', 'CLONE'].includes(result.type)
+            }
+            // Validate the entire schema even when a table or field is unsupported.
+            const fields = bigQueryFields(result.schema?.fields, budget, 0, support)
+            if (!support.supported) return undefined
             const kind = result.type === 'VIEW' ? 'view' : result.type === 'MATERIALIZED_VIEW' ? 'materialized_view' : 'table'
             const detail = newDetail(dataset, name, kind)
-            const fields = bigQueryFields(result.schema?.fields, budget)
             detail.columns = fields.map((field, i) => ({
                 name: field.name,
                 ordinal: i + 1,
@@ -423,7 +463,18 @@ async function describeBigQuery(request: Request, data: Credential, schemas: str
                 nullable: field.mode !== 'REQUIRED',
                 ...noComment
             }))
-            details.set(detail.relation.name, detail)
+            return detail
+        }
+        await Promise.all(
+            Array.from({ length: Math.min(12, names.length) }, async () => {
+                while (next < names.length) {
+                    const index = next++
+                    described[index] = await describe(names[index])
+                }
+            })
+        )
+        for (const detail of described) {
+            if (detail) details.set(detail.relation.name, detail)
         }
     }
     return details
@@ -495,14 +546,14 @@ async function bigQueryRows(request: Request, data: Credential, parts: string[],
     })
 }
 
-export async function readRemoteCatalog(dialect: Dialect, data: Credential, schemas: string[]) {
+export async function readRemoteCatalog(dialect: Dialect, data: Credential, schemas: string[], relation?: string) {
     return withProvider(dialect, data, async (request) => {
         check(Array.isArray(schemas))
         const details =
             dialect === 'soql'
                 ? await describeObjects(request, data, schemas)
                 : dialect === 'bigquery'
-                ? await describeBigQuery(request, data, schemas)
+                ? await describeBigQuery(request, data, schemas, relation)
                 : await describeSnow(request, data, schemas)
         const relations = [...details.values()].map(({ relation, columns }) => {
             check(new Set(columns.map((c) => c.name)).size === columns.length)
