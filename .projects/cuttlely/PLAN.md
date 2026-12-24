@@ -134,7 +134,7 @@ Cuttlely 2.0.0 and later use CHROMATA and do not bundle the Hermes runtime. Cutt
 
 ## Next concrete tasks
 
-This branch adds dashboard archive, restore and permanent delete after archive. The UI and the CLI share one store `remove` operation. Delete requires an archived dashboard. CLI delete needs `--yes`, `project:delete` and an exact dashboard grant. Duplicate is out of scope. Full verification and CI for this head remain separate.
+This branch adds dashboard archive, restore and permanent delete after archive. The UI and the CLI share one store `remove` operation. Delete requires an archived dashboard. CLI delete needs `--yes`, `project:delete` and an exact dashboard grant. Copying a dashboard is out of scope. Full `pnpm verify` passed on `102ba702`. CI for the pull request head remains separate.
 
 Query Lab stays optional and off unless enabled. Semantic contracts, the Query Lab editor and **Edit JSON** on the shared canvas editors landed on `main` with 2.7. Apply updates the local canvas and marks it dirty. The canvas Save still persists. Marketplace previews stay read-only.
 
