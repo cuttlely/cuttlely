@@ -677,6 +677,32 @@ describe('QueryLabModeSwitch & QueryLabWorkbench UI', () => {
         expect(container.querySelector('[data-testid="ql-contract-explain"]').textContent).toMatch(/does not grant table access/)
     })
 
+    test('does not treat an unrestricted manual connection as an empty deny-all scope', async () => {
+        const { nodes, edges } = makeNodesAndEdges()
+        act(() => {
+            root.render(
+                createElement(
+                    ThemeProvider,
+                    { theme },
+                    createElement(QueryLabWorkbench, {
+                        chatflow: { id: 'cf-1', name: 'ZZ-TEST-harness', updatedDate: '2026-12-22T01:00:00Z' },
+                        queryLabSettings: { version: 1, enabled: true, revision: 1, catalogOnly: true },
+                        nodes,
+                        edges
+                    })
+                )
+            )
+        })
+        await flush()
+        expect(byTestId(container, 'ql-unrestricted-manual-notice')).not.toBeNull()
+        expect(container.querySelector('[data-testid="ql-mapping-scope-explain"]').textContent).toMatch(
+            /older unrestricted connection with no checked tables can still read every readable table/
+        )
+        expect(container.querySelector('[data-testid="ql-mapping-scope-explain"]').textContent).not.toMatch(
+            /An empty scope means that specialist may read nothing/
+        )
+    })
+
     test('explains Inherited and keeps preview, apply, then save in that order', async () => {
         const relation = '"analytics"."fact_orders"'
         const nodes = [

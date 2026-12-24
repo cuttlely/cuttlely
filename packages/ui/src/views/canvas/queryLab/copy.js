@@ -6,7 +6,7 @@ export const QUERY_LAB_MAPPING_EXPLAIN =
     'Mapping is the list of tables this specialist may read. Checking a table only stages that choice. Apply mapping changes writes the selection onto the harness.'
 
 export const QUERY_LAB_SCOPE_EXPLAIN =
-    'A scope is the set of tables one specialist is allowed to read. An empty scope means that specialist may read nothing.'
+    'A scope is the set of tables one specialist is allowed to read. After you apply a managed scope, an empty selection means that specialist may read nothing. An older unrestricted connection with no checked tables can still read every readable table until you apply a managed selection.'
 
 export const QUERY_LAB_CONTRACT_EXPLAIN =
     'A semantic contract is optional. It records business terms, approved metrics, and allowed joins. It does not grant table access. Table access stays in the specialist scope.'

@@ -17,6 +17,8 @@ describe('Query Lab novice copy', () => {
         expect(QUERY_LAB_ORDERED_PATH).toBe('Choose a specialist, pick the tables it may read, preview, apply, save, then publish.')
         expect(QUERY_LAB_MAPPING_EXPLAIN).toMatch(/Apply mapping changes writes the selection/)
         expect(QUERY_LAB_SCOPE_EXPLAIN).toMatch(/tables one specialist is allowed to read/)
+        expect(QUERY_LAB_SCOPE_EXPLAIN).toMatch(/managed scope, an empty selection means that specialist may read nothing/)
+        expect(QUERY_LAB_SCOPE_EXPLAIN).toMatch(/older unrestricted connection/)
         expect(QUERY_LAB_CONTRACT_EXPLAIN).toMatch(/does not grant table access/)
         expect(QUERY_LAB_INHERITED_EXPLAIN).toMatch(/saved table list/)
         expect(QUERY_LAB_CHECKED_TABLES_EXPLAIN).toMatch(/checked tables are what this specialist may read/)

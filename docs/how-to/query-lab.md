@@ -4,7 +4,7 @@ Query Lab is an opt-in mode inside Harness Studio, beside **Canvas**. It is not 
 
 It helps harness builders inspect PostgreSQL, Snowflake and Salesforce catalogs, choose tables, partitioned tables, views, and materialized views for each specialist, and request bounded model suggestions before applying changes to the harness graph.
 
-The short path is: choose a specialist, pick the tables it may read, preview, apply, save, then publish. **Mapping** is that table list. A **scope** is the tables one specialist may read. A **semantic contract** is optional and records business terms, metrics and joins. It does not grant table access.
+The short path is: choose a specialist, pick the tables it may read, preview, apply, save, then publish. **Mapping** is that table list. A **scope** is the tables one specialist may read. After you apply a managed scope, an empty selection means that specialist may read nothing. An older unrestricted connection with no checked tables can still read every readable table until you apply a managed selection. A **semantic contract** is optional and records business terms, metrics and joins. It does not grant table access.
 
 ## Test a revenue total
 
