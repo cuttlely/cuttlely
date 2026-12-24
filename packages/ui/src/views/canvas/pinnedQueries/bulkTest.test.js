@@ -247,11 +247,14 @@ describe('settingsForCanvas', () => {
         const cfgIdx = harnessMenu.findIndex((i) => i.id === 'chatflowConfiguration')
         expect(cfgIdx).toBeGreaterThanOrEqual(0)
         expect(harnessMenu[cfgIdx + 1]).toMatchObject({ id: 'testPinnedQueries', title: 'Test pinned queries' })
+        expect(harnessMenu[cfgIdx + 2]).toMatchObject({ id: 'harnessSchedule', title: 'Schedule' })
 
         const regularMenu = settingsForCanvas(false).children
         expect(regularMenu.find((i) => i.id === 'testPinnedQueries')).toBeUndefined()
+        expect(regularMenu.find((i) => i.id === 'harnessSchedule')).toBeUndefined()
         const featureOffMenu = settingsForCanvas(true, false).children
         expect(featureOffMenu.find((i) => i.id === 'testPinnedQueries')).toBeUndefined()
+        expect(featureOffMenu.find((i) => i.id === 'harnessSchedule')).toMatchObject({ id: 'harnessSchedule', title: 'Schedule' })
     })
 })
 

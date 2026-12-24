@@ -1,3 +1,10 @@
+## Harness canvas Schedule
+
+-   `packages/ui/src/menu-items/settings.js` adds **Schedule** on a harness canvas. `packages/ui/src/views/settings/index.jsx` hides it until the canvas has an id.
+-   `packages/ui/src/views/canvas/CanvasHeader.jsx` opens `packages/ui/src/views/harnesses/HarnessScheduleDialog.jsx` with the saved harness name. The dialog reuses `HarnessSchedule.jsx` and the existing schedule API. A 404 from `getHarness` shows the publish-first message and does not load the schedule form.
+-   Focused tests: `packages/ui/src/views/settings/index.test.js`, `packages/ui/src/views/harnesses/HarnessScheduleDialog.test.js` and `packages/ui/src/views/canvas/CanvasHeader.schedule.test.js`.
+-   [Harnesses](../../docs/how-to/harnesses.md#run-it-on-a-schedule) describes the canvas Settings path. The harness page Schedule section is unchanged.
+
 ## Agent team delete confirmation
 
 -   `packages/ui/src/utils/harnessCard.js` exports `harnessDeleteConfirmed`. `packages/ui/src/utils/harnessCard.test.js` covers an exact match, a different capital letter, surrounding spaces, an internal space, an empty value, a shorter prefix and a missing name.

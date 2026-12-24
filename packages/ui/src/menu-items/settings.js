@@ -9,7 +9,8 @@ import {
     IconAdjustmentsHorizontal,
     IconUsers,
     IconTemplate,
-    IconDatabaseSearch
+    IconDatabaseSearch,
+    IconCalendar
 } from '@tabler/icons-react'
 
 // constant
@@ -23,7 +24,8 @@ const icons = {
     IconAdjustmentsHorizontal,
     IconUsers,
     IconTemplate,
-    IconDatabaseSearch
+    IconDatabaseSearch,
+    IconCalendar
 }
 
 // ==============================|| SETTINGS MENU ITEMS ||============================== //
@@ -138,6 +140,15 @@ export const settingsForCanvas = (isHarnessCanvas, showPinnedQueries = true) => 
                 url: '',
                 permission: 'chatflows:config',
                 icon: icons.IconDatabaseSearch
+            })
+        }
+        if (item.id === 'chatflowConfiguration') {
+            children.push({
+                id: 'harnessSchedule',
+                title: 'Schedule',
+                type: 'item',
+                url: '',
+                icon: icons.IconCalendar
             })
         }
     }
