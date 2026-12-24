@@ -2,7 +2,7 @@
 
 ## Guided database authoring
 
-1. Let a builder start with catalog metadata alone. Let an owner set a workspace assistant once. Keep existing harness models and opt-in scopes. Implemented on the feature branch.
+1. Let a builder start with catalog metadata alone. Let an owner set a workspace assistant once. Keep existing harness models and opt-in scopes. Implemented. Landed on main in [#846](https://github.com/cuttlely/cuttlely/pull/846), which shipped in 2.7.1.
 2. Guide an organization owner from a read-only PostgreSQL login to a private summary. Keep the separate team path on published, explicitly approved tables. Implemented.
 3. Check preview, totals, chart choice, draft creation, schema changes and access denials with synthetic data. Local checks passed. See [status](./STATUS.md).
 4. Before release, run full Linux CI and a signed-in browser rehearsal against a disposable installation. Verify the model test and suggestions with an approved provider. No live provider or installation changes are part of local verification.
