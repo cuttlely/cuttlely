@@ -131,6 +131,7 @@
 
 -   `docs/how-to/server-settings.md#time-limits-and-caps` lists the editable and fixed fields; `docs/reference/startup-options.md` is generated from `settings/startupOptions.ts`.
 -   `packages/server/src/settings/safeboot.test.ts` checks that `pnpm settings list` shows a runtime limit from the resolved snapshot. The concurrency row is checked on its own, and the fixture path contains `99` and `6.0`, so a temporary directory that happens to include those digits cannot fail the assertion.
+-   `website/scripts/demo-video.browser.test.mjs` opens a real browser and checks that no video is fetched until the visitor clicks play. The first Chrome start can stall after fetching `/`; the test retries that launch once when no video request happened.
 -   `packages/server/src/settings/limits.test.ts` covers precedence, original-host recovery, live changes, pending restart changes, validation, history, authorization refusal and fixed fields.
 -   `packages/ui/src/views/serversettings/SettingField.test.js` covers the fixed text display, unset optional number and source chips.
 -   `packages/harness/model-timeout.test.mjs` and `profile-limits.test.mjs` cover the model deadline, unchanged default YAML and profile/cache refresh. They are included in harness checks and verification.
