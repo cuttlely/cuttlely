@@ -25,7 +25,10 @@ jest.mock('./projectFlow', () => ({
 jest.mock('../dashflows/cliProject', () => ({
     createDashboardProject: (_manager: any, _w: any, _a: any, name: string) =>
         mockCreate('DASHFLOW', require('node:crypto').randomUUID(), name),
-    initialDashboardState: () => mockTables.target,
+    initialDashboardState: () => {
+        if (!mockTables.target) throw Object.assign(new Error('Dashboard not found.'), { status: 404, statusCode: 404 })
+        return mockTables.target
+    },
     dashboardProjectCatalog: () => ({ kind: 'DASHFLOW' })
 }))
 
@@ -119,6 +122,16 @@ describe.each(['HARNESS', 'CHATFLOW', 'DASHFLOW'])('%s creation', (kind) => {
         await expect(send(kind)).rejects.toMatchObject({ statusCode: 409 })
         expect(mockGrant).toHaveBeenCalledTimes(1)
         expect(mockCreate).toHaveBeenCalledTimes(1)
+        if (kind === 'DASHFLOW') {
+            mockTables.ApiKeyResource = {
+                principalId: 'key',
+                resourceType: 'DASHFLOW',
+                resourceId: mockTables.CliFlowRequest.flowId
+            }
+            mockTables.target = undefined
+            await expect(send(kind)).rejects.toBeTruthy()
+            expect(mockCreate).toHaveBeenCalledTimes(1)
+        }
     })
     it('rolls back both receipt and draft on grant failure or principal change', async () => {
         mockGrant.mockRejectedValueOnce(new Error('sensitive'))

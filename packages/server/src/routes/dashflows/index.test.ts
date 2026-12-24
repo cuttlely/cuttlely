@@ -31,7 +31,9 @@ const store = {
     get: jest.fn(),
     list: jest.fn(() => []),
     publish: jest.fn(),
-    unpublish: jest.fn()
+    unpublish: jest.fn(),
+    archive: jest.fn(),
+    remove: jest.fn()
 }
 const mockValidateJson = jest.fn(async (body: unknown, _ws: string) => body)
 jest.mock('../../services/dashflows', () => ({
@@ -236,6 +238,43 @@ it('separates design, publication and export grants for native roles', async () 
                 .send({ revision: 1 })
         ).status
     ).toBe(200)
+})
+
+it('archives, restores and deletes with publish permission and records the audit actions', async () => {
+    store.archive.mockResolvedValue({ id: 'demo', revision: 4, definition: { archived: true } })
+    store.remove.mockResolvedValue({ id: 'demo', deleted: true })
+    expect((await request(app(viewer)).post('/dashflows/demo/archive').send({ revision: 3, archived: true })).status).toBe(403)
+    expect((await request(app(viewer)).delete('/dashflows/demo').send({ revision: 3 })).status).toBe(403)
+    expect(store.archive).not.toHaveBeenCalled()
+    expect(store.remove).not.toHaveBeenCalled()
+    const editorApp = app(editor)
+    expect((await request(editorApp).post('/dashflows/demo/archive').send({ revision: 3, archived: true })).status).toBe(200)
+    expect(auditDashboard).toHaveBeenCalledWith(expect.anything(), 'team-a', 'demo', 'archive')
+    store.archive.mockResolvedValue({ id: 'demo', revision: 5, definition: {} })
+    expect((await request(editorApp).post('/dashflows/demo/archive').send({ revision: 4, archived: false })).status).toBe(200)
+    expect(auditDashboard).toHaveBeenCalledWith(expect.anything(), 'team-a', 'demo', 'restore')
+    expect((await request(editorApp).delete('/dashflows/demo').send({ revision: 3 })).status).toBe(200)
+    expect(store.assertVisible).toHaveBeenCalledWith('demo', 'team-a', 'editor')
+    expect(store.remove).toHaveBeenCalledWith('demo', 'team-a', 3)
+    expect(auditDashboard).toHaveBeenCalledWith(expect.anything(), 'team-a', 'demo', 'delete')
+    store.remove.mockRejectedValueOnce(new mockDashFlowError('Archive this dashboard before deleting it.', 409))
+    const unarchived = await request(editorApp).delete('/dashflows/demo').send({ revision: 3 })
+    expect(unarchived.status).toBe(409)
+    expect(unarchived.body.message).toBe('Archive this dashboard before deleting it.')
+    store.assertVisible.mockImplementationOnce(() => {
+        throw new mockDashFlowError('Dashboard not found.', 404)
+    })
+    expect((await request(editorApp).delete('/dashflows/other').send({ revision: 3 })).status).toBe(404)
+    store.assertVisible.mockImplementation((id: string, workspace: string) => {
+        if (workspace !== 'team-a') throw new mockDashFlowError('Dashboard not found.', 404)
+    })
+    expect(
+        (
+            await request(app({ ...editor, activeWorkspaceId: 'team-b' }))
+                .delete('/dashflows/demo')
+                .send({ revision: 3 })
+        ).status
+    ).toBe(404)
 })
 
 it('lets viewers discover frozen publications under their authenticated team and identity', async () => {

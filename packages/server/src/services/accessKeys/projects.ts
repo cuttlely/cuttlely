@@ -67,9 +67,13 @@ export function projectRoute(method: string, path: string): { operation: Project
         if ((method === 'POST' && action === 'checks') || (method === 'GET' && statusPath.test(action)))
             return { operation: 'project:check', resource }
         if (method === 'POST' && action === 'publish') return { operation: 'project:publish', resource }
+        if (kind === 'dashflow' && method === 'GET' && action === 'lifecycle') return { operation: 'project:read', resource }
+        if (kind === 'dashflow' && method === 'POST' && action === 'archive') return { operation: 'project:publish', resource }
         if (method === 'GET' && kind === 'harness' && action.startsWith('trace/') && /^run_[a-z0-9-]{8,80}$/i.test(action.slice(6)))
             return { operation: 'project:trace', resource }
     }
+    const remove = new RegExp('^/projects/dashflow/(' + id + ')$').exec(path)
+    if (method === 'DELETE' && remove) return { operation: 'project:delete', resource: { resourceType: 'DASHFLOW', resourceId: remove[1] } }
     throw new AccessKeyPolicyError('Use a supported project endpoint with a specific target ID.')
 }
 

@@ -1577,6 +1577,15 @@
     gap: 12px;
     padding: 0;
 }
+.df-library .df-publications li {
+    display: grid;
+    gap: 8px;
+}
+.df-library-row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
 .df-publications a {
     height: 100%;
     display: grid;

@@ -33,6 +33,10 @@ const commands = {
     'project contract-apply': { args: ['ID'], flags: ['kind', 'file', 'receipt'], required: ['kind', 'server', 'file', 'receipt'] },
     'project discover': { args: ['ID'], flags: ['kind'], required: ['kind', 'server'] },
     'project state': { args: ['ID'], flags: ['kind'], required: ['kind', 'server'] },
+    'project lifecycle': { args: ['ID'], flags: ['kind'], required: ['kind', 'server'] },
+    'project archive': { args: ['ID'], flags: ['kind', 'revision'], required: ['kind', 'revision', 'server'] },
+    'project restore': { args: ['ID'], flags: ['kind', 'revision'], required: ['kind', 'revision', 'server'] },
+    'project delete': { args: ['ID'], flags: ['kind', 'revision', 'yes'], required: ['kind', 'revision', 'server'] },
     'project plan': { args: ['ID'], flags: ['kind', 'file'], required: ['kind', 'server', 'file'] },
     'project apply': {
         args: ['ID'],
@@ -84,7 +88,7 @@ const commands = {
     'harness status': { args: ['NAME', 'RUN_ID'] },
     'harness result': { args: ['NAME', 'RUN_ID'], flags: ['wait'] }
 }
-const switches = new Set(['no-browser', 'stream', 'wait', 'remote', 'draft', 'gate'])
+const switches = new Set(['no-browser', 'stream', 'wait', 'remote', 'draft', 'gate', 'yes'])
 const definitions = Object.entries(commands).map(([name, spec]) => ({
     name,
     args: spec.args || [],
@@ -112,6 +116,8 @@ export const developerHelp = definitions
     )
     .concat([
         '  After browser login, omit --server for project state, discover, plan and apply.',
+        '  Dashboard lifecycle: cuttlely project lifecycle|archive|restore|delete ID --kind DASHFLOW --server URL.',
+        '  Archive, restore and delete need --revision from project lifecycle. Delete also needs --yes.',
         '  Use whoami to list your projects. For project state the ID can also be an exact, unique name.',
         '  Use logout to revoke the saved session.',
         '  Remote options: --server URL, --timeout SECONDS. Reads CUTTLELY_URL and CUTTLELY_API_KEY.',
