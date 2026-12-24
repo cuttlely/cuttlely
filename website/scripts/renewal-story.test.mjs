@@ -36,10 +36,10 @@ test('the same six sample deals explain the dashboard, the priority list and the
     )
 })
 
-test('the CLI demo leads into the platform story and the visual canvas walkthrough', () => {
+test('the terminal follows the data and visual walkthroughs', () => {
     const hero = read('src/components/Hero.astro')
     const terminal = hero.indexOf('<CliDemo')
-    assert.ok(terminal > 0 && terminal < hero.indexOf('<RenewalStory') && hero.indexOf('<RenewalStory') < hero.indexOf('<GuidedTour'))
+    assert.ok(terminal > hero.indexOf('<GuidedTour') && hero.indexOf('<RenewalStory') < hero.indexOf('<GuidedTour'))
     assert.match(read('src/components/GuidedTour.astro'), /lessons = \['visual-canvas'/)
     const story = read('src/components/RenewalStory.astro')
     for (const slug of ['studio', 'chromata', 'anchor', 'grasp']) assert.ok(story.includes('href="/' + slug + '/"'))

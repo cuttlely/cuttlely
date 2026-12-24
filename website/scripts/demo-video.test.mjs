@@ -465,16 +465,18 @@ test('the homepage demonstrates the product before the five towers and retains t
     const src = readFileSync(new URL('../src/pages/platform-tour.astro', import.meta.url), 'utf8')
     const css = readFileSync(new URL('../src/styles/site.css', import.meta.url), 'utf8')
     const sales = readFileSync(new URL('../src/components/RegionalSalesExample.astro', import.meta.url), 'utf8')
+    const hero = readFileSync(new URL('../src/components/Hero.astro', import.meta.url), 'utf8')
+    const towerSection = readFileSync(new URL('../src/components/Lifecycle.astro', import.meta.url), 'utf8')
+    assert.ok(hero.indexOf('<QueryLabExample') >= 0 && hero.indexOf('<Lifecycle') > hero.indexOf('<QueryLabExample'))
     assert.deepEqual(
-        [...(sales + home).matchAll(/<section id="([^"]+)"/g)].map((match) => match[1]),
-        ['business-intelligence', 'renewal-run', 'test-every-change-before-it-goes-live', 'anatomy-of-intelligence', 'start-in-minutes']
+        [...(towerSection + sales + home).matchAll(/<section id="([^"]+)"/g)].map((match) => match[1]),
+        ['anatomy-of-intelligence', 'business-intelligence', 'renewal-run', 'test-every-change-before-it-goes-live', 'start-in-minutes']
     )
     const integration = home.indexOf('<FlowIntegrations compact />')
-    const towerSection = home.slice(home.indexOf('<section id="anatomy-of-intelligence"'), integration)
     assert.match(towerSection, /towers\.map[\s\S]*href=\{tower.url\}[\s\S]*tower.identity[\s\S]*tower.tagline/)
     const product = readFileSync(new URL('../src/pages/[tower].astro', import.meta.url), 'utf8')
     assert.match(product, /<ChromataOverview \/>/)
-    assert.ok(integration > home.indexOf('<section id="anatomy-of-intelligence"'))
+    assert.ok(integration > home.indexOf('<section id="test-every-change-before-it-goes-live"'))
     assert.match(src, /One complaint, three specialists\./)
     assert.ok(integration < home.indexOf('<section id="start-in-minutes"'))
     assert.match(src, /<FlowIntegrations \/>/)
@@ -680,13 +682,14 @@ test('one Integrations section follows MCP, keeps the Orchestrate video, and nam
     assert.doesNotMatch(section, /A2A/)
 })
 
-test('the home page uses the Cuttlely 2.0 registry and keeps the stable install separate', () => {
+test('the home page uses the Cuttlely 2.x registry and keeps the stable install separate', () => {
     const hero = readFileSync(new URL('../src/components/Hero.astro', import.meta.url), 'utf8')
     const page = readFileSync(new URL('../src/pages/index.astro', import.meta.url), 'utf8')
-    assert.match(hero, /<h1 id="_top" class="cl-display cl-hero-title">Build agent apps/)
-    assert.match(page, /\{platform.positioning\}/)
+    assert.match(hero, /<h1 id="_top" class="cl-display cl-hero-title">Build AI agents you can trust/)
+    const lifecycle = readFileSync(new URL('../src/components/Lifecycle.astro', import.meta.url), 'utf8')
+    assert.match(lifecycle, /\{platform.positioning\}/)
     assert.match(page, /\{platform.promise\}/)
-    assert.match(page, /\{lifecycleActions\}/)
+    assert.match(lifecycle, /\{lifecycleActions\}/)
     assert.match(page, /Powered by Chromata/)
     assert.match(hero, /The command installs the published release/)
     assert.match(page, /title: siteTitle/)
@@ -695,10 +698,10 @@ test('the home page uses the Cuttlely 2.0 registry and keeps the stable install 
     const platformPage = readFileSync(new URL('../src/pages/platform.astro', import.meta.url), 'utf8')
     assert.match(platformPage, /<PlatformMap \/>/)
     const primary = hero.indexOf('cl-button cl-button-primary" href="/quickstart/?ref=home-hero"')
-    const secondary = hero.indexOf('href="/docs/how-to/cli-primer/"')
+    const secondary = hero.indexOf('href="/enterprise/">Explore Enterprise')
     const npx = hero.indexOf('npx cuttlely start</code>')
     const agents = hero.indexOf('href="/docs/how-to/cli-coding-agents/"')
-    assert.ok(agents > 0 && agents < primary && primary < secondary && secondary < npx)
+    assert.ok(primary > 0 && primary < secondary && secondary < npx && npx < agents)
     assert.match(hero, /<CopyButton target="cl-hero-npx" label="Copy the command npx cuttlely start" \/>/)
     assert.doesNotMatch(hero, /flowise/i)
     assert.ok(page.includes('href="/flowise/">Import existing flows</a>'))
@@ -2130,7 +2133,7 @@ test('a clip slot with parked sources still counts as ready to play', () => {
     assert.equal(source.removed, false)
 })
 
-test('the homepage pairs the sales example with native screenshot controls and a single eager preview', () => {
+test('the homepage pairs the sales example with native screenshot controls and lazy previews below the fold', () => {
     const hero = readFileSync(new URL('../src/components/Hero.astro', import.meta.url), 'utf8')
     assert.match(hero, /<RegionalSalesExample \/>[\s\S]*<ProductPreview \/>/)
     const gallery = readFileSync(new URL('../src/components/ProductPreview.astro', import.meta.url), 'utf8')
@@ -2140,6 +2143,6 @@ test('the homepage pairs the sales example with native screenshot controls and a
     }
     assert.match(gallery, /type="radio"/)
     assert.match(gallery, /<ZoomableImage/)
-    assert.match(gallery, /loading=\{index === 0 \? 'eager' : 'lazy'\}/)
+    assert.match(gallery, /loading="lazy"/)
     assert.doesNotMatch(gallery, /<script/)
 })

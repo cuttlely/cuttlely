@@ -194,5 +194,5 @@ export const lifecycleActions = towers.map(({ action }) => action.toUpperCase())
 export const siteTitle = `Cuttlely 2.x | ${platform.identity}`
 // Meta and Open Graph description for the homepage and Platform page, matching the current hero.
 export const pageDescription =
-    'Build agent applications visually in Studio or with the Cuttlely CLI. Run teams with Chromata, verify answers in Anchor and explore results in Grasp.'
+    'The open-source platform for trusted agentic intelligence. Build agents visually or in code, govern data access and test answers on your infrastructure.'
 export const socialAlt = `${platform.edition}. ${platform.headline} Powered by Chromata.`

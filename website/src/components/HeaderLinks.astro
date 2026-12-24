@@ -1,19 +1,16 @@
 ---
 import Default from '@astrojs/starlight/components/SocialIcons.astro'
-import { chromata, platform, towers } from '../data/brands.mjs'
+import { REPO_URL } from '../../scripts/site-config.mjs'
+import { platform, towers } from '../data/brands.mjs'
 
 const path = Astro.url.pathname
 const mainLinks = [
-    { label: 'Chromata', href: chromata.url },
     { label: 'Developers', href: '/developers/' },
+    { label: 'Enterprise', href: '/enterprise/' },
     { label: 'Learn', href: platform.learn },
     { label: 'Docs', href: '/docs/' }
 ]
 const start = '/quickstart/'
-const platformLinks = [
-    { label: 'Platform overview', href: platform.url },
-    { label: 'Enterprise', href: '/enterprise/' }
-]
 ---
 
 <nav class="cl-header-links" aria-label="Site">
@@ -25,15 +22,14 @@ const platformLinks = [
                 {mainLinks.map(({ label, href }) => (
                     <li><a href={href} aria-current={path === href ? 'page' : undefined}>{label}</a></li>
                 ))}
+                <li><a href={REPO_URL}>GitHub</a></li>
             </ul>
             <ul>
-                {platformLinks.map(({ label, href }) => (
-                    <li><a href={href} aria-current={path === href ? 'page' : undefined}>{label}</a></li>
-                ))}
+                <li><a href={platform.url} aria-current={path === platform.url ? 'page' : undefined}>Platform overview</a></li>
             </ul>
             <ul class="cl-menu-towers" aria-label="Lifecycle capabilities">
                 {towers.map(({ name, url, action }) => (
-                    <li class:list={{ 'cl-menu-desktop-only': url === chromata.url }}>
+                    <li>
                         <a href={url} aria-current={path === url ? 'page' : undefined}><strong>{name}</strong><span>{action}</span></a>
                     </li>
                 ))}
@@ -140,7 +136,6 @@ const platformLinks = [
     }
     @media (max-width: 63.99rem) {
         .cl-nav-desktop,
-        .cl-menu-desktop-only,
         .cl-desktop-social,
         .cl-menu-label-desktop {
             display: none;

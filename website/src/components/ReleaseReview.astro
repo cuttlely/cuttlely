@@ -1,0 +1,46 @@
+---
+import { priority, sum } from '../data/renewal-run.mjs'
+const critical = priority.filter(row => row.risk === 'Critical')
+const omitted = priority.filter(row => row.risk !== 'Critical')
+const acv = (n: number) => n >= 1e6 ? `$${(n/1e6).toFixed(2)}M` : `$${n/1000}K`
+const live = sum(priority)
+---
+<figure class="release-review" aria-label="Sample comparison of renewal answers">
+    <figcaption><svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="5" r="3"/><circle cx="6" cy="19" r="3"/><circle cx="18" cy="5" r="3"/><path d="M6 8v8m0-3c6 0 12 0 12-5"/></svg> Renewal agent <span>/</span> Release check</figcaption>
+    <div class="sample">Sample data <b>1 answer changed</b></div>
+    <h2>How much renewal revenue is at risk in the next 30 days?</h2>
+    <div class="figures">
+        {[{rows:priority,label:'Live'},{rows:critical,label:'Draft'}].map(({rows,label}) => (
+            <div>{label}<strong>{acv(sum(rows))}</strong>
+                <div class="bars" aria-hidden="true">{rows.map((row) => <i style={{width: (100*row.acv/live)+'%'}}></i>)}</div>
+            </div>
+        ))}
+    </div>
+    <details>
+        <summary><strong>{acv(sum(omitted))} missing</strong> <span>Inspect the deals</span></summary>
+        <table><caption>Rule for this example: include High and Critical.</caption>
+            <thead><tr><th>Account</th><th>Risk</th><th>Live</th><th>Draft</th></tr></thead>
+            <tbody>{priority.map(row => <tr><th>{row.account}</th><td>{row.risk}</td><td>{acv(row.acv)}</td><td>{critical.includes(row) ? acv(row.acv) : 'Omitted'}</td></tr>)}</tbody>
+        </table>
+    </details>
+    <div class="outcome">The draft counted only critical deals. It missed {omitted[0].account}’s high-risk renewal.</div>
+</figure>
+<style>
+.release-review{margin:0;border:1px solid #444d72;border-radius:1rem;background:#101935;color:#ced5ed;overflow:hidden;text-align:left;font-size:.91rem;box-shadow:0 18px 45px #07163125;--pad:clamp(1rem,2.2vw,2rem);font-variant-numeric:tabular-nums}
+figcaption,.sample,summary{display:flex;align-items:center;gap:.7rem}
+figcaption{padding:1.15rem var(--pad);background:#1c2748;color:#fff;font-weight:600}
+figcaption svg,figcaption span{color:#b2a7ff}
+.sample{justify-content:space-between;margin:1.5rem var(--pad) .65rem;font-size:.8rem}
+.sample b{color:#ffc4a6;font-weight:600}
+h2{font:660 clamp(1.22rem,1.7vw,1.65rem)/1.24 var(--sl-font,sans-serif);letter-spacing:-.026em;color:white;margin:0 var(--pad);text-wrap:balance}
+.figures{display:grid;grid-template-columns:1fr 1fr;margin:1.5rem var(--pad);gap:var(--pad)}
+.figures strong{display:block;font:720 clamp(1.8rem,3vw,2.8rem)/1.25 var(--cuttlely-font-display);letter-spacing:-.04em;color:white;margin:.1rem 0 .6rem}
+.bars{display:flex;background:repeating-linear-gradient(-45deg,#465579 0 2px,#293351 2px 6px);border-radius:3px;overflow:hidden;height:10px}
+.bars i{background:#5bd7cb}.bars i+i{background:#a391ff;border-left:2px solid #101935}
+details{border-block:1px solid #394569;margin:0 var(--pad)}
+summary{cursor:pointer;min-height:3.6rem;color:#fff;list-style:none;font-size:.86rem}
+summary::-webkit-details-marker{display:none}summary strong{color:#ffbc96}summary span{margin-left:auto}summary::after{content:'+';font-size:1.25em}details[open] summary::after{content:'−'}
+.outcome{padding:1rem var(--pad) 1.35rem;line-height:1.55}
+table{font-size:.87em;width:100%;text-align:left;margin-bottom:1rem}caption{text-align:left;padding-bottom:.65rem}td,th{padding:.28rem 0}td:last-child,th:last-child{text-align:right}
+@media(max-width:26rem){summary,figcaption{gap:.32rem;font-size:.78rem}.sample,.outcome{font-size:.78rem}table{font-size:.75rem}}
+</style>

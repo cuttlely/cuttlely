@@ -5,17 +5,17 @@ const [critical, high] = priority
 ---
 <section id="renewal-story" aria-labelledby="story-title">
     <div>
-        <p class="home-label">Field notes &nbsp; / &nbsp; Sample sales team</p>
-        <h2 id="story-title">Monday’s first call.</h2>
-        <p>The biggest renewal belongs to {high.account}. So why does the sales lead put {critical.account} first?</p>
-        <p>In <a href="/studio/">Studio</a>, the team connects its approved renewal and account data. They agree to flag high and critical risks due in the next 30 days.</p>
-        <p>When the lead asks who to call, <a href="/chromata/">Chromata</a> sends one specialist to find the deals and another to check owners and next steps. Two deals qualify, worth <strong>{dollars(sum(priority))}</strong>.</p>
+        <p class="home-label">Grasp &nbsp; / &nbsp; Renewal review</p>
+        <h2 id="story-title">Who gets the first call?</h2>
+        <p>Six renewals are due in the next 30 days. Which high-risk accounts need a call, and who owns the next step?</p>
+        <p>In <a href="/studio/">Studio</a>, the team scopes the query to approved renewal and account data. Their rule includes both High and Critical risk.</p>
+        <p><a href="/chromata/">Chromata</a> sends one specialist to find the deals and another to check owners and next steps. Two deals qualify, worth <strong>{dollars(sum(priority))}</strong>.</p>
         <p>A draft update would have dropped {high.account}. The team compares the answers in <a href="/anchor/">Anchor</a>, spots the missing {dollars(high.acv)} and keeps the live version.</p>
-        <p>In <a href="/grasp/">Grasp</a>, the lead checks both rows. {critical.account} is critical, so {critical.owner} escalates the review first. {high.owner} follows up with {high.account} to confirm scope.</p>
+        <p>In <a href="/grasp/">Grasp</a>, open the calculation to check both rows. {critical.account} is critical, so {critical.owner} escalates the review first. {high.owner} follows up with {high.account} to confirm scope.</p>
     </div>
     <div class="story-example">
         <RenewalReview />
-        <a href="#renewal-run">See the API response and the test that caught the missing deal →</a>
+        <a href="#renewal-run">Compare the API response and the release check →</a>
     </div>
 </section>
 <style>

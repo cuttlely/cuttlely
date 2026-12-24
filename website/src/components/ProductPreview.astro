@@ -11,8 +11,8 @@ const views = [
 ---
 
 <div class="workspace" id="workspace">
-    <p class="home-label">02 &nbsp; / &nbsp; Workspace</p>
-    <h2 class="gallery-title">Inside Cuttlely</h2>
+    <p class="home-label">Workspace &nbsp; / &nbsp; Product captures</p>
+    <h2 class="gallery-title">Inspect the workspace</h2>
     <fieldset class="preview">
         <legend class="sr-only">Explore Cuttlely screenshots with sample data</legend>
         {views.map(({ id, icon, name, task, caption }, index) => {
@@ -26,7 +26,7 @@ const views = [
                         <span>{task}</span>
                     </label>
                     <figure>
-                        <ZoomableImage src={src} alt={alt} widths={[480, 768, 1080, src.width]} sizes="(min-width: 64rem) min(56vw, 792px), 100vw" loading={index === 0 ? 'eager' : 'lazy'} />
+                        <ZoomableImage src={src} alt={alt} widths={[480, 768, 1080, src.width]} sizes="(min-width: 64rem) min(56vw, 792px), 100vw" loading="lazy" />
                         <figcaption>
                             <span>{caption}</span>
                             <a href={href} aria-label={`Read the ${name} guide`}>Guide</a>
@@ -58,8 +58,8 @@ const views = [
         background:#0c214e;
     }
     .gallery-title {
-        font:400 clamp(3rem,5vw,5rem)/1 var(--home-serif);
-        letter-spacing:-.025em;
+        font:710 clamp(2.1rem,4.2vw,4rem)/1.08 var(--cuttlely-font-display);
+        letter-spacing:-.045em;
         margin:0 0 2rem;
         color:var(--sl-color-white);
     }

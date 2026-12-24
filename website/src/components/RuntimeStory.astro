@@ -1,0 +1,66 @@
+---
+import { Image } from 'astro:assets'
+import { brandArtwork } from '../data/brand-artwork.mjs'
+import { productScreenshots } from '../data/product-screenshots.mjs'
+import ZoomableImage from './ZoomableImage.astro'
+const runtimeLinks = ['meet-chromata', 'execution-modes', 'router-mode', 'small-context-big-answers', 'execution-evidence', 'chromata-evidence', 'chromata-architecture']
+const {trace} = productScreenshots
+---
+<section id="native-execution" aria-labelledby="runtime-heading">
+    {runtimeLinks.map(id => <span id={id} aria-hidden="true"></span>)}
+    <Image class="conductor" src={brandArtwork['chromata-conductor'].image} alt="" widths={[180,320,480]} sizes="(max-width: 40rem) 72px, 17vw" loading="lazy" />
+    <p class="home-label">Chromata &nbsp; / &nbsp; Native execution</p>
+    <h2 id="runtime-heading">Let models reason.<br/>Let software orchestrate.</h2>
+    <p class="principle">Let evidence establish the facts.</p>
+    <div class="runtime">
+        <div>
+            <p>For a renewal review, one specialist finds deals and another checks who owns the next step. Choose who decides the order of work.</p>
+            <fieldset>
+                <legend class="sr-only">Compare execution modes</legend>
+                <input type="radio" class="sr-only" name="mode" id="mode-router" checked/><label for="mode-router">Router Mode</label>
+                <input type="radio" class="sr-only" name="mode" id="mode-agent"/><label for="mode-agent">Agent Mode</label>
+                <div class="router">
+                    <p>A model can plan the steps. Chromata runs independent tasks concurrently, waits for dependencies and passes each specialist a limited context.</p>
+                    <ol><li>Plan the work</li><li>Check deals and owners</li><li>Combine results</li></ol>
+                    <p>On eligible Pin First matches, software can run a tested query and render the rows without asking a model to rewrite them.</p>
+                </div>
+                <div class="agent">
+                    <p>For an open-ended text question, the chief can delegate, inspect a result and decide whether another specialist is needed.</p>
+                    <ol><li>Ask for deals</li><li>Inspect the result</li><li>Follow up or finish</li></ol>
+                    <p>The caller’s permissions and configured limits still apply. Choose Router Mode for image input.</p>
+                </div>
+            </fieldset>
+            <a href="/chromata/#execution-modes">Compare modes and limits →</a>
+        </div>
+        <figure>
+            <ZoomableImage src={trace.image} alt={trace.alt} widths={[400,760,trace.image.width]} sizes="(min-width: 60rem) 540px, 90vw" loading="lazy" />
+            <figcaption>Product capture · Inspect the specialist steps and usage for a recorded run. <a href={trace.href}>Read the trace</a></figcaption>
+        </figure>
+    </div>
+    <div class="infra"><b>Beyond a single request</b><p>Configure workers for concurrent workloads and persistent storage for conversation state. Review what survives a restart and rehearse recovery with your installation key.</p>
+        <a href="/docs/reference/chromata-architecture/">Architecture</a><a href="/docs/how-to/postgres-side-stores/">Storage and recovery</a>
+    </div>
+</section>
+<style>
+section{padding-block:var(--chapter-space);border-bottom:1px solid var(--home-rule)}
+.conductor{float:right;width:min(17vw,15rem);height:auto;margin-right:7%}
+@media(max-width:40rem){.conductor{width:70px;margin:-1.5rem 0 0}}
+.principle{font:650 clamp(1.25rem,2.45vw,2rem) var(--cuttlely-font-display);margin:.8rem 0 2.25rem;letter-spacing:-.03em;color:var(--home-blue)}
+.runtime{clear:both;display:grid;grid-template-columns:1fr 1fr;gap:clamp(2rem,6vw,6rem);align-items:center}
+.runtime>*{min-width:0}
+p{margin:0 0 1rem;color:var(--sl-color-gray-2);line-height:1.65}
+fieldset{min-width:0;padding:0;border:0;margin:1.25rem 0 0}
+label{cursor:pointer;display:inline-block;width:50%;text-align:center;border-bottom:2px solid var(--home-rule);padding:.75rem .2rem;margin-bottom:1.3rem;font-weight:650;font-size:.94rem}
+input:checked+label{color:var(--home-blue);border-color:currentColor}
+input:focus-visible+label{outline:2px solid currentColor;outline-offset:2px}
+#mode-agent:checked~.router,#mode-router:checked~.agent{display:none}
+ol{margin:1.4rem 0;padding:0;display:flex;list-style:none;justify-content:space-between;font:600 .84rem/1.45 var(--home-mono)}
+li{flex:1;display:flex;justify-content:space-between;gap:.55rem;align-items:center}
+li:not(:last-child):after{content:'→';color:var(--home-blue);margin-right:.65rem}
+figure{margin:0}figure :global(img){display:block;width:100%;height:auto;max-height:460px;object-fit:contain}
+figcaption{font-size:.88rem;color:var(--sl-color-gray-2);margin-top:.75rem}
+.infra{display:flex;flex-wrap:wrap;align-items:center;gap:1rem 1.55rem;font-size:.95rem;background:var(--home-paper);padding:1.5rem;margin-top:2.4rem}
+.infra p{flex:1 1 23rem;margin:0}a{font-weight:620}
+@media(max-width:52rem){.runtime{grid-template-columns:minmax(0,1fr)}.infra{padding:1rem}}
+@media(max-width:32rem){ol{display:block}li:not(:last-child):after{content:'↓'}li+li{margin-top:.6rem}}
+</style>

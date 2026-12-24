@@ -34,7 +34,12 @@ test('the launch presentation uses Anchor and Grasp and retains the 2.0 feature 
     for (const route of ['/', '/platform/', '/learn/', '/introducing-2-0/', '/enterprise/', anchor.docs, ...towers.map(({ url }) => url)]) {
         const file = path.join(site, `dist${route}index.html`)
         if (!fs.existsSync(file)) return t.skip('build the website to check rendered launch copy')
-        assert.doesNotMatch(visibleText(fs.readFileSync(file, 'utf8')), /\b(?:PRISM|IRIDIA)\b|iridophores?|\bin development\b|\bPlanned\b/i)
+        const copy = visibleText(fs.readFileSync(file, 'utf8'))
+        // Only the managed hosting offer is future-facing. SQWD also supports self-hosting now.
+        assert.doesNotMatch(
+            copy.replace('Managed hosting through SQWD is planned.', ''),
+            /\b(?:PRISM|IRIDIA)\b|iridophores?|\bin development\b|\bPlanned\b/i
+        )
     }
 })
 
@@ -123,7 +128,7 @@ test('each built product page retains capabilities, assigned demos and actionabl
     }
 })
 
-test('the built homepage has four labeled previews, one eager screenshot and a full-size fallback per view', (t) => {
+test('the built homepage has four labeled previews, lazy screenshots and a full-size fallback per view', (t) => {
     const file = path.join(site, 'dist/index.html')
     if (!fs.existsSync(file)) return t.skip('build the website to check the product previews')
     const html = fs.readFileSync(file, 'utf8')
@@ -138,7 +143,7 @@ test('the built homepage has four labeled previews, one eager screenshot and a f
         assert.ok(figure.includes(`for="screen-${name}"`))
         assert.equal(/<input[^>]*\bchecked\b/.test(markup), index === 0)
         assert.match(figure, /<a[^>]+href="\/_astro\/[^"]+"[^>]*>\s*<img/)
-        assert.ok(figure.includes(`loading="${index === 0 ? 'eager' : 'lazy'}"`))
+        assert.ok(figure.includes('loading="lazy"'))
         assert.match(figure, /href="\/docs\/how-to\//)
     }
     assert.doesNotMatch(visibleText(html), /flowise/i)
@@ -226,7 +231,7 @@ test('the cover leads to the working examples and every chapter has a unique des
     const chapters = html.match(/<nav aria-label="Explore Cuttlely"[^>]*>([\s\S]*?)<\/nav>/)?.[1]
     assert.ok(chapters)
     const ids = [...chapters.matchAll(/href="#([^"]+)"/g)].map(([, id]) => id)
-    assert.deepEqual(ids, ['guided-tour', 'workspace', 'renewal-run', 'anatomy-of-intelligence', 'integrations'])
+    assert.deepEqual(ids, ['query-lab', 'anatomy-of-intelligence', 'native-execution', 'renewal-story', 'build-with-code'])
     for (const id of ids) assert.equal(html.split(`id="${id}"`).length, 2, id)
     const hero = html.match(/<div class="home-stage"[^>]*>([\s\S]*?)<\/h1>/)?.[1]
     // Astro serializes the empty decorative alt attribute as a bare HTML attribute.

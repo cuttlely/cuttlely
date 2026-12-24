@@ -2,6 +2,7 @@
 import { renewals, priority, sum, dollars } from '../data/renewal-run.mjs'
 
 const total = sum(renewals)
+const atRisk = sum(priority)
 const regions = [...new Set(renewals.map(row => row.region))].map(region => {
     const rows = renewals.filter(row => row.region === region)
     return { region, amount: sum(rows), count: rows.length }
@@ -32,7 +33,20 @@ const regions = [...new Set(renewals.map(row => row.region))].map(region => {
             {renewals.map(({account,acv,risk}) => <div class="line"><strong>{account}</strong><span>{risk}</span><b>{dollars(acv)}</b></div>)}
         </div>
     </fieldset>
-    <footer><span>{priority.length} of {renewals.length} high or critical</span><b>{dollars(sum(priority))} at risk</b></footer>
+    <details>
+        <summary>How is the at-risk amount calculated?</summary>
+        <p>Start with the six deals due in the next 30 days. Add the annual contract value of each High or Critical renewal once.</p>
+        <dl>
+            {priority.map(row => (
+                <div>
+                    <dt>{row.account} · {row.region} · {row.risk}</dt>
+                    <dd>{dollars(row.acv)} · {Math.round(100 * row.acv / atRisk)}% of risk</dd>
+                </div>
+            ))}
+        </dl>
+        <p>{priority.map(row => dollars(row.acv)).join(' + ')} = <strong>{dollars(atRisk)}</strong> at risk. The other {renewals.length - priority.length} deals account for {dollars(total - atRisk)}.</p>
+    </details>
+    <footer><span>{priority.length} of {renewals.length} high or critical</span><b>{dollars(atRisk)} at risk</b></footer>
 </section>
 <style>
 .review { color: #c4d3e8; background: #0e1a31; border: 1px solid #34496a; border-radius: 1.2rem; padding: clamp(1rem,2vw,1.7rem); font-size: .9rem; text-align: left; box-shadow: 0 1.8rem 3rem -1.3rem #0e20485c; font-variant-numeric: tabular-nums; }
@@ -61,6 +75,12 @@ fieldset:has(#review-0:checked) .calls,fieldset:has(#review-1:checked) .regions,
 .line>span {width:29%;font-size:.8rem}
 small {border-radius:.3rem; padding:.15rem .35rem;margin-left:.28rem;background:#502c43;color:#ffc6d3}
 .line:nth-child(2) small {color:#ffdc99;background:#493a2c}
+details {border-top:1px solid #34496a;font-size:.875rem;line-height:1.55}
+summary {padding-block:.9rem;color:#c7c2ff;font-weight:650;cursor:pointer}
+summary:focus-visible {outline:2px solid white}
+details p,dl {margin:0 0 1rem}
+dl div {display:flex;flex-wrap:wrap;justify-content:space-between;gap:.1rem .6rem;margin:.5rem 0}
+dd {margin:0;color:#fff}
 footer{padding-top:.85rem;border-top:1px solid #34496a;font-size:.84rem}
 footer b{color:#62e4ce}
 @media(max-width:30rem){.legend span b{display:block}.review,footer{font-size:.78rem}.line strong,.line{font-size:.84rem}}
