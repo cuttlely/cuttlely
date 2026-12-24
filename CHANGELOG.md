@@ -11,6 +11,8 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 ### Changed
 
 -   Query Lab is easier to find from the agent team list and a new harness. The workbench names the ordered path, explains mapping, scope, semantic contracts and **Inherited**, and says when a specialist or a save is still missing. An applied empty managed scope means the specialist may read nothing. An older unrestricted connection with no checked tables can still read every readable table until a managed selection is applied. Query Lab stays optional and off unless enabled.
+-   Releases, upgrading notes and the homepage next-steps label name the current package version. Query Lab docs distinguish the workspace assistant model from specialist table scopes.
+-   Release preparation adds the next releases notice and Upgrading to heading above the current ones, keeps the previous sections, and points the new notice at the matching upgrade heading.
 
 ### Fixed
 
