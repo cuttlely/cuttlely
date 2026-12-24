@@ -4,6 +4,8 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [2.7.1] - 2026-12-24
+
 ### Added
 
 -   Start a Dashflow from a PostgreSQL login or an approved team connection. Choose a count or sum, preview the breakdown and save a private draft with a total and supporting table.
@@ -1665,7 +1667,8 @@ Back up your data directory, including its encryption key, before any upgrade. [
 -   **Node 24.** Running from source needs Node 24 (`.nvmrc`).
 -   **Data directory.** Data lives in `~/.cuttlely`, or `/var/cuttlely/data` in Docker and on Render. Keep the encryption key with the database.
 
-[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.7.0...HEAD
+[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.7.1...HEAD
+[2.7.1]: https://github.com/cuttlely/cuttlely/compare/v2.7.0...v2.7.1
 [2.7.0]: https://github.com/cuttlely/cuttlely/compare/v2.6.0...v2.7.0
 [2.6.0]: https://github.com/cuttlely/cuttlely/compare/v2.5.7...v2.6.0
 [2.5.7]: https://github.com/cuttlely/cuttlely/compare/v2.5.6...v2.5.7
