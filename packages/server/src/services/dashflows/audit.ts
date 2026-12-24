@@ -11,6 +11,7 @@ type DashboardAction =
     | 'transfer-owner'
     | 'archive'
     | 'restore'
+    | 'delete'
     | 'set-designer-model'
     | 'reset-designer-model'
 
@@ -20,12 +21,13 @@ export async function auditDashboard(req: Request, workspaceId: string, dashboar
     if (!organizationId || !dashboardId) return
     try {
         const { applicationSql } = await import('../../identity/production')
+        const actorId = req.user?.id || req.user?.apiKeyOwnerUserId || null
         await safeRecordAudit(applicationSql(), {
             type: 'dashflow_change',
             organizationId,
             workspaceId,
-            actorId: req.user?.id || null,
-            userId: req.user?.id || null,
+            actorId,
+            userId: actorId,
             summary: 'Dashboard ' + action,
             detail: { dashboardId, action }
         })

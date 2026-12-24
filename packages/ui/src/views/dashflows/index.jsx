@@ -410,6 +410,8 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
     const [evidence, setEvidence] = useState(null)
     const [flow, setFlow] = useState(null)
     const [publishDialog, setPublishDialog] = useState(false)
+    const [deleteDialog, setDeleteDialog] = useState(false)
+    const [deleteError, setDeleteError] = useState('')
     const [publishPublic, setPublishPublic] = useState(false)
     const [publishPassword, setPublishPassword] = useState('')
     const [removePublishPassword, setRemovePublishPassword] = useState(false)
@@ -1027,7 +1029,40 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
             void run(() => applyPipeline(filters))
         }
     }
-    if (showDashboardLibrary) return <DashboardLibrary dashboards={dashboards} loaded={loaded} error={error} />
+    if (showDashboardLibrary)
+        return (
+            <DashboardLibrary
+                dashboards={dashboards}
+                loaded={loaded}
+                error={error}
+                canPublish={canPublish}
+                busy={busy}
+                onArchive={(item) =>
+                    run(async () => {
+                        const { data } = await client.post(path(item.id) + '/archive', {
+                            revision: item.revision,
+                            archived: true
+                        })
+                        setDashboards((items) => items.map((row) => (row.id === item.id ? data : row)))
+                    })
+                }
+                onRestore={(item) =>
+                    run(async () => {
+                        const { data } = await client.post(path(item.id) + '/archive', {
+                            revision: item.revision,
+                            archived: false
+                        })
+                        setDashboards((items) => items.map((row) => (row.id === item.id ? data : row)))
+                    })
+                }
+                onDelete={(item) =>
+                    run(async () => {
+                        await client.delete(path(item.id), { data: { revision: item.revision } })
+                        setDashboards((items) => items.filter((row) => row.id !== item.id))
+                    })
+                }
+            />
+        )
     if (visual && !loaded)
         return (
             <main className='df-root' role='status'>
@@ -1413,6 +1448,17 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                         }
                     >
                         {definition.archived ? 'Restore dashboard' : 'Archive dashboard'}
+                    </MenuItem>
+                )}
+                {canPublish && id && definition.archived && (
+                    <MenuItem
+                        disabled={busy || dirty || record?.refreshing}
+                        onClick={() => {
+                            setDeleteError('')
+                            setDeleteDialog(true)
+                        }}
+                    >
+                        Delete dashboard
                     </MenuItem>
                 )}
                 {editable && canPublish && definition.visibility !== 'personal' && (
@@ -2779,6 +2825,56 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                     />
                 )}
             </Drawer>
+            <Dialog
+                open={deleteDialog}
+                onClose={() => {
+                    setDeleteDialog(false)
+                    setDeleteError('')
+                }}
+                aria-labelledby='delete-open-dashboard-title'
+            >
+                <DialogTitle id='delete-open-dashboard-title'>Delete {definition.title || 'Untitled dashboard'}?</DialogTitle>
+                <DialogContent>
+                    This permanently deletes the dashboard. Saved evidence and version history go with it. Pinned queries on the source
+                    stay.
+                    {deleteError ? (
+                        <Alert severity='error' role='alert' sx={{ mt: 2 }}>
+                            {deleteError}
+                        </Alert>
+                    ) : null}
+                </DialogContent>
+                <DialogActions>
+                    <Button
+                        onClick={() => {
+                            setDeleteDialog(false)
+                            setDeleteError('')
+                        }}
+                    >
+                        Cancel
+                    </Button>
+                    <Button
+                        color='error'
+                        disabled={busy}
+                        onClick={() =>
+                            run(async () => {
+                                setDeleteError('')
+                                try {
+                                    await client.delete(path(id), { data: { revision: record.revision } })
+                                    setDeleteDialog(false)
+                                    setDeleteError('')
+                                    setDashboards((items) => items.filter((item) => item.id !== id))
+                                    changeRoute('/dashflows?dashboards=1')
+                                } catch (e) {
+                                    if (e?.name === 'AbortError') return
+                                    setDeleteError(e.response?.data?.message || e.message || 'Request failed. Try again.')
+                                }
+                            })
+                        }
+                    >
+                        Confirm
+                    </Button>
+                </DialogActions>
+            </Dialog>
             <Dialog open={publishDialog} onClose={() => setPublishDialog(false)} fullWidth>
                 <DialogTitle>Share a view people can trust.</DialogTitle>
                 <DialogContent>
