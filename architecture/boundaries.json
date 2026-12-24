@@ -739,6 +739,7 @@
                 "packages/ui/src/views/chatmessage/HarnessRunTrace.jsx",
                 "packages/ui/src/ui-component/extended/EnhancedStatusMessages.jsx",
                 "packages/ui/src/views/harnesses/HarnessHome.jsx",
+                "packages/ui/src/views/harnesses/HarnessScheduleDialog.jsx",
                 "packages/ui/src/views/harnesses/QueryEvidence.jsx",
                 "packages/ui/src/views/harnesses/index.jsx",
                 "packages/server/src/utils/harnessToolPayload.ts",

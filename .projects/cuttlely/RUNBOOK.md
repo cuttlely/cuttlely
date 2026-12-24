@@ -114,6 +114,8 @@ For focused canvas-save work, run the queue, draft-state, API, and dirty-revisio
 
 For canvas **Edit JSON**, run `pnpm --filter @cuttlely/ui test --runInBand src/views/canvas/editCanvasJson.test.js src/views/canvas/EditCanvasJsonDialog.test.js src/views/canvas/editCanvasJson.entry.test.js src/views/canvas/CanvasHeader.test.js`. Apply must mark the canvas dirty and must not call Save. The same set covers popup paste isolation, agentflow v2 handles, malformed nodes, null nested `options`, `tabs`, `array` and `datagrid` entries, a missing or null list that a parameter or anchor type needs, a missing, null or non-object `data.inputs`, the 53 bundled fixtures, popup dirty navigation and the Query Lab revision after review.
 
+For harness canvas **Schedule**, run `pnpm --filter @cuttlely/ui test --runInBand src/views/settings/index.test.js src/views/harnesses/HarnessScheduleDialog.test.js src/views/canvas/CanvasHeader.schedule.test.js src/views/canvas/CanvasHeader.test.js src/views/canvas/pinnedQueries/bulkTest.test.js`. A saved harness canvas shows Schedule in Settings. An unsaved canvas and other canvas types do not. A draft-only harness asks to finish and publish first and does not load the schedule form.
+
 ```bash
 nice -n 19 npx jest -w 3 src/utils/saveQueue.test.js src/hooks/useSaveQueue.test.js src/utils/flowDrafts.test.js src/utils/buildWithAI.test.js src/hooks/useDraftSave.test.js src/api/flowDrafts.test.js src/store/reducers/canvasReducer.test.js src/utils/canvasSave.test.js
 nice -n 19 npx eslint <changed-ui-files>
