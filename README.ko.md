@@ -70,6 +70,8 @@ Node 20+ 및 Docker
 
 [10분 만에 시작하기](https://cuttlely.com/quickstart/) · [GitHub에서 스타 주기](https://github.com/cuttlely/cuttlely) · [이미 플로우가 있나요? 가져오세요](https://cuttlely.com/flowise/)
 
+**다음 릴리스** · **2.7.1에서는 PostgreSQL 연결로 대시보드를 만들 수 있습니다.** 테이블과 집계 방식을 선택해 [비공개 초안](./docs/how-to/dashflows.md#build-from-postgresql)을 저장하세요. Query Lab은 [작업 공간별로 모델을 설정](./docs/how-to/server-settings.md#query-lab-assistant)하거나 AI 없이 테이블을 살펴볼 수 있습니다.
+
 **2.7.0에서는 Query Lab에서 지표를 승인하고 결과를 검증할 수 있습니다.** 매출 기준을 정하고 예시 주문으로 저장된 PostgreSQL 쿼리를 검증한 뒤 비공개 대시보드에서 수치의 출처를 확인하세요. 담당 에이전트는 선택한 Snowflake 테이블과 Salesforce 개체도 읽을 수 있습니다. [주문 세 건으로 실습하기](./docs/how-to/query-lab.md#test-a-revenue-total) · [CLI에서 계약 검토하기](./docs/how-to/developer-cli.md#review-a-query-lab-contract-in-git).
 
 **2.6.0에서는 Query Lab과 고정 쿼리 일괄 테스트를 추가했습니다.** Harness Studio에서 Query Lab을 켜면 실시간 PostgreSQL 카탈로그를 살펴보고, 테이블과 뷰를 각 스페셜리스트에 매핑하며, 적용하고 저장하기 전에 범위가 제한된 모델 제안을 요청할 수 있습니다. 테스트되지 않은 고정 쿼리를 한 번에 테스트하고, Dashflows의 정리된 저장된 쿼리 팔레트를 사용할 수 있습니다. [Query Lab](./docs/how-to/query-lab.md) · [고정 쿼리](./docs/how-to/pinned-queries.md) · [Dashflows](./docs/how-to/dashflows.md)를 참조하세요.

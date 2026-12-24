@@ -8,6 +8,7 @@ Open **Grasp → Open Dashflows**. In the classic sidebar, choose **Dashflows**.
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | A question and a workspace source | [Build on the canvas](#design-on-the-canvas). The source name appears beside the dashboard title.                                     |
 | A CSV or spreadsheet              | Choose **My dashboards → Import or use a spreadsheet → Use my data**. [Try the sample](./dashflows-tutorials.md#try-the-sample-file). |
+| A PostgreSQL connection           | [Build from PostgreSQL](#build-from-postgresql) with a count or a sum.                                                                |
 | A reusable SQL query              | [Test and save a dataset](#reusable-sql-datasets) on an approved connection. This requires SQL author access.                         |
 | An existing dashboard             | Choose **My dashboards**. Older dashboards can open in the advanced editor.                                                           |
 | A team link                       | Sign in to the correct workspace and [inspect a published number](./dashflows-tutorials.md#inspect-a-published-number).               |
@@ -15,6 +16,20 @@ Open **Grasp → Open Dashflows**. In the classic sidebar, choose **Dashflows**.
 Dashflows is on by default. Your workspace role determines what you can open, edit and share.
 
 Administrators manage it under **Admin → Server Settings → Advanced → Dashflows**, then save and restart. An existing explicit off setting stays off. The startup setting `CUTTLELY_DASH_FLOWS` still applies. Unset, empty, `1`, and `true` enable it. Other explicit values disable it. A disabled instance hides the sidebar entry, refuses dashboard API requests, suspends scheduled refreshes and hides public links while retaining stored dashboards.
+
+## Build from PostgreSQL
+
+On an empty canvas, select **Build from PostgreSQL**. You need dashboard design and SQL author permissions. The server must have pinned queries enabled. You can start without writing SQL or configuring a model.
+
+1. **Choose data.** For a refreshable dashboard, pick **Team source** and a published connection. For a one-time import, the organization owner can choose **Private snapshot** and enter a host, port, database and read-only login, or paste a PostgreSQL URL. Use verified TLS. Saving a new connection creates a workspace credential and enables private summaries for that login. Limit it to reporting data. For an existing local credential, enable **Allow private dashboard summaries** under Credentials.
+2. **Choose a question.** Search for a table or view. Count its records or sum one numeric field. Choose a category or date to see a breakdown, or **One total** for a single number. Use a reporting view if you need a filter or a join. Check that all amounts use one currency.
+3. **Review your dashboard.** Confirm the labels and values, choose a bar chart, daily trend or donut where available, then select **Create private draft**. You get a total and a summary table, plus a chart if you selected a breakdown.
+
+A private snapshot saves the summary as a personal dataset. Reimport for new data. A team source creates a reusable versioned dataset under the published harness and runs the query again on refresh. In either case the draft starts private.
+
+**If you get stuck**, try a single schema and a lowercase table name. For more than 100 groups, choose a simpler breakdown. Missing labels, incomplete results and missing totals stop the preview. If a team table is absent, ask the harness owner to review [Query Lab scopes](./query-lab.md#configuring-query-lab) and enable **Allow team SQL datasets in Dashflows** on the specific PostgreSQL node before publishing it.
+
+[Try the three-order example](./dashflows-tutorials.md#check-three-orders).
 
 ## Choose a workspace AI designer
 

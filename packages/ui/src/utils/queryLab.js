@@ -8,6 +8,15 @@ export function queryLabSettings(chatbotConfig) {
 }
 
 export function queryLabVisible(flowType, settings) {
+    if (settings?.workspaceModel !== undefined || settings?.catalogOnly !== undefined)
+        return (
+            flowType === 'HARNESS' &&
+            settings.version === 1 &&
+            settings.enabled === true &&
+            settings.llm === undefined &&
+            ((settings.workspaceModel === true && settings.catalogOnly === undefined) ||
+                (settings.catalogOnly === true && settings.workspaceModel === undefined))
+        )
     const llm = settings?.llm
     return Boolean(
         flowType === 'HARNESS' &&

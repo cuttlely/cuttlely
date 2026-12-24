@@ -950,7 +950,13 @@ async function runTurnBody(
     assertCurrentRecord(harness)
     const sqlAttemptLimit = guardedQueryLimit()
     const profileStarted = Date.now()
-    const nativeSpecialists = useNativeSpecialists(harness, engine, rolePin)
+    // A caller without a file identity cannot open a managed workspace. Reject
+    // uploads before probing the host and keep all other role checks in force.
+    const hasUploadActor = Boolean(managedUploadActor(flowOptions?.nestedFlowCaller))
+    if (engine === 'native' && !hasUploadActor && (managedUploadReceipts?.length || parseUploadStubs(input).length)) {
+        throw new HarnessError('forbidden', 'Managed files need a signed-in user or a specific admitted API key.', 403)
+    }
+    const nativeSpecialists = useNativeSpecialists(harness, engine, rolePin, { hasUploadActor })
     const draft = nativeSpecialists && rolePin && ownedDraftSource(harness)
     if (draft) {
         const actor = flowOptions.nestedFlowCaller
@@ -1139,11 +1145,6 @@ async function runTurnBody(
             !context.replay &&
             context.managedUploadReceipts?.some((upload) => /\.(?:csv|tsv|xlsx)$/i.test(upload.name))
         const admittedReceipts = context.checkRole && !context.replay && context.managedUploadReceipts?.length
-        const hasUploadActor = Boolean(managedUploadActor(context.moduleOptions.flowOptions?.nestedFlowCaller))
-        const hasRawUploads = Boolean((context.managedUploadReceipts?.length || 0) > 0 || parseUploadStubs(input).length > 0)
-        if (nativeSpecialists && hasRawUploads && !hasUploadActor) {
-            throw new HarnessError('forbidden', 'Managed files need a signed-in user or a specific admitted API key.', 403)
-        }
         const needsManagedUploads =
             nativeSpecialists &&
             hasUploadActor &&

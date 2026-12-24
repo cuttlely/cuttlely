@@ -1,4 +1,5 @@
 import express from 'express'
+import workspaceModel from './workspaceModel'
 import queryLabController from '../../controllers/query-lab'
 import logger from '../../utils/logger'
 import { createQueryLabSuggestionsRouter } from './suggestions'
@@ -14,6 +15,7 @@ const config = requirePermission('chatflows:config')
 const credentialView = requirePermission('credentials:view')
 const canvas = requireHarnessCanvasAccess({ idParam: 'chatflowId', body: false, draft: true })
 
+router.use('/workspace-model', workspaceModel)
 router.put('/:chatflowId/config', view, update, config, canvas, queryLabRateLimit('ql_conf', 10), queryLabController.saveConfig)
 router.get('/:chatflowId/features', view, update, canvas, queryLabRateLimit('ql_conf', 30), queryLabController.features)
 router.put('/:chatflowId/features', view, update, config, canvas, queryLabRateLimit('ql_conf', 10), queryLabController.saveFeatures)

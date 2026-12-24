@@ -1,4 +1,14 @@
-## 2.7.0 in development
+## Guided Dashflows and Query Lab after 2.7.0
+
+Feature branch `feat/guided-database-dashflows` adds a PostgreSQL guide, catalog-only setup and the workspace Query Lab assistant in Server Settings. Implementation `6f269e89` and catalog retry test `fbbb1a89` are separate from the 2.7.0 release. This work has no live deployment or credential changes.
+
+Local checks passed for server TypeScript, the UI and service suites, quick verification and 177 native Dashflows and Query Lab tests including PostgreSQL. Synthetic PostgreSQL orders returned 24 and 11 by region and 35 overall. The private snapshot reopened with 35. The live dataset bound to its tested version. Chromium ran the guide at 375 and 1280 pixels with simulated HTTP responses. A live local Qwen2.5 0.5B Instruct run through ChatOpenAI and the workspace setting selected the daily sales view with day, region and revenue. Query Lab discarded unknown names and replaced a copied explanation placeholder with verified field names. All 132 Query Lab service tests passed. No customer data or hosted provider was used.
+
+Both the base and the feature branch returned `native_unsupported` in `packages/harness/runtime/native-files.test.mjs:42`. Fix `2384e708` skips the sandbox probe for callers without a file identity. Uploads and file operations still require authorization. Local harness verification then passed with 516 passing and 119 skipped across three suites. Run full release verification on a compatible Linux runner with a file sandbox and PostgreSQL.
+
+## 2.7.0 released
+
+[Integration #842](https://github.com/cuttlely/cuttlely/pull/842) and [release #843](https://github.com/cuttlely/cuttlely/pull/843) landed on main. The release commit is `a47a8a5d`.
 
 The 2.7 integration branch combines [Edit JSON](https://github.com/cuttlely/cuttlely/pull/840), [semantic contracts](https://github.com/cuttlely/cuttlely/pull/841) and the remaining Query Lab development work. Query Lab leaves Beta and stays opt-in. Main is at [#839](https://github.com/cuttlely/cuttlely/pull/839). The published source version is still 2.6.0. Neither an integration release nor a live rollout is recorded here.
 

@@ -56,7 +56,16 @@ export function structurallyCompleteLlm(llm) {
 
 // §3.2 Exact gating truth table predicate.
 export function queryLabVisible(flowType, settings) {
-    return flowType === 'HARNESS' && settings?.version === 1 && settings.enabled === true && structurallyCompleteLlm(settings.llm)
+    return (
+        flowType === 'HARNESS' &&
+        settings?.version === 1 &&
+        settings.enabled === true &&
+        (settings.workspaceModel !== undefined || settings.catalogOnly !== undefined
+            ? settings.llm === undefined &&
+              ((settings.workspaceModel === true && settings.catalogOnly === undefined) ||
+                  (settings.catalogOnly === true && settings.workspaceModel === undefined))
+            : structurallyCompleteLlm(settings.llm))
+    )
 }
 
 export function getQueryLabStatus(chatflow) {

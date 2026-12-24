@@ -115,13 +115,14 @@ export function useNativePrime(roster, mode, engine = selectAgentEngine(roster.n
 export function useNativeSpecialists(
     roster,
     engine = selectAgentEngine(roster.name),
-    rolePin = onDemandNativeRoles(engine) ? nativeRolePin(roster) : null
+    rolePin = onDemandNativeRoles(engine) ? nativeRolePin(roster) : null,
+    { hasUploadActor = true } = {}
 ) {
     if (engine === 'hermes') return false
     if (engine !== 'native') throw new HarnessError('bad_engine', 'The admitted agent engine is unavailable.')
     if (rolePin !== null && (!rolePin || nativeRolePin(roster) !== rolePin))
         throw new HarnessError('harness_changed', 'The saved team changed after native admission.')
-    const gaps = compatibilityGaps(roster, { admitUnavailableTools: true, deferRoleGrants: Boolean(rolePin) })
+    const gaps = compatibilityGaps(roster, { admitUnavailableTools: true, deferRoleGrants: Boolean(rolePin), hasUploadActor })
     assertNoGaps(gaps)
     return true
 }
@@ -175,13 +176,14 @@ export function assertNativeCanvasWorkspaces(roster) {
     assertNoGaps(blocked.map((s) => ({ specialist: s.name, capabilities: [localFilesGap] })))
 }
 
-function compatibilityGaps(roster, { admitUnavailableTools, exportOnly, deferRoleGrants }) {
+function compatibilityGaps(roster, { admitUnavailableTools, exportOnly, deferRoleGrants, hasUploadActor = true }) {
     const host = publishedCanvasSource(roster) || roster
     const gaps = []
     for (const specialist of roster.specialists) {
         const capabilities = new Set(deferRoleGrants ? [] : deferredCapabilities(specialist))
         for (const [enabled, label] of [
-            [specialist.fileAccess && !managedFilesReady(), 'workspace files'],
+            // openManagedFiles always checks both caller identity and sandbox readiness at dispatch.
+            [specialist.fileAccess && hasUploadActor !== false && !managedFilesReady(), 'workspace files'],
             [specialist.fileAccess && !exportOnly && hasLocalWorkspaceFiles(roster, host, specialist), localFilesGap]
         ])
             if (enabled) capabilities.add(label)

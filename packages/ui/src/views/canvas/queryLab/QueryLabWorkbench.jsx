@@ -18,6 +18,7 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
     {
         chatflow,
         queryLabSettings,
+        canDesignDashboard = false,
         nodes = [],
         edges = [],
         credentialsById = {},
@@ -39,6 +40,7 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
     ref
 ) {
     const theme = useTheme()
+    const catalogOnly = queryLabSettings?.catalogOnly === true
     const isNarrow = useMediaQuery(theme.breakpoints.down('lg'))
     const [assistantDrawerOpen, setAssistantDrawerOpen] = useState(false)
     const contractEditorRef = useRef(null)
@@ -197,7 +199,19 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
                         )}
                     </Stack>
 
-                    {isNarrow && (
+                    {canDesignDashboard && chatflow?.id && (
+                        <Button
+                            size='small'
+                            variant='outlined'
+                            href={'/dashflows?database=1&fromLab=' + encodeURIComponent(chatflow.id)}
+                            target='_blank'
+                            rel='noopener noreferrer'
+                            title='Open a new tab with published tables only. Pending changes stay here.'
+                        >
+                            Build a dashboard ↗
+                        </Button>
+                    )}
+                    {!catalogOnly && isNarrow && (
                         <Button
                             size='small'
                             variant='outlined'
@@ -209,6 +223,15 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
                         </Button>
                     )}
                 </Stack>
+                <Typography variant='body2' color='text.secondary' sx={{ mt: 0.75 }}>
+                    {interactionBlocked
+                        ? 'On Canvas, connect one database node with a saved read-only credential to the specialist you want to configure.'
+                        : pendingSelectionEdits
+                        ? 'Review the selected tables, apply your changes, then save the harness.'
+                        : ql.appliedNeedsSave
+                        ? 'Save your changes on Canvas. Dashflows uses only published PostgreSQL connections approved for team datasets.'
+                        : 'Pick a specialist and inspect its tables. Select only the data it needs. Browsing reads the catalog without sampling business rows.'}
+                </Typography>
             </Box>
 
             {/* Main 3-pane body */}
@@ -261,11 +284,11 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
                 </Box>
 
                 {/* Right assistant drawer (docked on lg+, collapsible Drawer on narrower viewports) */}
-                {!isNarrow ? (
+                {catalogOnly ? null : !isNarrow ? (
                     <SuggestionAssistant
                         specialist={ql.activeSpecialist}
                         postgresNode={ql.activePostgresNode}
-                        llmConfig={queryLabSettings?.llm || null}
+                        llmConfig={queryLabSettings?.workspaceModel ? { workspace: true } : queryLabSettings?.llm || null}
                         catalog={ql.activeCatalog}
                         selectedRelations={ql.selectedRelations}
                         suggestionResult={ql.suggestionResult}
@@ -301,7 +324,7 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
                             <SuggestionAssistant
                                 specialist={ql.activeSpecialist}
                                 postgresNode={ql.activePostgresNode}
-                                llmConfig={queryLabSettings?.llm || null}
+                                llmConfig={queryLabSettings?.workspaceModel ? { workspace: true } : queryLabSettings?.llm || null}
                                 catalog={ql.activeCatalog}
                                 selectedRelations={ql.selectedRelations}
                                 suggestionResult={ql.suggestionResult}
@@ -323,6 +346,7 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
             {/* Bottom Sync Preview */}
             <ContractEditor
                 ref={contractEditorRef}
+                catalogOnly={catalogOnly}
                 chatflowId={chatflow?.id}
                 chatflowUpdatedDate={chatflow?.updatedDate || ''}
                 draftHash={draftStatus?.draft?.hash || ''}
@@ -365,6 +389,7 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
 QueryLabWorkbench.propTypes = {
     chatflow: PropTypes.object,
     queryLabSettings: PropTypes.object,
+    canDesignDashboard: PropTypes.bool,
     nodes: PropTypes.array,
     edges: PropTypes.array,
     credentialsById: PropTypes.object,

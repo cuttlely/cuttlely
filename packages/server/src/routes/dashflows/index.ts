@@ -32,8 +32,10 @@ import {
     removeUpload,
     datasetEditor,
     testDataset,
-    datasetSchema
+    datasetSchema,
+    privateSummary
 } from '../../services/dashflows/datasets'
+import { guideFields, guideQuery, checkedSummary } from '../../services/dashflows/databaseGuide'
 import { dashFlowsBusy } from '../../services/dashflows/busy'
 
 const router = express.Router()
@@ -131,6 +133,47 @@ for (const operation of ['preview', 'save']) {
 }
 const interactive: express.RequestHandler = (req, _res, next) =>
     req.user?.apiKeyId ? next(new AppError(403, 'Sign in to the workspace.')) : next()
+// Single-use summaries require a separate credential opt-in. They never add
+// relations to a harness or turn a personal preview into a shared dataset.
+for (const operation of ['catalog', 'preview']) {
+    router.post(
+        '/database/' + operation,
+        interactive,
+        requireOwner(),
+        edit,
+        sqlAuthor,
+        harnessRunRateLimit('start', 3),
+        action(async (req, res, ws) => res.json(await privateSummary(ws, req.user!.id || '', req.body, operation === 'preview')))
+    )
+}
+router.post(
+    '/datasets/:name/guide',
+    edit,
+    harnessRunRateLimit('start', 3),
+    action(async (req, res, ws) => {
+        const { nodeId, relation, group, measure } = req.body || {}
+        if (
+            typeof nodeId !== 'string' ||
+            typeof relation !== 'string' ||
+            Object.keys(req.body).some((key) => !['nodeId', 'relation', 'measure', 'group'].includes(key))
+        )
+            throw new AppError(400, 'Choose an approved connection and table.')
+        const record = await harnessesService.getHarness(req.params.name, ws)
+        const schema = await datasetSchema(record, ws, nodeId, relation)
+        if (group === undefined && measure === undefined) return res.json({ fields: guideFields(schema.typedColumns || []) })
+        const sql = guideQuery(relation, schema.typedColumns || [], measure, group)
+        const result = await testDataset(
+            record,
+            ws,
+            req.user,
+            { nodeId, sql, params: [], sampleValues: {}, title: 'Guided summary' },
+            false,
+            100
+        )
+        if (result.limited) throw new AppError(422, 'This result is incomplete. Choose a field with fewer groups or remove the breakdown.')
+        return res.json({ sql, ...checkedSummary({ rows: result.rows, total: result.count }, group !== null) })
+    })
+)
 router.get(
     '/readers',
     interactive,

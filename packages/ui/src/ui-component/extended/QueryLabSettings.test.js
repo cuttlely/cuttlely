@@ -45,6 +45,10 @@ jest.mock('@/views/canvas/CredentialInputHandler', () => ({
 jest.mock('@/api/queryLab', () => ({
     __esModule: true,
     default: {
+        workspaceModel: jest.fn(),
+        testWorkspaceModel: jest.fn(),
+        saveWorkspaceModel: jest.fn(),
+        workspaceModelStatus: jest.fn(async () => ({ data: { configured: false } })),
         saveConfig: jest.fn(),
         testConfig: jest.fn()
     }
@@ -56,6 +60,7 @@ import { createRoot } from 'react-dom/client'
 import { ThemeProvider, createTheme } from '@mui/material/styles'
 
 import queryLabApi from '@/api/queryLab'
+import QueryLabAdmin from '@/views/serversettings/QueryLabAdmin'
 import QueryLabSettings from './QueryLabSettings'
 
 const theme = createTheme()
@@ -200,5 +205,79 @@ describe('QueryLabSettings Advanced panel', () => {
         })
         await flush()
         expect(queryLabApi.saveConfig).toHaveBeenCalledWith('cf-1', expect.objectContaining({ action: 'clear', expectedConfigRevision: 2 }))
+    })
+
+    it('saves a catalog-only workbench without sending a model or credential', async () => {
+        mockState = {
+            canvas: { chatflow: { id: 'cf-catalog', type: 'HARNESS', updatedDate: '2026-01-01T00:00:00.000Z', chatbotConfig: '{}' } }
+        }
+        queryLabApi.saveConfig.mockResolvedValueOnce({ data: { settings: { version: 1, enabled: true, catalogOnly: true, revision: 1 } } })
+        act(() => {
+            root.render(createElement(ThemeProvider, { theme }, createElement(QueryLabSettings, { dialogProps: {} })))
+        })
+        await flush()
+        act(() => {
+            container.querySelector('input[aria-label="Enable Query Lab"]').click()
+        })
+        await flush()
+        act(() => {
+            Array.from(container.querySelectorAll('button'))
+                .find((b) => b.textContent.includes('Enable without AI'))
+                .click()
+        })
+        await flush()
+        expect(queryLabApi.saveConfig).toHaveBeenCalledWith('cf-catalog', {
+            action: 'set',
+            enabled: true,
+            catalogOnly: true,
+            expectedConfigRevision: null,
+            expectedChatflowUpdatedDate: '2026-01-01T00:00:00.000Z'
+        })
+    })
+
+    it('opts into the workspace model without copying credentials into harness JSON', async () => {
+        mockState = { canvas: { chatflow: { id: 'cf', type: 'HARNESS', updatedDate: '2026-01-01T00:00:00.000Z', chatbotConfig: '{}' } } }
+        queryLabApi.workspaceModelStatus.mockResolvedValueOnce({ data: { configured: true } })
+        queryLabApi.saveConfig.mockResolvedValueOnce({
+            data: { settings: { version: 1, enabled: true, workspaceModel: true, revision: 1 } }
+        })
+        act(() => root.render(createElement(ThemeProvider, { theme }, createElement(QueryLabSettings, { dialogProps: {} }))))
+        await flush()
+        act(() => container.querySelector('input[aria-label="Enable Query Lab"]').click())
+        await flush()
+        act(() =>
+            Array.from(container.querySelectorAll('button'))
+                .find((b) => b.textContent.includes('Use workspace assistant'))
+                .click()
+        )
+        await flush()
+        expect(queryLabApi.saveConfig).toHaveBeenCalledWith('cf', {
+            action: 'set',
+            enabled: true,
+            workspaceModel: true,
+            expectedConfigRevision: null,
+            expectedChatflowUpdatedDate: '2026-01-01T00:00:00.000Z'
+        })
+    })
+    it('tests and updates the workspace default in Server Settings independently of any harness', async () => {
+        const model = { provider: 'chatOpenAI', model: 'gpt-4o-mini', credentialId: 'cred-1', temperature: 0 }
+        queryLabApi.workspaceModel.mockResolvedValueOnce({ data: { workspaceId: 'A', model } })
+        const click = async (text) => {
+            act(() =>
+                Array.from(container.querySelectorAll('button'))
+                    .find((b) => b.textContent === text)
+                    .click()
+            )
+            await flush()
+        }
+        act(() => root.render(createElement(ThemeProvider, { theme }, createElement(QueryLabAdmin, { workspaceId: 'A' }))))
+        await flush()
+        await click('Change model')
+        await click('Test model')
+        expect(queryLabApi.testWorkspaceModel).toHaveBeenCalledWith({ workspaceId: 'A', model })
+        expect(queryLabApi.saveWorkspaceModel).not.toHaveBeenCalled()
+        await click('Save workspace model')
+        expect(queryLabApi.saveWorkspaceModel).toHaveBeenCalledWith({ workspaceId: 'A', model })
+        expect(queryLabApi.saveConfig).not.toHaveBeenCalled()
     })
 })

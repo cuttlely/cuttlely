@@ -1,7 +1,7 @@
 // Admin, Server settings: how this server runs, for the organization owner.
 // Runtime limits and invite settings apply on the next use. The other settings apply when Cuttlely restarts.
 // Values set where Cuttlely is installed show as Locked.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import PropTypes from 'prop-types'
 import { useDispatch, useSelector } from 'react-redux'
 import { useNavigate } from 'react-router-dom'
@@ -50,6 +50,8 @@ import {
     testSignature,
     visibleProblems
 } from './model'
+
+const QueryLabAdmin = lazy(() => import('./QueryLabAdmin'))
 
 const RAIL_WIDTH = 248
 
@@ -288,7 +290,16 @@ const ServerSettings = () => {
         return (
             <MainCard title='Server settings'>
                 <Alert severity='info'>Only the instance operator can change server-wide settings</Alert>
-                {workspaceId && <GraspDesigner key={workspaceId} />}
+                {workspaceId && (
+                    <>
+                        <GraspDesigner key={workspaceId} />
+                        {workspaceId && (
+                            <Suspense fallback={<Skeleton height={80} />}>
+                                <QueryLabAdmin key={'lab-' + workspaceId} workspaceId={workspaceId} />
+                            </Suspense>
+                        )}
+                    </>
+                )}
                 <OperatorPanel onChanged={load} />
             </MainCard>
         )
@@ -489,7 +500,14 @@ const ServerSettings = () => {
                                 }}
                             >
                                 {group.settings.some((setting) => setting.key === 'CUTTLELY_DASH_FLOWS') && (
-                                    <GraspDesigner key={workspaceId} />
+                                    <>
+                                        <GraspDesigner key={workspaceId} />
+                                        {workspaceId && (
+                                            <Suspense fallback={<Skeleton height={80} />}>
+                                                <QueryLabAdmin key={'lab-' + workspaceId} workspaceId={workspaceId} />
+                                            </Suspense>
+                                        )}
+                                    </>
                                 )}
                                 {group.settings.map((setting) => (
                                     <SettingField

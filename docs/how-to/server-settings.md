@@ -14,6 +14,16 @@ The host-designated instance operator must be signed in with a real browser sess
 
 Workspace owners can [choose a model for Grasp](./dashflows.md#choose-a-workspace-ai-designer) under **Advanced → Dashboards**. Owners without server-wide access see a separate workspace card. Choose a workspace credential, test the model and save. The harness still controls data access. To restore the default, choose **Use the selected harness model** and save.
 
+### Query Lab assistant
+
+In the active workspace, open **Server Settings** and search for **Query Lab**. The assistant appears beside the Grasp designer. Only the owner can change it.
+
+1. Select **Set up model** or **Change model**. Choose an installed provider, a workspace credential and a model. Leave temperature at zero for fixed-temperature models.
+2. **Test model** sends a small JSON check. It uses no database content and saves nothing. Select **Save workspace model** to make the default available.
+3. In [Query Lab](./query-lab.md#configuring-query-lab), select **Use workspace assistant** for each harness that should use this provider. Suggestions can send questions, selected schema metadata and role descriptions to the provider. Check that your provider is approved for these details.
+
+A change applies to new requests from opted-in harnesses in this workspace. It leaves catalog-only harnesses, separate harness models and the Grasp designer unchanged. To stop shared suggestions, choose **Change model → Remove the workspace default → Remove workspace model**. Catalog browsing still works.
+
 ### Community prompt
 
 After the first successful flow run on an install, Cuttlely may show a local-only "It worked!" prompt: one line in the server log and a dismissible UI toast with a link to the project on GitHub. It never calls out on its own — the link opens only when you click it — and it shows at most once per install or user. Set `CUTTLELY_DISABLE_IT_WORKED=true` to turn it off everywhere.

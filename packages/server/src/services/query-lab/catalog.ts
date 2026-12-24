@@ -4,7 +4,7 @@ import { savedPins } from './savedPins'
 import { createHash, randomUUID } from 'node:crypto'
 import { Credential } from '../../database/entities/Credential'
 import { ChatFlow } from '../../database/entities/ChatFlow'
-import { databaseEntities } from '../../utils'
+import { databaseEntities, decryptCredentialData } from '../../utils'
 import { getRunningExpressApp } from '../../utils/getRunningExpressApp'
 import credentialsService from '../credentials'
 import flowDraftsService from '../flow-drafts'
@@ -763,4 +763,26 @@ export async function loadQueryLabCatalogSnapshotForSuggestions(input: {
         })),
         totalRelations: snapshot.relations.length
     }
+}
+
+// Personal summaries require explicit consent on a local credential. A
+// workspace share or a specialist's table grant alone cannot authorize them.
+export async function summaryConnection(workspaceId: string, credentialId: string) {
+    const db = getRunningExpressApp().AppDataSource
+    const credential = await db.getRepository(Credential).findOneBy({ id: credentialId, workspaceId, credentialName: 'PostgresUrl' })
+    const denied = () =>
+        new QueryLabError(
+            403,
+            'QL_FORBIDDEN',
+            'Choose a PostgreSQL connection created in this workspace with private dashboard summaries enabled.'
+        )
+    if (!credential || credential.workspaceId !== workspaceId || credential.credentialName !== 'PostgresUrl') throw denied()
+    const data = await decryptCredentialData(credential.encryptedData, undefined, undefined, ['credential', credential.id]).catch(
+        () => null
+    )
+    if (data?.allowDashboardSummaries !== true) throw denied()
+    const url = await postgresCatalog.resolve(data).catch(() => {
+        throw new QueryLabError(422, 'QL_APPLICATION_DATABASE', 'Use a separate reporting database with a read-only PostgreSQL login.')
+    })
+    return { db, url, updatedDate: credential.updatedDate }
 }

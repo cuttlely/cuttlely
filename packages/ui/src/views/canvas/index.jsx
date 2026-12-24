@@ -149,7 +149,7 @@ const separateFromExisting = (position, nodes) => {
 const Canvas = () => {
     const theme = useTheme()
     const navigate = useNavigate()
-    const { hasAssignedWorkspace } = useAuth()
+    const { hasAssignedWorkspace, hasPermission } = useAuth()
 
     const { pathname, state } = useLocation()
     const templateFlowData = state ? state.templateFlowData : ''
@@ -1926,6 +1926,10 @@ const Canvas = () => {
                                                 onPendingSelectionEditsChange={handleQueryLabSelectionDirty}
                                                 onPendingContractEditsChange={handleQueryLabContractDirty}
                                                 chatflow={chatflow}
+                                                canDesignDashboard={Boolean(
+                                                    hasPermission?.('dashflows:author-sql') &&
+                                                        hasPermission?.('dashflows:design,chatflows:update')
+                                                )}
                                                 queryLabSettings={queryLabSettings}
                                                 nodes={nodes}
                                                 edges={edges}

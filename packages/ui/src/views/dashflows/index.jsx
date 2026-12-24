@@ -60,6 +60,7 @@ import { dashSourceName, supremeCommandTemplate } from './supreme'
 import EditWithAI from './EditWithAI'
 import Attention from './Attention'
 import FileDashboard from './FileDashboard'
+import DatabaseGuide from './DatabaseGuide'
 import DashboardLaunch from './DashboardLaunch'
 import AssistedDashboard, { CardSample } from './AssistedDashboard'
 import GuidedCard, { chartLabels } from './GuidedCard'
@@ -397,6 +398,9 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
     const [wizard, setWizard] = useState(false)
     const [loadOnSave, setLoadOnSave] = useState(false)
     const [assisted, setAssisted] = useState(false)
+    const pinnedOn = (useConfig() || {}).config?.PINNED_QUERIES === true
+    const owner = useSelector((state) => Boolean(state.auth?.isGlobal))
+    const [database, setDatabase] = useState(null)
     const [fileOpen, setFileOpen] = useState(false)
     const fileBoard = definition.harness?.startsWith('upload:')
     const [importingLayout, setImportingLayout] = useState(false)
@@ -1043,6 +1047,33 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                 }}
             />
         )
+    const fromLab = searchParams.get('fromLab')
+    const databaseOpen =
+        loaded &&
+        !id &&
+        canPrepare &&
+        !drafts.backup &&
+        !dirty &&
+        !definition.cards.length &&
+        (database !== null ? Boolean(database) : searchParams.get('database') === '1')
+    const databaseDialog = databaseOpen && (
+        <DatabaseGuide
+            key={JSON.stringify([workspaceId, user])}
+            client={client}
+            sources={harnesses}
+            owner={owner}
+            pinnedOn={pinnedOn}
+            workspaceId={workspaceId}
+            fromLab={Boolean(fromLab && database === null)}
+            initial={harnesses.find((s) => (fromLab && database === null ? s.canvasId === fromLab : s.name === database?.name))}
+            onClose={() => setDatabase(false)}
+            onSave={async (draft) => {
+                const result = await save(draft, true)
+                if (!result) throw Error('Could not confirm your draft. Check My dashboards before trying again.')
+                setDatabase(false)
+            }}
+        />
+    )
     const fileDialog = !id && editable && fileOpen && (
         <FileDashboard
             initial={fileOpen.question}
@@ -1071,6 +1102,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
         return (
             <>
                 <VisualStudio
+                    onDatabase={canPrepare && (owner || harnesses.length) ? (name) => setDatabase({ name }) : undefined}
                     onFile={!id && !drafts.backup ? (question) => setFileOpen({ question }) : undefined}
                     client={client}
                     initial={record}
@@ -1083,6 +1115,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                     canRun={publicLink ? true : hasPermission('chatflows:create,chatflows:update,agentflows:create')}
                     canExport={!publicLink && hasPermission('dashflows:export')}
                 />
+                {databaseDialog}
                 {fileDialog}
             </>
         )
@@ -1164,7 +1197,12 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                                 More <IconDots size={18} />
                             </Button>
                             {canPrepare && (
-                                <Button href={'/dashflows-sql?harness=' + encodeURIComponent(suggestedHarness)}>SQL datasets</Button>
+                                <>
+                                    <Button disabled={!!drafts.backup} onClick={() => setDatabase({ name: suggestedHarness })}>
+                                        Build from PostgreSQL
+                                    </Button>
+                                    <Button href={'/dashflows-sql?harness=' + encodeURIComponent(suggestedHarness)}>SQL datasets</Button>
+                                </>
                             )}
                         </>
                     )}
@@ -2234,6 +2272,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                     <Button onClick={() => setHistory(null)}>Close</Button>
                 </DialogActions>
             </Dialog>
+            {launch && databaseDialog}
             {launch && fileDialog}
             {editingJson &&
                 editable &&

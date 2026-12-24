@@ -7,7 +7,8 @@ import { AppError } from '../../errors/appError'
 import { nodeGuard, testDatasetPin, describeDatasetRelation, datasetCredentialReadable, pinnedSourceVerifier } from '../pinned-queries'
 import { loadHarness } from '../harnesses'
 import { queryReady, type SavedQuery } from '../import-verify/stamps'
-import { assertExactKeys } from '../pinned-queries/sql'
+import { runSummary } from './databaseGuide'
+import { pinnedQueriesEnabled, assertExactKeys } from '../pinned-queries/sql'
 
 async function repository() {
     const { getRunningExpressApp } = await import('../../utils/getRunningExpressApp')
@@ -133,7 +134,14 @@ function datasetMetadata(raw: any, columns: { name: string; type: string }[]) {
     return { grain: grain.trim(), keys, measures: measures.map(({ field, unit }: any) => ({ field, unit })) }
 }
 
-export async function testDataset(record: any, workspaceId: string, user: Request['user'], body: any, save: boolean) {
+export async function testDataset(
+    record: any,
+    workspaceId: string,
+    user: Request['user'],
+    body: any,
+    save: boolean,
+    previewRows: 20 | 100 = 20
+) {
     if (!user?.id || user.apiKeyId || user.activeWorkspaceId !== workspaceId) throw new AppError(403, 'Sign in to the active team.')
     const where = scope(record, workspaceId)
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new AppError(400, 'Provide a dataset definition.')
@@ -197,7 +205,7 @@ export async function testDataset(record: any, workspaceId: string, user: Reques
         version,
         title,
         columns: pin.testedColumns,
-        rows: result.rows.slice(0, 20),
+        rows: result.rows.slice(0, previewRows),
         count: result.rowCount,
         limited: result.truncated || result.possiblyTruncated
     }
@@ -290,4 +298,10 @@ export async function datasetSourceVerifier(workspaceId: string) {
         !!pin.name &&
         /^pq_[a-z0-9_]{1,61}$/.test(pin.name) &&
         verify(pin, inputs, credential)
+}
+
+export async function privateSummary(workspaceId: string, actor: string, body: unknown, preview: boolean) {
+    if (!pinnedQueriesEnabled())
+        throw new AppError(403, 'The server has disabled PostgreSQL query tests. Ask the operator to enable pinned queries.')
+    return runSummary(workspaceId, actor, body, preview)
 }

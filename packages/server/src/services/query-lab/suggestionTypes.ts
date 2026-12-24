@@ -50,6 +50,8 @@ export type QueryLabLlm = {
 export type QueryLabSettingsV1 = {
     version: 1
     enabled: boolean
+    catalogOnly?: true
+    workspaceModel?: true
     llm?: QueryLabLlm
     revision: number
 }

@@ -123,6 +123,7 @@ export default function VisualStudio(props) {
         workspaceId,
         dashboards,
         onFile,
+        onDatabase,
         intent
     } = props
     const state = useStudioDraft(props)
@@ -935,6 +936,7 @@ export default function VisualStudio(props) {
                 <CanvasStart
                     noSources={!sources.length}
                     onFile={startFile}
+                    onDatabase={startFile && onDatabase ? () => onDatabase(draft.harness) : undefined}
                     onReview={(review) => {
                         ask(review.question)
                         setStarter(review)
@@ -2247,6 +2249,7 @@ VisualStudio.propTypes = {
     dashboards: PropTypes.array,
     intent: PropTypes.string,
     onFile: PropTypes.func,
+    onDatabase: PropTypes.func,
     initial: PropTypes.object,
     definition: PropTypes.object
 }

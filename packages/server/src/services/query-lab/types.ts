@@ -11,6 +11,8 @@ export type QueryLabLlm = {
 export type QueryLabSettingsV1 = {
     version: 1
     enabled: boolean
+    catalogOnly?: true
+    workspaceModel?: true
     llm?: QueryLabLlm
     revision: number
 }
@@ -38,6 +40,8 @@ export type ConfigRequest =
     | {
           action: 'set'
           enabled: boolean
+          catalogOnly?: true
+          workspaceModel?: true
           llm?: QueryLabLlm
           expectedConfigRevision: number | null
           expectedChatflowUpdatedDate: string

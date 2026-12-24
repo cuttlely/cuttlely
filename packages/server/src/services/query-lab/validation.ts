@@ -68,14 +68,20 @@ function validateToken(value: Record<string, unknown>): void {
 
 export function validateConfigRequest(value: unknown): ConfigRequest {
     if (!plain(value)) throw new QueryLabError(400, 'QL_BAD_REQUEST', 'The Query Lab configuration request is invalid.')
-    if (value.action === 'set') keys(value, ['action', 'enabled', 'llm', 'expectedConfigRevision', 'expectedChatflowUpdatedDate'])
+    if (value.action === 'set')
+        keys(value, ['action', 'enabled', 'catalogOnly', 'workspaceModel', 'llm', 'expectedConfigRevision', 'expectedChatflowUpdatedDate'])
     else keys(value, ['action', 'expectedConfigRevision', 'expectedChatflowUpdatedDate'])
     validateToken(value)
     if (value.action === 'disable' || value.action === 'clear') return value as ConfigRequest
     if (value.action !== 'set' || typeof value.enabled !== 'boolean')
         throw new QueryLabError(400, 'QL_BAD_REQUEST', 'The Query Lab configuration action is invalid.')
     const llm = value.llm === undefined ? undefined : validateLlm(value.llm)
-    if (value.enabled && !llm)
+    if (
+        (value.workspaceModel !== undefined && (value.workspaceModel !== true || llm || value.catalogOnly !== undefined)) ||
+        (value.catalogOnly !== undefined && (value.catalogOnly !== true || llm))
+    )
+        throw new QueryLabError(422, 'QL_CONFIG_INCOMPLETE', 'Choose either catalog access alone or a complete assistant configuration.')
+    if (value.enabled && !llm && !value.catalogOnly && !value.workspaceModel)
         throw new QueryLabError(422, 'QL_CONFIG_INCOMPLETE', 'Complete and save the model settings to enable Query Lab.')
     return { ...value, llm } as ConfigRequest
 }
@@ -94,6 +100,9 @@ export function parseSettings(chatbotConfig: unknown): QueryLabSettingsV1 | null
         typeof settings.enabled !== 'boolean' ||
         !Number.isInteger(settings.revision) ||
         Number(settings.revision) < 1 ||
+        (settings.workspaceModel !== undefined &&
+            (settings.workspaceModel !== true || settings.llm !== undefined || settings.catalogOnly !== undefined)) ||
+        (settings.catalogOnly !== undefined && (settings.catalogOnly !== true || settings.llm !== undefined)) ||
         (settings.llm !== undefined && !structurallyComplete(settings.llm))
     )
         return null

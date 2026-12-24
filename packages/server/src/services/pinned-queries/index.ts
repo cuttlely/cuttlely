@@ -557,11 +557,12 @@ export async function describeDatasetRelation(workspaceId: string, node: any, re
     try {
         const schema = await store.describeAnalystUrlRelation(postgresUrl, { name: relation }, guard.relations, {
             metadataOnly: true,
+            typedColumns: true,
             timeoutMs: guard.limits.timeoutMs,
             readOnlySql: true,
             allowedFunctions: guard.allowedFunctions
         })
-        return { name: relation, columns: schema.columns, primaryKey: schema.primaryKey || [] }
+        return { name: relation, columns: schema.columns, typedColumns: schema.typedColumns, primaryKey: schema.primaryKey || [] }
     } catch {
         throw new PinnedRequestError(422, 'Could not describe the selected table.')
     }
