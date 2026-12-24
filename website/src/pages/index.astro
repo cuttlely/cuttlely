@@ -2,17 +2,16 @@
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro'
 import { Code } from 'astro:components'
 import { Icon } from '@astrojs/starlight/components'
-import BrandIcon from '../components/BrandIcon.astro'
 import CopyButton from '../components/CopyButton.astro'
 import FlowIntegrations from '../components/FlowIntegrations.astro'
-import { lifecycleActions, pageDescription, platform, siteTitle, towers, chromata } from '../data/brands.mjs'
+import { pageDescription, platform, siteTitle, chromata } from '../data/brands.mjs'
 import { curl, answer, question } from '../data/renewal-run.mjs'
 import '../styles/home.css'
 
 const tour = '/platform-tour/'
 const example = [{label: 'Request', code: curl}, {label: 'Response', code: answer}]
 // Retain incoming links to sections now covered by the full product guides.
-const runtimeAnchors = ['agent-teams-that-power-your-apps', 'use-a-team-from-your-app', 'meet-chromata', 'execution-modes', 'router-mode', 'small-context-big-answers', 'execution-evidence', 'chromata-evidence', 'chromata-integration', 'chromata-architecture']
+const runtimeAnchors = ['agent-teams-that-power-your-apps', 'use-a-team-from-your-app', 'chromata-integration']
 const guides = [
     { name: 'Developer guide', href: '/developers/', ids: ['run-it-your-way','infrastructure','migration'] },
     { name: 'Engineering manifesto', href: '/chromata/#engineering-manifesto', ids: ['engineering-manifesto'] },
@@ -39,7 +38,7 @@ const guides = [
             <section id="renewal-run" class="home-pair home-example" aria-labelledby="example-title">
                 <div>
                     {runtimeAnchors.map(id => <span id={id} class="cl-anchor" aria-hidden="true"></span>)}
-                    <p class="home-label">03 &nbsp; / &nbsp; Powered by Chromata</p>
+                    <p class="home-label">API &nbsp; / &nbsp; Powered by Chromata</p>
                     <h2 id="example-title">How the team found both deals.</h2>
                     <p>“{question}”</p>
                     <p>In this example, one specialist finds <strong>$1.6m</strong> in renewals at risk. Another checks the account records for who should call. The API returns the answer and each assignment.</p>
@@ -71,11 +70,11 @@ const guides = [
                     <span id="ab-test-every-change-before-it-goes-live" class="cl-anchor" aria-hidden="true"></span>
                     <span id="ship-changes-safely-draft-compare-publish-roll-back" class="cl-anchor" aria-hidden="true"></span>
                     <p class="home-label">Anchor · Release checks</p>
-                    <h2 id="check-title">Catch the missing $960k.</h2>
+                    <h2 id="check-title">Catch the missing $960K.</h2>
                     <p>Run the same questions against your live flow and a draft. Here the draft drops a high-risk renewal. Compare the answers before sending a shorter call list to the team.</p>
-                    <p>Save those questions as a test set and require a passing score before publishing.</p>
+                    <p>On supported flows, save the questions as a test set and require a passing score before publishing.</p>
                     <div class="home-links">
-                        <a href="/docs/how-to/versioning/#check-recent-questions-before-you-publish">Compare versions</a>
+                        <a href="/docs/how-to/versioning/#check-recent-questions-before-you-publish">Compare versions</a> <a href="/enterprise/">Review enterprise controls</a>
                         <a href="/docs/how-to/evaluations/">Set a passing score</a>
                     </div>
                 </div>
@@ -88,28 +87,19 @@ const guides = [
             </section>
         </div>
 
-        <section id="anatomy-of-intelligence" class="home-pair home-directory" aria-labelledby="anatomy-title">
+        <section class="home-pair proof" aria-labelledby="proof-title">
             <div>
-                <span id="five-towers" class="cl-anchor" aria-hidden="true"></span>
-                <span id="tools-your-teams-use" class="cl-anchor" aria-hidden="true"></span>
-                <p class="home-label">04 &nbsp; / &nbsp; {lifecycleActions}</p>
-                <h2 id="anatomy-title">{platform.headline}</h2>
-                <p>{platform.positioning} Start with a single chatflow in Studio. Add a team in Chromata when the work calls for specialists, or use Grasp to build a dashboard directly from SQL.</p>
-                <p>You can self-host with Docker. Managed hosting through SQWD is not yet available.</p>
-                <div class="home-links"><a href={platform.url}>Explore the platform</a><a href="/changelog/">Introducing {platform.edition}</a></div>
+                <p class="home-label">Chromata &nbsp; / &nbsp; Performance</p>
+                <h2 id="proof-title">What the runtime adds.</h2>
+                <p>We measured a fixed Calculator path that makes zero model calls. This isolates orchestration overhead. It cannot predict the speed of a sales query or an LLM response.</p>
+                <div class="home-links"><a href="/benchmarks/">Results and limits</a><a href="/docs/reference/kraken-native-runtime/#concurrency-acceptance-for-a-release">Reproduce the test</a></div>
             </div>
-            <ul>
-                {towers.map((tower) => (
-                    <li>
-                        <a href={tower.url} style={`--tower-accent: ${tower.accent}`}>
-                            <BrandIcon icon={tower.icon} />
-                            <span><strong>{tower.name}</strong><small>{tower.action}{tower.slug === 'sqwd' && ' · Optional'}</small></span>
-                            <span>{tower.identity}<small>{tower.tagline}</small></span>
-                            <Icon name="right-arrow" />
-                        </a>
-                    </li>
-                ))}
-            </ul>
+            <figure>
+                <figcaption>Fresh chat latency · 95th percentile</figcaption>
+                <div><span>Native</span><i style="width:73.24%"></i><b>2.08 s</b></div>
+                <div><span>v1.7.15</span><i></i><b>2.84 s</b></div>
+                <small>Local revision 53dcf188 · 32 connections · 4 workers. In a separate single-connection run, the older runtime was faster.</small>
+            </figure>
         </section>
 
         <FlowIntegrations compact />
@@ -118,9 +108,10 @@ const guides = [
             <div>
                 <p class="home-label">{platform.lifecycleSignoff}</p>
                 <h2 id="next-steps-title">{platform.promise}</h2>
-                <a class="cl-button cl-button-primary" href="/quickstart/?ref=home-final">Build your first application <Icon name="right-arrow" /></a>
+                <a class="cl-button cl-button-primary" href="/quickstart/?ref=home-final">Start Building <Icon name="right-arrow" /></a>
             </div>
             <nav aria-label="Next steps">
+                <a href="/changelog/">Introducing {platform.edition}</a>
                 {guides.map(({name, href, ids}) => (
                     <div>
                         {ids.map(id => <span id={id} class="cl-anchor" aria-hidden="true"></span>)}

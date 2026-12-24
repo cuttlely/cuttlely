@@ -1,8 +1,10 @@
 ---
 import playback from '../scripts/cli-demo.mjs?url&no-inline'
+import { releaseVersion } from '../../scripts/release-version.mjs'
 import primer from '../data/cli-primer.json'
 
 // Condensed views of the primer files. The shell output comes from the pinned CLI.
+const edit = 'cuttlely project patch examples/chatflow.json --patch clarify.json --out planner.json'
 const examples = {
     HARNESS: {
         caption: 'Prime coordinates two specialists. Metrics can use the calculator.',
@@ -21,37 +23,48 @@ const examples = {
     }
 }
 ---
-<figure class="cli" aria-label="Cuttlely CLI local validation demo">
+<figure class="cli" aria-label="Cuttlely CLI local editing and validation demo">
     <div class="shell">
-        <div class="title"><i aria-hidden="true"></i> ~/studio/examples <span><span class="replay">Replay · </span>CLI {primer.version}</span></div>
+        <div class="title"><i aria-hidden="true"></i> <span class="folder">~/studio</span> <span><span class="replay">Replay · </span>CLI {releaseVersion()}</span></div>
         <progress aria-label="Example playback" max="120" value="120" hidden></progress>
-        {primer.results.map((result,i) => {
-            const example = examples[result.kind as keyof typeof examples]
-            const command = `cuttlely project validate ${result.kind.toLowerCase()}.json`
-            return (
-                <div class="frame" hidden={i!==0}>
-                    <div class="line"><b aria-hidden="true">$</b> <span role="img" aria-label={command}>{command}</span></div>
-                    <pre>{Object.entries(result).map(([key,value],index) => <span>{index ? ',\n  ' : '{\n  '}"{key}": <strong>{JSON.stringify(value)}</strong></span>)}{'\n}'}</pre>
-                    <div class="check"><span>Checking JSON…</span><span>✓ Structure valid</span></div>
-                    <svg class="project-map" aria-hidden="true" viewBox="0 0 520 166">
-                        {example.edges.map(d => <path d={d}/>)}
-                        {example.boxes.map(([x,y,label,width=146]) => (
-                            <g transform={`translate(${x} ${y})`}>
-                                <rect x={-Number(width)/2} y={width===146?-22:-34} width={width} height={width===146?44:68} rx="9"/>
-                                <text y="7" text-anchor="middle">{label}</text>
-                            </g>
-                        ))}
-                    </svg>
-                </div>
-            )
-        })}
+        <div class="frames">
+            <div class="frame edit">
+                <div class="line"><b aria-hidden="true">$</b> <span role="img" aria-label={edit}>{edit}</span></div>
+                <div class="steps"><span data-step>→ planner.json · CHATFLOW</span>
+                    <span data-step class="prompt">$ cuttlely project validate planner.json</span>
+                    <span data-step>→ 4 nodes · 3 edges</span>
+                    <span data-step class="prompt">$ cuttlely project diff examples/chatflow.json planner.json</span>
+                    <strong data-step>1 change<br/>/nodes/2/data/inputs/systemMessagePrompt</strong></div>
+            </div>
+            {primer.results.map((result) => {
+                const example = examples[result.kind as keyof typeof examples]
+                const command = `cuttlely project validate ${result.kind.toLowerCase()}.json`
+                return (
+                    <div class="frame" hidden>
+                        <div class="line"><b aria-hidden="true">$</b> <span role="img" aria-label={command}>{command}</span></div>
+                        <pre>{Object.entries(result).map(([key,value],index) => <span>{index ? ',\n  ' : '{\n  '}"{key}": <strong>{JSON.stringify(value)}</strong></span>)}{'\n}'}</pre>
+                        <div class="check"><span>Checking JSON…</span><span>✓ Structure valid</span></div>
+                        <svg class="project-map" aria-hidden="true" viewBox="0 0 520 166">
+                            {example.edges.map(d => <path d={d}/>)}
+                            {example.boxes.map(([x,y,label,width=146]) => (
+                                <g transform={`translate(${x} ${y})`}>
+                                    <rect x={-Number(width)/2} y={width===146?-22:-34} width={width} height={width===146?44:68} rx="9"/>
+                                    <text y="7" text-anchor="middle">{label}</text>
+                                </g>
+                            ))}
+                        </svg>
+                    </div>
+                )
+            })}
+        </div>
         <div class="controls" hidden>
-            {primer.results.map(({kind},i) => <button type="button" aria-pressed={i===0}>{kind[0]+kind.slice(1).toLowerCase()}</button>)}
+            <button type="button" aria-pressed="true">Edit</button>
+            {primer.results.map(({kind}) => <button type="button" aria-pressed="false">{kind[0]+kind.slice(1).toLowerCase()}</button>)}
             <button type="button" class="play">Play</button>
         </div>
     </div>
     <figcaption>
-        <div>{primer.results.map(({kind},i) => <span aria-hidden={i!==0}>{examples[kind as keyof typeof examples].caption}</span>)}</div>
+        <div><span>Practice patch · One prompt changed. Condensed output.</span>{primer.results.map(({kind}) => <span aria-hidden="true">{examples[kind as keyof typeof examples].caption}</span>)}</div>
         <a href="/docs/how-to/cli-primer/">Try it yourself →</a>
     </figcaption>
 </figure>
@@ -61,13 +74,21 @@ const examples = {
     .cli .shell { background:#080f22; color:#eff5ff; border:1px solid #475b84; overflow:hidden; border-radius:1rem; box-shadow:0 20px 45px #02091b55 }
     .cli .title, .cli .controls { display:flex; align-items:center; background:#14203b; gap:.5em }
     .cli .title { padding:1em 1.5em; font:clamp(11px,2.5cqw,14px) var(--home-mono); color:#c7d5f0 }
-    .cli .title > span { margin-left:auto }
+    .cli .title > span:last-child { margin-left:auto }
     .cli i { width:.75em; height:.75em; border-radius:50%; background:#ff8785; box-shadow:1.35em 0 #ffd57d,2.7em 0 #5ad6ae; margin-right:3.7em }
     .cli progress { display:block; width:100%; height:3px; appearance:none; background:#253a5b; border:none; accent-color:#74ecc7 }
     .cli progress::-webkit-progress-bar { background:#253a5b }
     .cli progress::-webkit-progress-value { background:#74ecc7 }
     .cli progress::-moz-progress-bar { background:#74ecc7 }
-    .cli .frame { position:relative; font:clamp(12px,3cqw,19px)/1.4 var(--home-mono); padding:1.15em 1.3em }
+    .cli .frames { display:grid; grid-template-columns:minmax(0,1fr) }
+    .cli .frames .frame[hidden] { display:block; visibility:hidden }
+    .cli .edit .line { min-height:4.2em; overflow-wrap:anywhere }
+    .cli .steps { margin-top:.65em; color:#a8d0ff; overflow-wrap:anywhere }
+    .cli .steps strong { color:#ffd39b; font:inherit; margin-top:.35em }
+    .cli .edit [data-step] { display:block }
+    .cli .edit .pending { visibility:hidden }
+    .cli .edit .prompt { color:#74ecc7; margin:1.2em 0 .35em }
+    .cli .frame { grid-area:1/1; position:relative; font:clamp(12px,3cqw,19px)/1.4 var(--home-mono); padding:1.15em 1.3em }
     .cli .line { color:#74ecc7; min-height:1.4em }
     .cli .typing .line span::after { content:''; display:inline-block; width:.55em; height:1em; background:currentColor; vertical-align:text-bottom }
     .cli pre { margin:.5em 0 1em; font:inherit; color:#a8d0ff; background:transparent; border:none; padding:0 }
@@ -89,7 +110,7 @@ const examples = {
         .cli .paused .checking path:not(.pending) { animation-play-state:paused }
     }
     @keyframes cli-wire { to { stroke-dashoffset:-12 } }
-    .cli .controls { padding:.65em .8em; font-size:clamp(12px,2.6cqw,16px); gap:.15em }
+    .cli .controls { flex-wrap:wrap; padding:.65em .8em; font-size:clamp(12px,2.6cqw,16px); gap:.15em }
     .cli button { background:transparent; border:1px solid transparent; color:#ccd8f0; cursor:pointer; padding:.45em .65em; border-radius:.42em; font:inherit }
     .cli button[aria-pressed=true] { background:#284269; color:white; border-color:#5376a6 }
     .cli button:hover { color:white; background:#253a5b }

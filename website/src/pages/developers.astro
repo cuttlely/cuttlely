@@ -1,6 +1,18 @@
 ---
 import { Code } from '@astrojs/starlight/components'
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro'
+import ZoomableImage from '../components/ZoomableImage.astro'
+import { productScreenshots } from '../data/product-screenshots.mjs'
+import primer from '../data/cli-primer.json'
+import { REPO_URL } from '../../scripts/site-config.mjs'
+import { releaseVersion } from '../../scripts/release-version.mjs'
+import '../styles/audience.css'
+
+const team = productScreenshots.team
+const cli = `npx --yes cuttlely@${releaseVersion()} project`
+const practice = `${cli} patch examples/chatflow.json --patch clarify.json --out planner.json
+${cli} validate planner.json
+${cli} diff examples/chatflow.json planner.json`
 const submit = `curl -sS --fail-with-body "$CUTTLELY_URL/api/v1/harnesses/revenue-team/runs/async" \\
   -H "Authorization: Bearer $CUTTLELY_API_KEY" \\
   -H 'Content-Type: application/json' \\
@@ -11,34 +23,80 @@ curl -sS -i "$CUTTLELY_URL$RESULT_PATH" \\
 
 ---
 
-<StarlightPage frontmatter={{ title: 'Develop with Chromata', description: 'Use the Cuttlely API to give your application a persistent agent team.', template: 'splash', tableOfContents: false }} hasSidebar={false}>
-    <div class="cl-home cl-platform-page">
-        <h1 id="_top" class="cl-display">Develop with Chromata</h1>
-        <p class="cl-platform-lead">Use the Cuttlely API to give your application a persistent agent team.</p>
-        <h2>Connect a published team</h2>
-<ol>
-<li>Build and publish a harness. Configure models and tools on the Cuttlely server.</li>
-<li>Call <code>POST /api/v1/harnesses/:name/runs</code> from your application server with <code>question</code> and optionally <code>chatId</code> and <code>streaming</code>.</li>
-<li>Keep the key server-side and reuse the same caller-owned chat ID for follow-up named runs. Direct canvas predictions use the chat ID and session token from <code>harness.recorded</code>.</li>
-<li>Read progress events and the completed answer. Direct harness canvas streams deliver the completed answer in <code>harness.final</code> and supported files in <code>artifacts</code>.</li>
-<li>For background work, submit to <code>POST /api/v1/harnesses/:name/runs/async</code>. Poll the returned <code>resultUrl</code> until <code>finished</code> is true, respecting <code>Retry-After</code>. Inspect <code>status</code>, the answer and any supported artifacts.</li>
-</ol>
-<p>With access-key enforcement enabled, grant only the published harness and the scopes and workspace permissions required by its route. For a published prediction flow, grant access to that flow and the underlying harness as documented. Protected evidence depends on the configured source and output contract.</p>
-<p><a href="/docs/api/">Copy runnable API requests and read response contracts</a> · <a href="/docs/reference/access-keys/">Configure scoped access</a></p>
-<h2 id="choose-execution-mode">Choose an execution mode</h2>
-<p>The named harness <code>/runs</code> and <code>/runs/async</code> endpoints accept <code>"mode": "router"</code> or <code>"mode": "agent"</code> in the JSON body. Omit <code>mode</code> for Router Mode. Use Agent Mode for text requests that need a chief to reason and delegate dynamically. Use Router Mode for image input.</p>
-<p><a href="/chromata/#execution-modes">Compare the execution modes</a> · <a href="/docs/how-to/harness-agent-mode/">Agent Mode request example and limits</a></p>
-<h2>Run work in the background</h2>
-<p>Submit a question to your published harness. The server returns <code>202 Accepted</code> with the queued run ID, its conversation ID and its relative <code>resultUrl</code>.</p>
-<Code code={submit} lang="bash" />
-<p>Use the same credential to read the result. While work is running, <code>finished</code> is false and <code>result</code> is null. Check <code>status</code> when it finishes and handle failures before reading the answer.</p>
-<Code code={readResult} lang="bash" />
-<p>For workflows that produce files or verified evidence, use the fields defined for that route. The <a href="/docs/reference/trusted-outputs/">trusted outputs guide</a> covers configured source contracts and delivery limits.</p>
-<h2>Integrate through MCP</h2>
-<p>Opt in to expose a published flow through its Streamable HTTP MCP endpoint. It runs the published flow as a tool call. Use the flow’s configured token and rate limit.</p>
-<p><a href="/docs/api/#mcp-endpoint">MCP endpoint and client setup</a> · <a href="/docs/how-to/orchestrate/">IBM watsonx Orchestrate walkthrough</a></p>
-<h2>Deployment boundary</h2>
-<p>Chromata is consumed through Cuttlely’s server and configured workers. The server applies workspace permissions, loads the published team’s models and tools, and manages conversation storage and file delivery.</p>
-<p><a href="/docs/reference/chromata-architecture/">Chromata deployment requirements</a></p>
+<StarlightPage frontmatter={{ title: 'Build agents with the CLI, Studio and API', description: 'Start Cuttlely locally. Make your first edit with the CLI, connect a coding agent and call a published team through the API.', template: 'splash', tableOfContents: false }} hasSidebar={false}>
+    <div class="audience not-content">
+        <header>
+            <div class="stack">
+                <p class="overline">Developers &nbsp; / &nbsp; Quick start</p>
+                <h1 id="_top">Build an agent. <span>Review every change.</span></h1>
+                <p>Connect specialists to tools in Studio. Edit the same team as JSON with your coding agent and review the diff in Git.</p>
+                <Code code="npx cuttlely start" lang="bash" wrap />
+                <p>Use Node.js 20+ with Docker running. Open the local URL printed in your terminal.</p>
+                <div class="actions"><a class="primary" href="/quickstart/">Start building →</a><a href={REPO_URL}>View on GitHub</a></div>
+            </div>
+            <figure>
+                <ZoomableImage src={team.image} alt={team.alt} widths={[480,800,team.image.width]} sizes="(min-width: 52rem) 46vw, 92vw" loading="eager" />
+                <figcaption>{team.caption} <a href={team.href}>Build a specialist team</a></figcaption>
+            </figure>
+        </header>
+        <section id="practice">
+            <div class="stack">
+                <p class="overline">01 &nbsp; / &nbsp; Local CLI</p>
+                <h2>Make one small edit.</h2>
+                <p>Only Node.js 20+ is needed here. Download the primer and open the extracted folder in your terminal.</p>
+                <div class="actions"><a class="primary" href={`/downloads/cuttlely-cli-primer-${primer.version}.zip`} download>Get the primer ↓</a><a href="/docs/how-to/cli-primer/">Follow the tutorial</a></div>
+            </div>
+            <div class="stack">
+                <h3>Teach a planner to ask a follow-up</h3>
+                <p>Apply the included patch to a new file. It tells the planner to ask about a missing goal or deadline before suggesting a schedule.</p>
+                <Code code={practice} lang="bash" wrap />
+                <p class="outcome">Expect four nodes, three edges and a single changed path ending in <code>systemMessagePrompt</code>. The local check validates structure. It doesn’t run the model.</p>
+                <h3>Hand the next edit to your coding agent</h3>
+                <p>Point Codex, Claude Code or Grokbot at the primer’s AGENTS.md. Ask for a second prompt change and a diff. When you’re ready, connect an authorized workspace to test a draft.</p>
+                <div class="actions"><a href="/docs/how-to/cli-coding-agents/">Local and cloud setup</a><a href="/docs/how-to/connect-cli/">Sign in to a workspace</a><a href="/docs/how-to/developer-cli/">CLI reference</a></div>
+            </div>
+        </section>
+        <section id="choose-execution-mode">
+            <div class="stack"><p class="overline">02 &nbsp; / &nbsp; Chromata</p><h2>Choose an execution mode</h2></div>
+            <div class="stack">
+                <p>The named harness <code>/runs</code> and <code>/runs/async</code> endpoints accept <code>"mode": "router"</code> or <code>"mode": "agent"</code> in the JSON body. Omit <code>mode</code> for Router Mode. Use Agent Mode for text requests that need a chief to reason and delegate dynamically. Use Router Mode for image input.</p>
+                <p><a href="/chromata/#execution-modes">Compare the execution modes</a> · <a href="/docs/how-to/harness-agent-mode/">Agent Mode request example and limits</a></p>
+                <p>Configure a model and tools for each specialist on your server. Chromata runs through Cuttlely and its configured workers. The server applies workspace permissions and manages conversation storage and file delivery.</p>
+                <div class="actions"><a href="/docs/reference/model-list/">Model choices</a><a href="/docs/reference/chromata-architecture/">Runtime architecture</a><a href="/docs/how-to/docker/">Self-host with Docker</a></div>
+            </div>
+        </section>
+        <section>
+            <div class="stack">
+                <p class="overline">03 &nbsp; / &nbsp; HTTP API</p>
+                <h2>Run a team in the background.</h2>
+                <p>Publish a harness named <code>revenue-team</code> or replace that name below. Set <code>CUTTLELY_URL</code> to the server origin and <code>CUTTLELY_API_KEY</code> to an authorized key on your application server.</p>
+                <div class="actions"><a href="/docs/api/">API examples</a><a href="/docs/reference/access-keys/">Scope the key</a></div>
+            </div>
+            <div class="stack">
+                <h3>Submit the renewal question</h3>
+                <Code code={submit} lang="bash" wrap />
+                <p>On <code>202 Accepted</code>, take the relative <code>resultUrl</code> from the response. It also includes the run ID and conversation ID.</p>
+                <Code code={readResult} lang="bash" wrap />
+                <p>While work is running, <code>finished</code> is false and <code>result</code> is null. Respect <code>Retry-After</code> and check the final status before reading the answer.</p>
+                <details><summary>Sessions, streaming and access requirements</summary>
+                    <ol>
+                    <li>Build and publish a harness. Configure models and tools on the Cuttlely server.</li>
+                    <li>Call <code>POST /api/v1/harnesses/:name/runs</code> from your application server with <code>question</code> and optionally <code>chatId</code> and <code>streaming</code>.</li>
+                    <li>Keep the key server-side and reuse the same caller-owned chat ID for follow-up named runs. Direct canvas predictions use the chat ID and session token from <code>harness.recorded</code>.</li>
+                    <li>Read progress events and the completed answer. Direct harness canvas streams deliver the completed answer in <code>harness.final</code> and supported files in <code>artifacts</code>.</li>
+                    <li>For background work, submit to <code>POST /api/v1/harnesses/:name/runs/async</code>. Poll the returned <code>resultUrl</code> until <code>finished</code> is true, respecting <code>Retry-After</code>. Inspect <code>status</code>, the answer and any supported artifacts.</li>
+                    </ol>
+                    <p>With access-key enforcement enabled, grant only the published harness and the scopes and workspace permissions required by its route. For a published prediction flow, grant access to that flow and the underlying harness as documented. Protected evidence depends on the configured source and output contract.</p>
+                    <p>Check the <a href="/docs/reference/trusted-outputs/">trusted outputs guide</a> for supported evidence and file delivery.</p>
+                </details>
+            </div>
+        </section>
+        <section>
+            <div class="stack"><p class="overline">04 &nbsp; / &nbsp; MCP</p><h2>Call a flow as a tool.</h2></div>
+            <div class="stack">
+                <p>Enable Streamable HTTP on a supported published flow. Point your MCP client at <code>/api/v1/mcp/:id</code> with the flow’s ID and its configured MCP token. Set a rate limit for tool calls.</p>
+                <div class="actions"><a href="/docs/api/#mcp-endpoint">MCP client setup</a><a href="/docs/how-to/orchestrate/">IBM watsonx Orchestrate walkthrough</a></div>
+            </div>
+        </section>
     </div>
 </StarlightPage>

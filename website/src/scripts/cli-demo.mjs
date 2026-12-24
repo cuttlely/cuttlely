@@ -9,8 +9,8 @@ const examples = [...root.querySelectorAll('.frame')].map((frame, index) => ({
     button: buttons[index],
     caption: captions[index],
     command: frame.querySelector('.line span'),
-    output: frame.querySelector('pre'),
-    parts: [...frame.querySelectorAll('svg g'), ...frame.querySelectorAll('svg path')]
+    output: frame.querySelector('pre, .steps'),
+    parts: [...frame.querySelectorAll('svg g'), ...frame.querySelectorAll('svg path, [data-step]')]
 }))
 let current = 0
 let timer
@@ -24,14 +24,18 @@ function draw() {
     const checked = step - line.length - 5
     if (step <= line.length || step === progress.max) command.textContent = line.slice(0, step)
     frame.classList.toggle('typing', step < line.length)
-    frame.classList.toggle('checking', checked < parts.length * 4)
+    const interval = frame.classList.contains('edit') ? 14 : 4
+    frame.classList.toggle('checking', checked < parts.length * interval)
     output.style.visibility = checked < 0 ? 'hidden' : ''
-    parts.forEach((part, i) => part.classList.toggle('pending', checked < i * 4))
+    parts.forEach((part, i) => part.classList.toggle('pending', checked < i * interval))
     progress.value = step
 }
 
 function show(index) {
     current = index
+    const editing = examples[index].frame.classList.contains('edit')
+    root.querySelector('.folder').textContent = editing ? '~/studio' : '~/studio/examples'
+    progress.max = editing ? 215 : 120
     examples.forEach(({ frame, caption, button }, i) => {
         frame.hidden = i !== current
         caption.setAttribute('aria-hidden', String(i !== current))

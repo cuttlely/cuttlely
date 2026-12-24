@@ -1,0 +1,72 @@
+---
+import { Image } from 'astro:assets'
+import { lifecycleActions, platform, towers } from '../data/brands.mjs'
+import { brandArtwork } from '../data/brand-artwork.mjs'
+const notes: Record<string,string> = {
+    studio: 'Build on the canvas or with the CLI. In Query Lab, choose the tables each specialist may read.',
+    chromata: 'Coordinate specialist work and pass the right context to each step.',
+    anchor: 'Compare answers and check supported outputs against captured evidence.',
+    grasp: 'Explore a dashboard and inspect the records behind a total.',
+    sqwd: 'Self-host today. Managed hosting through SQWD is planned.'
+}
+---
+<section id="anatomy-of-intelligence" aria-labelledby="anatomy-title">
+    <span id="five-towers"></span><span id="tools-your-teams-use"></span>
+    <p class="home-label">Cuttlely &nbsp; / &nbsp; Unite</p>
+    <h2 id="anatomy-title">{platform.headline}</h2>
+    <p class="mission">The open-source platform for trusted agentic intelligence.</p>
+    <p class="guide">Start with the capabilities your application needs. A dashboard can read approved SQL directly. An agent can return an answer through the API without a dashboard.</p>
+    <figure>
+        <div class="sources">Enterprise data and tools <span>PostgreSQL · Snowflake · Salesforce · MCP</span></div>
+        <div class="trail">
+            {towers.map(tower => (
+                <a href={tower.url} style={`--accent:${tower.accent}`}>
+                    <Image src={brandArtwork[tower.artwork].image} alt="" widths={[112,224]} sizes="100px" loading="lazy" />
+                    <strong>{tower.name}</strong><b>{tower.action}</b>
+                    <span>{notes[tower.slug]}</span>
+                </a>
+            ))}
+        </div>
+        <figcaption><b aria-hidden="true">↶</b> Bring production questions, evidence and evaluations back to Studio for the next draft.</figcaption>
+    </figure>
+    <div class="links">
+        <a href="/enterprise/#execution-controls">Security, governance and observability across the platform →</a>
+        <a href={platform.url}>Explore the platform →</a>
+    </div>
+    <details><summary>Product identities and responsibilities</summary>
+        <p>{platform.positioning} {lifecycleActions}</p><dl>{towers.map(tower => <div><dt>{tower.name} · {tower.identity}</dt><dd>{tower.tagline}</dd></div>)}</dl>
+    </details>
+</section>
+<style>
+section{padding-block:var(--chapter-space);position:relative;border-bottom:1px solid var(--home-rule)}
+section>span{position:absolute;top:0}
+.mission{font-size:clamp(1.15rem,2vw,1.55rem);letter-spacing:-.02em;margin:.85rem 0}
+.guide{max-width:70ch;color:var(--sl-color-gray-2)}
+figure{margin:2.5rem 0 1.5rem}
+.sources,figcaption{display:flex;align-items:center;gap:1rem;padding:1rem 1.5rem;background:var(--home-paper);font-size:.94rem}
+.sources{justify-content:space-between;font-weight:650;flex-wrap:wrap;gap:.35rem}
+.sources span{font-weight:450;color:var(--sl-color-gray-2)}
+.trail{display:grid;grid-template-columns:repeat(4,1fr) 1.08fr;gap:1.4rem;position:relative}
+.trail:before{content:'';position:absolute;top:0;left:10%;height:2rem;border-left:1px solid var(--home-rule)}
+.trail a{position:relative;display:grid;grid-template-rows:122px auto auto 1fr;padding:1rem 0 2rem;color:inherit;text-decoration:none}
+.trail a:last-child{padding-inline-start:1.4rem;border-inline-start:1px dashed var(--home-rule)}
+.trail a:nth-child(-n+3):after{content:'→';position:absolute;top:4.5rem;left:85%;width:22%;background:linear-gradient(var(--home-rule),var(--home-rule)) left center/65% 1px no-repeat;text-align:right;color:var(--sl-color-gray-3)}
+.trail img{align-self:center;width:100px;height:100px;object-fit:contain}
+.trail strong{font-size:.76rem;letter-spacing:.08em;color:var(--sl-color-gray-2)}
+.trail b{font:710 1.72rem/1.4 var(--cuttlely-font-display);letter-spacing:-.03em;margin:.25rem 0 .7rem;text-decoration:underline 3px var(--accent);text-underline-offset:.25em}
+.trail a:hover b{color:var(--home-blue)}
+.trail span,details{font-size:.93rem;color:var(--sl-color-gray-2);line-height:1.6}
+figcaption b{font:1.8rem/1 var(--cuttlely-font-display);color:var(--home-blue)}
+.links{display:flex;gap:.6rem 2rem;justify-content:space-between;flex-wrap:wrap;font-weight:600}
+details{margin-top:1rem}summary{cursor:pointer}dt{font-weight:650}dd{margin:0}dl{display:flex;flex-wrap:wrap;gap:1rem 2rem}
+@media(max-width:58rem){
+.trail{grid-template-columns:1fr;gap:0}
+.trail a,.trail a:last-child{grid-template-columns:80px 1fr;grid-template-rows:auto auto auto;padding:1.1rem 0;column-gap:1rem;border:0}
+.trail a:last-child{border-top:1px dashed var(--home-rule)}
+.trail img{grid-row:1/4;width:80px;height:80px}
+.trail b{margin:0 0 .55rem;font-size:1.45rem}
+.trail a:nth-child(-n+3):after{top:auto;bottom:-.8rem;left:32px;content:'↓';width:auto;background:none}
+.trail:before{display:none}
+.sources,figcaption{padding:1rem}
+}
+</style>

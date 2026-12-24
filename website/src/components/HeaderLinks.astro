@@ -1,19 +1,16 @@
 ---
 import Default from '@astrojs/starlight/components/SocialIcons.astro'
-import { chromata, platform, towers } from '../data/brands.mjs'
+import { REPO_URL } from '../../scripts/site-config.mjs'
+import { platform, towers } from '../data/brands.mjs'
 
 const path = Astro.url.pathname
 const mainLinks = [
-    { label: 'Chromata', href: chromata.url },
     { label: 'Developers', href: '/developers/' },
+    { label: 'Enterprise', href: '/enterprise/' },
     { label: 'Learn', href: platform.learn },
     { label: 'Docs', href: '/docs/' }
 ]
 const start = '/quickstart/'
-const platformLinks = [
-    { label: 'Platform overview', href: platform.url },
-    { label: 'Enterprise', href: '/enterprise/' }
-]
 ---
 
 <nav class="cl-header-links" aria-label="Site">
@@ -25,15 +22,14 @@ const platformLinks = [
                 {mainLinks.map(({ label, href }) => (
                     <li><a href={href} aria-current={path === href ? 'page' : undefined}>{label}</a></li>
                 ))}
+                <li><a href={REPO_URL}>GitHub</a></li>
             </ul>
             <ul>
-                {platformLinks.map(({ label, href }) => (
-                    <li><a href={href} aria-current={path === href ? 'page' : undefined}>{label}</a></li>
-                ))}
+                <li><a href={platform.url} aria-current={path === platform.url ? 'page' : undefined}>Platform overview</a></li>
             </ul>
             <ul class="cl-menu-towers" aria-label="Lifecycle capabilities">
                 {towers.map(({ name, url, action }) => (
-                    <li class:list={{ 'cl-menu-desktop-only': url === chromata.url }}>
+                    <li>
                         <a href={url} aria-current={path === url ? 'page' : undefined}><strong>{name}</strong><span>{action}</span></a>
                     </li>
                 ))}
@@ -67,8 +63,8 @@ const platformLinks = [
         text-decoration: none;
         white-space: nowrap;
     }
-    .cl-header-links a:hover,
-    .cl-header-links a[aria-current='page'],
+    .cl-header-links a:not(.cl-nav-start):hover,
+    .cl-header-links a:not(.cl-nav-start)[aria-current='page'],
     .cl-platform-menu summary:hover,
     .cl-platform-menu[open] summary {
         color: var(--sl-color-text-accent);
@@ -120,7 +116,7 @@ const platformLinks = [
         padding: 0.55rem 0.65rem;
         border-radius: 0.45rem;
     }
-    .cl-menu-panel a:hover {
+    .cl-menu-panel a:not(.cl-nav-start):hover {
         background: var(--sl-color-gray-6);
     }
     .cl-menu-towers span {
@@ -140,7 +136,6 @@ const platformLinks = [
     }
     @media (max-width: 63.99rem) {
         .cl-nav-desktop,
-        .cl-menu-desktop-only,
         .cl-desktop-social,
         .cl-menu-label-desktop {
             display: none;
