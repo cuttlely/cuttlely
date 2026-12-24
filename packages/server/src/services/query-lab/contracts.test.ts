@@ -195,6 +195,68 @@ const approveBody = async (saved: { contentIdentity: string }, revision: number,
 })
 
 describe('semantic contract storage', () => {
+    it('keeps BigQuery contracts on the existing validation and person-approval path', async () => {
+        await seed()
+        const graph = JSON.parse(flowData)
+        graph.nodes[0].data.name = 'bigqueryQueryLab'
+        graph.nodes[0].data.inputs = { mcpActions: ['query'], analystRelations: ['zz_test.orders'] }
+        await db.getRepository(ChatFlow).update({ id: chatflowId }, { flowData: JSON.stringify(graph), updatedDate })
+        const flags = await updateQueryLabFeatures(
+            chatflowId,
+            workspaceId,
+            {
+                expectedStateRevision: 0,
+                contractEnabled: true,
+                expectedResultsEnabled: false,
+                lineageEnabled: false,
+                advisoryChecksEnabled: false
+            },
+            actor
+        )
+        const content = document()
+        content.metrics[0].dialect = 'bigquery'
+        content.metrics[0].expression = 'SUM(amount)'
+        content.metrics[0].grain.entityKeys = ['id']
+        const flow = await db.getRepository(ChatFlow).findOneByOrFail({ id: chatflowId })
+        const canvas = { flow, draftFlowData: null, draftHash: null }
+        const validate = (candidate: unknown) => validateProjectContractDraft(db.manager, canvas, workspaceId, candidate)
+        await expect(validate(content)).resolves.toBeUndefined()
+        for (const change of [
+            { dialect: 'postgres' },
+            { expression: 'SUM(missing)' },
+            { filters: ['amount > 0'] },
+            { relations: [...content.metrics[0].relations, { catalog: null, schema: 'zz_test', name: 'other' }] },
+            { expression: 'SUM(amount); DELETE FROM orders' },
+            { allowedJoinIds: ['unapproved'] }
+        ]) {
+            await expect(validate({ ...content, metrics: [{ ...content.metrics[0], ...change }] })).rejects.toMatchObject({
+                statusCode: 422
+            })
+        }
+        const disconnected = { ...canvas, draftFlowData: JSON.stringify({ ...graph, edges: [] }) }
+        await expect(validateProjectContractDraft(db.manager, disconnected, workspaceId, content)).rejects.toMatchObject({
+            statusCode: 422
+        })
+        const saved = await saveQueryLabContractDraft(
+            chatflowId,
+            workspaceId,
+            {
+                content,
+                expectedContractRevision: 0,
+                expectedStateRevision: flags.revision,
+                expectedChatflowUpdatedDate: updatedDate.toISOString()
+            },
+            actor
+        )
+        expect((await getQueryLabContract(chatflowId, workspaceId)).activeRevision).toBeNull()
+        await expect(
+            approveQueryLabContract(chatflowId, workspaceId, await approveBody(saved, flags.revision), { ...actor, interactive: false })
+        ).rejects.toMatchObject({ statusCode: 403 })
+        await expect(
+            approveQueryLabContract(chatflowId, workspaceId, await approveBody(saved, flags.revision), actor)
+        ).resolves.toMatchObject({ revision: 1 })
+    })
+
     it('validates CLI diff and save against the locked draft instead of rereading the Live graph', async () => {
         await seed()
         const flags = await updateQueryLabFeatures(

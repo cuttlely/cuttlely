@@ -18,7 +18,11 @@ On Node 24.15.0, after merging `main` at `7f585729`, `pnpm --filter @cuttlely/ui
 
 ## Harness canvas Schedule
 
-This branch adds **Schedule** to Settings on a saved harness canvas. The dialog reuses `HarnessSchedule` and the existing schedule API with the saved harness name. An unsaved canvas and other canvas types do not show Schedule. A saved draft-only harness, with a canvas id and no Live record, shows Schedule and asks the person to finish and publish first. The harness page Schedule section is unchanged. Classic and new interfaces both use the shared canvas header. Focused UI tests cover the menu, dialog, draft-only publish-first path and reader permissions. Publication and live deployment are separate.
+[#853](https://github.com/cuttlely/cuttlely/pull/853) added **Schedule** to Settings on a saved harness canvas and is on `main` as `7f585729`. The dialog reuses `HarnessSchedule` and the existing schedule API with the saved harness name. An unsaved canvas and other canvas types do not show Schedule. A saved draft-only harness, with a canvas id and no Live record, shows Schedule and asks the person to finish and publish first. The harness page Schedule section is unchanged. Classic and new interfaces both use the shared canvas header. Focused UI tests cover the menu, dialog, draft-only publish-first path and reader permissions. Publication and live deployment are separate.
+
+## BigQuery Query Lab source
+
+This branch adds a **BigQuery · Query Lab** tool and a **BigQuery Query Lab** credential, registered as dialect `bigquery` in the existing catalog registry `packages/server/src/services/query-lab/catalogAdapter.ts`. The credential requires an explicit project ID, allowed datasets, location and a service-account JSON key kept in the encrypted credential store, with a scan-byte budget (default 100,000,000 bytes, maximum 10,000,000,000). Catalog discovery reads only the opted-in datasets and never lists projects or datasets. Reads are structured projections of selected relations only, at most 50 fields and 100 rows, with no model-authored SQL and no writes. A scan-budget refusal returns guidance to select fewer fields, lower the row limit or raise the budget. BigQuery metrics use the same conservative contract limits as Snowflake. Advisory checks and expected-result evaluation remain PostgreSQL-only. Focused tests use mocked HTTP. A live BigQuery check is outstanding, so BigQuery is not recorded as verified or supported here. Full verification and CI on this head are not yet recorded.
 
 ## Cuttlely 2.7.1
 

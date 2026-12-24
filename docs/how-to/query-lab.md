@@ -2,7 +2,7 @@
 
 Query Lab is an opt-in mode inside Harness Studio, beside **Canvas**. It is not a left-menu page. Open a saved harness from the Agent Team list, or choose **Query Lab** on that harness, then use **Canvas | Query Lab**. A new unsaved harness cannot open Query Lab yet: save it first, and add a specialist if it has none. Query Lab stays off until you enable it. Changing Query Lab needs update permission. A viewer without that permission can still open the harness, and the Query Lab buttons on the Agent Team list and the saved harness page stay closed.
 
-It helps harness builders inspect PostgreSQL, Snowflake and Salesforce catalogs, choose tables, partitioned tables, views, and materialized views for each specialist, and request bounded model suggestions before applying changes to the harness graph.
+It helps harness builders inspect PostgreSQL, Snowflake, Salesforce and BigQuery catalogs, choose tables, partitioned tables, views, and materialized views for each specialist, and request bounded model suggestions before applying changes to the harness graph.
 
 The short path is: choose a specialist, pick the tables it may read, preview, apply, save, then publish. When **Publish instantly** is on, Save updates Live and the header has no Publish button. **Mapping** is that table list. A **scope** is the tables one specialist may read. After you apply a managed scope, an empty selection means that specialist may read nothing. An older unrestricted connection with no checked tables can still read every readable table until you apply a managed selection. A **semantic contract** is optional and records business terms, metrics and joins. It does not grant table access.
 
@@ -145,21 +145,30 @@ Missing evidence can mean the source, credential, query, test stamp or revision 
 
 Use the [CLI contract review workflow](./developer-cli.md#review-a-query-lab-contract-in-git) to export a private harness draft, diff its metric definitions and synthetic cases, and apply the reviewed file. The file includes saved scope mappings for review. A separately authorized writer can remove relations from a managed draft. Use Studio for new access, scope splits and retesting. CLI apply saves a draft and leaves approval and publishing to a person.
 
-## Connect Snowflake or Salesforce
+<a id="connect-snowflake-or-salesforce"></a>
 
-Use a separate specialist for each source. Add a **Snowflake · Query Lab** or **Salesforce · Query Lab** tool and attach its workspace credential. Use a read-only role or integration user with access only to the data that specialist may read.
+## Connect Snowflake, Salesforce or BigQuery
+
+Use a separate specialist for each source. Add a **Snowflake · Query Lab**, **Salesforce · Query Lab** or **BigQuery · Query Lab** tool and attach its workspace credential. Use a read-only role or integration user with access only to the data that specialist may read.
 
 | Source     | Credential settings                                                                                                                                  | Example selection  |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
 | Snowflake  | Account identifier such as `org-account`, database, warehouse, optional role and an OAuth access token                                               | `SALES.ORDERS`     |
+| BigQuery   | Explicit project ID, up to 20 allowed datasets separated by commas, location and a service-account JSON key saved in the encrypted credential store  | `sales.orders`     |
 | Salesforce | My Domain prefix such as `company` for `company.my.salesforce.com`, up to 20 approved object API names separated by commas and an OAuth access token | `sfdc.Opportunity` |
 
 1. Keep **Read selected fields** selected. Open Query Lab, refresh the catalog and select the relations for the connected specialist.
-2. Preview and apply the mapping, then save the harness. An empty mapping grants no reads. After rotating an access token, refresh and reapply the selection.
+2. Preview and apply the mapping, then save the harness. An empty mapping grants no reads. After rotating a credential, refresh and reapply the selection.
 3. Ask the specialist which fields are available on the selected relation, then request a few specific fields. The tool can describe one relation or request up to 50 fields and 100 rows. Capped samples cannot establish business totals. A provider returning a partial page or an unfinished statement produces a retrieval error.
-4. For an optional metric, choose the corresponding connection alias. Use the exact field name from the catalog or a single aggregate such as `SUM(Amount)`. Remote definitions support one relation and no filters. Salesforce joins are unavailable. The specialist receives a structured field selection. It cannot submit arbitrary SQL or SOQL.
+4. For an optional metric, choose the corresponding connection alias. Use the exact field name from the catalog or a single aggregate such as `SUM(Amount)`. Remote definitions support one relation and no filters. Salesforce and BigQuery joins are unavailable. The specialist receives a structured field selection. It cannot submit arbitrary SQL or SOQL.
 
-The current connectors use the [Snowflake SQL API](https://docs.snowflake.com/en/developer-guide/sql-api/reference) and [Salesforce REST API](https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api_rest/resources_query.htm). They use fixed provider hosts and operator-supplied tokens. Pinned-query checks, execution lineage and Dashflow SQL datasets remain PostgreSQL features.
+BigQuery requires an explicit project, dataset selection and location on its credential; missing configuration refuses the read. Catalog discovery visits only those datasets and never lists projects or datasets. Give the service account read-only access to those datasets and permission to create query jobs in the configured project. The JSON key uses a password field and is never included in catalog or tool output.
+
+BigQuery reads only selected relations through structured projections, with at most 50 fields and 100 rows. Set **Scan-byte budget** on the credential: the default is 100,000,000 bytes per query and the maximum is 10,000,000,000. Every query uses that budget and the configured location. If the budget is exceeded, select fewer fields, lower the row limit, or raise the budget on the credential. A row limit alone does not bound the scan.
+
+BigQuery tests use mocked HTTP. A live BigQuery check is outstanding.
+
+The current connectors use the [Snowflake SQL API](https://docs.snowflake.com/en/developer-guide/sql-api/reference) and [Salesforce REST API](https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api_rest/resources_query.htm). BigQuery uses the [BigQuery REST API](https://cloud.google.com/bigquery/docs/reference/rest/v2/jobs/query) with a service-account token. All three use fixed provider hosts and bounded read-only requests. Advisory checks and expected-result evaluation remain PostgreSQL-only. Pinned-query checks, execution lineage and Dashflow SQL datasets remain PostgreSQL features.
 
 ## Inspecting a live catalog
 

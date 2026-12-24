@@ -21,7 +21,12 @@ import {
     queryLabSaveUpdatesLive
 } from './copy'
 
-const connectionDialects = { postgreSQLMCP: 'postgres', snowflakeQueryLab: 'snowflake', salesforceQueryLab: 'soql' }
+const connectionDialects = {
+    postgreSQLMCP: 'postgres',
+    snowflakeQueryLab: 'snowflake',
+    salesforceQueryLab: 'soql',
+    bigqueryQueryLab: 'bigquery'
+}
 
 const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
     {
