@@ -4,6 +4,15 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Added
+
+-   Start a Dashflow from a PostgreSQL login or an approved team connection. Choose a count or sum, preview the breakdown and save a private draft with a total and supporting table.
+-   Set a workspace assistant for Query Lab in Server Settings, or browse and scope tables without a model. Existing harness model selections stay in place.
+
+### Fixed
+
+-   A text-only request from a caller without a file identity can reach an analyst even when a different specialist needs an unavailable file sandbox. Managed files still require an authorized caller and a working sandbox.
+
 ## [2.7.0] - 2026-12-23
 
 ### Added

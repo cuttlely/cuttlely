@@ -59,6 +59,37 @@ test('actor-less caller with zero uploads succeeds even when roster includes an 
     assert.equal(payload.text, 'Health summary complete.')
 })
 
+test('a public turn cannot use the exporter or submit an upload on a mixed roster', async () => {
+    const name = 'public-denied-' + ++seq
+    saveHarness({
+        name,
+        chief: { model, instructions: 'Chief.' },
+        specialists: [
+            { name: 'analyst', fileAccess: false, instructions: 'SQL analyst.' },
+            { name: 'exporter', fileAccess: true, instructions: 'File exporter.' }
+        ]
+    })
+    const run = (input) =>
+        runHarness({
+            name,
+            chatId: 'public-denied-' + ++seq,
+            input,
+            flowOptions: { ...flowiseNodeOptions(), harnessCaller: { via: 'session' }, nestedFlowCaller: { via: 'session' } },
+            loadNode: makeLoadNode('exporter')
+        })
+    const denied = await run('Prepare a report.')
+    assert.equal(denied.trace.status, 'partial')
+    assert.equal(denied.agents[0].name, 'exporter')
+    assert.equal(denied.agents[0].status, 'failed')
+    assert.match(denied.agents[0].error, /Managed files need a signed-in user/)
+    assert.deepEqual(denied.trace.specialists[0].tools, [])
+    assert.deepEqual(denied.artifacts, [])
+    await assert.rejects(
+        () => run('Inspect <file name="notes.csv" path="/tmp/notes.csv">a,b</file>'),
+        (err) => err?.code === 'forbidden' && err.harnessError === true
+    )
+})
+
 test('actor-less caller with managedUploadReceipts rejects with forbidden regardless of checkRole or replay', async () => {
     const name = `receipt-reject-${++seq}`
     saveHarness({

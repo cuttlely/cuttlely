@@ -26,6 +26,10 @@ Use tested sources for charts, tables and key metrics. Create a dashboard with a
 
 Query Lab is an opt-in Harness Studio mode, off by default. Turn on **Enable Query Lab** under **Harness Configuration → Advanced → Query Lab**, save a complete assistant model configuration, then switch from **Canvas** to **Query Lab**. You can inspect a live PostgreSQL catalog, map tables, views and materialized views to each specialist, and request bounded model suggestions. Suggestions stage locally; **Preview sync**, **Apply mapping changes** and **Save harness** persist them. Existing harnesses keep their current table scopes until you enable Query Lab. [Query Lab](./docs/how-to/query-lab.md).
 
+## Can I make a dashboard without writing SQL or choosing an AI model?
+
+Yes. In Dashflows, choose [Build from PostgreSQL](./docs/how-to/dashflows.md#build-from-postgresql) and pick a table, measure and breakdown. The organization owner can import a private summary. For refreshable data use a published team connection with SQL author access. Query Lab can also browse table metadata without a model.
+
 ## How do I know the query counted the right orders?
 
 A successful test proves a saved statement ran. Query Lab 2.7 lets a reviewer define what counts, assign an owner and compare results with an approved example. Two different orders worth $12 each should contribute $24. Summing distinct amounts counts only $12. [Reproduce the difference](./docs/how-to/query-lab.md#test-a-revenue-total), then inspect the metric revision and available sources on a private Dashflow.

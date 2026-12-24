@@ -43,6 +43,8 @@ Node 20+ 和 Docker
 
 **2.0.4 修正了已交付驗證報告、選用解讀缺乏證據時的執行狀態。** 此版本也更新了相依套件和 Gmail MIME 編碼。[變更記錄](../CHANGELOG.md)。
 
+**即將發布** · **2.7.1 支援從 PostgreSQL 建立儀表板。** 選擇資料表和彙總方式，預覽後儲存為[私人草稿](../docs/how-to/dashflows.md#build-from-postgresql)。Query Lab 可依工作區設定模型，也可以不使用 AI 瀏覽資料表。
+
 **2.7.0 的 Query Lab 支援核准指標和驗證查詢結果。** [用三筆訂單核對營收](../docs/how-to/query-lab.md#test-a-revenue-total)，並在私人儀表板中追溯資料來源。
 
 最新穩定版是 **2.7.0**。請鎖定映像檔 `2.7.0`，或安裝 `cuttlely@2.7.0`。[2.7.0 發行說明](https://github.com/cuttlely/cuttlely/releases/tag/v2.7.0) · [變更記錄](../CHANGELOG.md)。
