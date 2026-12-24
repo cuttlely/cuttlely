@@ -9,10 +9,10 @@
     font-size: clamp(1rem, 1.25vw, 1.125rem);
     padding-block: clamp(2rem, 5vw, 5rem);
 }
-.audience :is(p, h1, h2, h3, figure) {
+:where(.audience) :where(p, h1, h2, h3, figure) {
     margin: 0;
 }
-.audience :is(h1, h2, h3) {
+.audience :is(h1, h2, h3):not(.release-review *) {
     color: var(--ink);
     font-family: var(--cuttlely-font-display);
     line-height: 1.06;
@@ -26,7 +26,7 @@
 .audience h1 span {
     color: var(--accent);
 }
-.audience h2 {
+.audience h2:not(.release-review *) {
     font-size: clamp(1.9rem, 3.3vw, 3rem);
 }
 .audience h3 {
@@ -95,15 +95,15 @@
     border: 1px solid var(--rule);
     border-radius: 0.5rem;
 }
-.audience figcaption {
+.audience figure:not(.release-review) figcaption {
     font-size: 0.92rem;
     margin-top: 0.85rem;
 }
-.audience details {
+.audience .stack details {
     border-block: 1px solid var(--rule);
     padding-block: 0.85rem;
 }
-.audience summary {
+.audience .stack summary {
     color: var(--ink);
     cursor: pointer;
     font-weight: 650;
@@ -115,7 +115,7 @@
     font-size: 0.88em;
     color: var(--ink);
 }
-.audience .outcome {
+.audience .stack .outcome {
     padding: 1rem 1.25rem;
     background: var(--sl-color-gray-6);
     border-inline-start: 0.2rem solid var(--accent);

@@ -12,12 +12,12 @@ const notes: Record<string,string> = {
 ---
 <section id="anatomy-of-intelligence" aria-labelledby="anatomy-title">
     <span id="five-towers"></span><span id="tools-your-teams-use"></span>
-    <p class="home-label">Cuttlely &nbsp; / &nbsp; Unite</p>
+    <div class="unite"><strong>Cuttlely</strong><span>Unite</span></div>
     <h2 id="anatomy-title">{platform.headline}</h2>
     <p class="mission">The open-source platform for trusted agentic intelligence.</p>
     <p class="guide">Start with the capabilities your application needs. A dashboard can read approved SQL directly. An agent can return an answer through the API without a dashboard.</p>
     <figure>
-        <div class="sources">Enterprise data and tools <span>PostgreSQL · Snowflake · Salesforce · MCP</span></div>
+        <div class="sources">Enterprise data and tools <a href="/studio/#governed-data">PostgreSQL · Snowflake · Salesforce · MCP →</a></div>
         <div class="trail">
             {towers.map(tower => (
                 <a href={tower.url} style={`--accent:${tower.accent}`}>
@@ -45,9 +45,17 @@ section>span{position:absolute;top:0}
 figure{margin:2.5rem 0 1.5rem}
 .sources,figcaption{display:flex;align-items:center;gap:1rem;padding:1rem 1.5rem;background:var(--home-paper);font-size:.94rem}
 .sources{justify-content:space-between;font-weight:650;flex-wrap:wrap;gap:.35rem}
-.sources span{font-weight:450;color:var(--sl-color-gray-2)}
+.sources a{font-weight:550;color:var(--home-blue);text-underline-offset:.25rem}
+.unite{display:flex;align-items:center;gap:.9rem;margin-bottom:1.1rem;color:var(--home-blue);font:650 1.2rem var(--cuttlely-font-display)}
+.unite strong{text-transform:uppercase;letter-spacing:.095em}
+.unite span{border-left:1px solid var(--home-blue);padding-left:.9rem}
+.unite:after{content:'';height:1px;flex:1;background:var(--home-rule)}
+@media(prefers-reduced-motion:no-preference){
+.trail img{transition:transform .22s ease}
+.trail a:is(:hover,:focus-visible) img{transform:translateY(-5px)}
+}
 .trail{display:grid;grid-template-columns:repeat(4,1fr) 1.08fr;gap:1.4rem;position:relative}
-.trail:before{content:'';position:absolute;top:0;left:10%;height:2rem;border-left:1px solid var(--home-rule)}
+.trail a:before{content:'';position:absolute;top:0;left:48px;height:1.6rem;border-left:2px solid var(--accent)}
 .trail a{position:relative;display:grid;grid-template-rows:122px auto auto 1fr;padding:1rem 0 2rem;color:inherit;text-decoration:none}
 .trail a:last-child{padding-inline-start:1.4rem;border-inline-start:1px dashed var(--home-rule)}
 .trail a:nth-child(-n+3):after{content:'→';position:absolute;top:4.5rem;left:85%;width:22%;background:linear-gradient(var(--home-rule),var(--home-rule)) left center/65% 1px no-repeat;text-align:right;color:var(--sl-color-gray-3)}
@@ -66,7 +74,7 @@ details{margin-top:1rem}summary{cursor:pointer}dt{font-weight:650}dd{margin:0}dl
 .trail img{grid-row:1/4;width:80px;height:80px}
 .trail b{margin:0 0 .55rem;font-size:1.45rem}
 .trail a:nth-child(-n+3):after{top:auto;bottom:-.8rem;left:32px;content:'↓';width:auto;background:none}
-.trail:before{display:none}
+.trail a:before{display:none}
 .sources,figcaption{padding:1rem}
 }
 </style>

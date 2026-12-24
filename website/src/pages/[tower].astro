@@ -6,6 +6,7 @@ import BrandSplash from '../components/BrandSplash.astro'
 import { chromataHeadline, platform, towers } from '../data/brands.mjs'
 import { productContent } from '../data/product-content.mjs'
 import ChromataOverview from '../components/ChromataOverview.astro'
+import DataJourney from '../components/DataJourney.astro'
 import ProductDetails from '../components/ProductDetails.astro'
 
 export function getStaticPaths() {
@@ -37,7 +38,13 @@ const title = `${productName} | ${tower.identity}`
             <a class="cl-button cl-button-primary" href={content.start}>{content.cta}</a>
             <a class="cl-button cl-button-ghost" href="#demos">Watch demonstrations</a>
         </div>
-        {tower.slug === 'chromata' && <p><a href="#execution-modes">Compare Router Mode and Agent Mode</a></p>}
+        <div class="cl-resource-links">
+            {tower.slug === 'studio' && <><a href="#governed-data">Query Lab walkthrough</a><a href="/developers/#coding-agents">Build with your coding agent</a></>}
+            {tower.slug === 'chromata' && <><a href="#execution-modes">Compare Router Mode and Agent Mode</a><a href="/docs/reference/chromata-architecture/">Architecture</a><a href="/benchmarks/">Benchmarks</a></>}
+            {tower.slug === 'anchor' && <><a href="/docs/reference/trusted-outputs/">Source evidence</a><a href="/docs/how-to/evaluations/">Set a publish gate</a></>}
+            {tower.slug === 'grasp' && <><a href="/docs/how-to/dashflows/#build-from-postgresql">Chart a PostgreSQL source</a><a href="/#renewal-story">Inspect a sample calculation</a></>}
+            {tower.slug === 'sqwd' && <><a href="/enterprise/#evaluation">Evaluate a deployment</a><a href="/docs/how-to/postgres-side-stores/">Backup and recovery</a></>}
+        </div>
         </div>
         <BrandSplash brand={tower} />
         </div>
@@ -55,6 +62,7 @@ const title = `${productName} | ${tower.identity}`
                 </section>
             </>
         )}
+        {tower.slug === 'studio' && <DataJourney />}
         <ProductDetails tower={tower} />
         <section class="cl-section" aria-labelledby="connections-title">
             <h2 id="connections-title">Connected by design</h2>

@@ -26,6 +26,8 @@ The [canonical reference and rollout checklist](../docs/reference/brand-architec
 
 The Chromata product page holds the full execution overview and engineering manifesto. The homepage links to it from the API example and next steps. The [benchmark page](src/pages/benchmarks.astro) records the measurements and their limitations, and the [Chromata architecture reference](../docs/reference/chromata-architecture.md) describes the integration boundary and standalone readiness. The [developer](src/pages/developers.astro), [enterprise](src/pages/enterprise.astro) and [2.0 introduction](src/pages/introducing-2-0.astro) pages use the existing API and product documentation as their source.
 
+Keep the [coding agent guide](src/pages/llms.txt.ts) at `/llms.txt` in sync with the developer examples and the released CLI. Check the practice commands against a freshly extracted primer. The [Studio walkthrough](src/components/DataJourney.astro) labels the recording version separately from the current instructions. The enterprise checklist stays in the page and shares only its public URL. These paths use no telemetry.
+
 ## Run it
 
 Node 22.22 or newer. The website has its own dependencies and lockfile, separate from the pnpm workspace.

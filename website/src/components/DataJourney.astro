@@ -1,0 +1,98 @@
+---
+import playback from '../scripts/data-journey.mjs?url&no-inline'
+import path from 'node:path'
+import { mediaUrl } from '../../scripts/media-version.mjs'
+
+const lessons = [
+    {
+        title: 'Connect a read-only account',
+        text: 'Attach a PostgreSQL credential to the specialist’s database tool. The database role sets the outer limit on what the connection can read. In Studio, enable Query Lab and refresh the catalog.',
+        guide: 'inspecting-a-live-catalog',
+        film: 'beta-and-catalog'
+    },
+    {
+        title: 'Narrow the specialist’s scope',
+        text: 'Select only the required relations. Preview the mapping, apply it and save. In the tutorial, give the analyst access to fixture.orders and confirm a different table is out of scope.',
+        guide: 'mapping-relations-per-specialist',
+        film: 'mapping-and-scope'
+    },
+    {
+        title: 'Agree on the metric and test it',
+        text: 'Enable optional contracts. Specify USD net revenue at one row per order, assign an owner and have a person approve the revision. Compare a tested PostgreSQL pin with a known result using synthetic data.',
+        guide: 'test-a-revenue-total'
+    },
+    {
+        title: 'Ask the specialist and inspect the run',
+        text: 'Open the saved harness in draft chat. Ask for the total, inspect the recorded specialist and check the source and filters. If a read fails, resolve the error before reporting a number.',
+        guide: 'verifying-mapped-scopes-with-qa',
+        film: 'suggestions-and-qa'
+    },
+    {
+        title: 'Trace a dashboard total to its rows',
+        text: 'Enable team SQL datasets on the PostgreSQL node, review the scope and publish the harness. In Grasp, test a dataset returning order_id and net. Sum net on a KPI and bind an evidence table to the same rows. Open the snapshot and reconcile all three orders.',
+        guide: 'using-mapped-scopes-with-pinned-queries-and-dashflows',
+        film: 'dashflows-from-scope'
+    }
+]
+const media = (name: string, ext: string) => mediaUrl('/media/query-lab/' + name + '.' + ext, path.resolve('public'))
+---
+
+<section id="governed-data" class="cl-section" aria-labelledby="journey-title">
+    <p class="cl-kicker">Studio &nbsp; / &nbsp; Query Lab</p>
+    <h2 id="journey-title">From database access to a number you can check.</h2>
+    <div class="journey">
+        <div>
+            <p>Can a specialist read a table? Did it count the right rows? Those are different tests. Follow the PostgreSQL example, starting with <a href="/#query-lab">three orders worth $35</a>.</p>
+            <p>These captioned recordings use a sample shop on 2.6. Query Lab is opt-in in 2.7. The contract exercise uses the current written guide.</p>
+            <a class="cl-button cl-button-primary" href="/docs/how-to/query-lab/#test-a-revenue-total">Run the $35 test →</a>
+        </div>
+        <div class="steps">
+            {lessons.map(({title,text,guide,film},i) => (
+                <details open={i === 0} name="data-step">
+                    <summary><span>0{i + 1}</span>{title}</summary>
+                    <p>{text}</p>
+                    {film ? (
+                        <video controls playsinline preload="none" width="1280" height="720" poster={media(film,'webp')} aria-label={title + ' · sample shop recording'}>
+                            <source src={media(film,'mp4')} type="video/mp4"/>
+                            <track kind="captions" src={media(film,'vtt')} srclang="en" label="English" default />
+                        </video>
+                    ) : (
+                        <div class="result">
+                            <strong>Example replay · Expected $35</strong>
+                            <div><code>SUM(DISTINCT net)</code><b>$23 · Mismatch</b></div>
+                            <div><code>SUM(net)</code><b>$35 · Match</b></div>
+                            <p>Contract warnings are advisory. A match covers the example rows only. Neither changes database permissions.</p>
+                        </div>
+                    )}
+                    <a href={'/docs/how-to/query-lab/#' + guide}>Step {i + 1} instructions →</a>
+                </details>
+            ))}
+        </div>
+    </div>
+    <div class="sources">
+        <div><a href="/docs/how-to/dashflows/#build-from-postgresql">PostgreSQL →</a><p>Scoped relations, saved-query replay and guided dashboards. A summary alone cannot expose individual deals.</p></div>
+        <div><a href="/docs/how-to/query-lab/#connect-snowflake-or-salesforce">Snowflake &amp; Salesforce →</a><p>Use a separate OAuth connection and specialist per source. Read selected fields from approved relations, up to 50 fields and 100 rows. Samples can’t establish totals.</p></div>
+        <div><a href="/docs/api/#mcp-endpoint">MCP →</a><p>Expose a published flow as a tool for other clients. A call runs that flow with its configured access, without granting the client a database login.</p></div>
+    </div>
+</section>
+
+<script is:inline type="module" src={playback}></script>
+
+<style>
+.journey,.sources {display:grid;gap:clamp(1.25rem,4vw,4rem);margin-top:2rem;line-height:1.6}
+.journey {grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
+.journey p {margin:0 0 1.1rem}
+.sources {grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--cuttlely-border);padding-top:1.5rem;font-size:1rem}
+.sources p {margin:.5rem 0 0}
+a {font-weight:650;text-underline-offset:.2em}
+details {border-top:1px solid var(--cuttlely-border);padding-bottom:0}
+details[open] {padding-bottom:1.15rem}
+details[open] summary {color:var(--sl-color-text-accent)}
+summary {color:var(--sl-color-white);font-weight:700;cursor:pointer;padding:1rem 0}
+summary span {font:600 .86rem var(--sl-font-mono);margin-inline:.5rem 1rem;color:var(--sl-color-text-accent)}
+video {width:100%;display:block;margin-bottom:.8rem;height:auto;border:1px solid var(--cuttlely-border);border-radius:.5rem}
+.result {padding:1rem;background:var(--sl-color-gray-6);margin-bottom:1rem}
+.result div {display:flex;flex-wrap:wrap;gap:.3rem;justify-content:space-between;padding:.6rem 0;border-bottom:1px solid var(--cuttlely-border)}
+.result p {margin:1rem 0 0}
+@media(max-width:52rem){.journey,.sources{grid-template-columns:minmax(0,1fr)}}
+</style>

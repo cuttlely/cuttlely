@@ -14,23 +14,23 @@ const {trace} = productScreenshots
     <p class="principle">Let evidence establish the facts.</p>
     <div class="runtime">
         <div>
-            <p>For a renewal review, one specialist finds deals and another checks who owns the next step. Choose who decides the order of work.</p>
+            <p>A support lead needs an incident brief. One specialist can check tickets while another reads the runbook. Chromata controls which tools and context each receives.</p>
             <fieldset>
                 <legend class="sr-only">Compare execution modes</legend>
                 <input type="radio" class="sr-only" name="mode" id="mode-router" checked/><label for="mode-router">Router Mode</label>
                 <input type="radio" class="sr-only" name="mode" id="mode-agent"/><label for="mode-agent">Agent Mode</label>
                 <div class="router">
                     <p>A model can plan the steps. Chromata runs independent tasks concurrently, waits for dependencies and passes each specialist a limited context.</p>
-                    <ol><li>Plan the work</li><li>Check deals and owners</li><li>Combine results</li></ol>
+                    <ol><li>Plan the work</li><li>Read tickets and runbook</li><li>Combine results</li></ol>
                     <p>On eligible Pin First matches, software can run a tested query and render the rows without asking a model to rewrite them.</p>
                 </div>
                 <div class="agent">
                     <p>For an open-ended text question, the chief can delegate, inspect a result and decide whether another specialist is needed.</p>
-                    <ol><li>Ask for deals</li><li>Inspect the result</li><li>Follow up or finish</li></ol>
+                    <ol><li>Check tickets</li><li>Inspect the result</li><li>Follow up or finish</li></ol>
                     <p>The caller’s permissions and configured limits still apply. Choose Router Mode for image input.</p>
                 </div>
             </fieldset>
-            <a href="/chromata/#execution-modes">Compare modes and limits →</a>
+            <a href="/chromata/#execution-modes">Compare modes and limits →</a> <a class="bench-link" href="/benchmarks/">Benchmark methodology →</a>
         </div>
         <figure>
             <ZoomableImage src={trace.image} alt={trace.alt} widths={[400,760,trace.image.width]} sizes="(min-width: 60rem) 540px, 90vw" loading="lazy" />
@@ -57,7 +57,7 @@ input:focus-visible+label{outline:2px solid currentColor;outline-offset:2px}
 ol{margin:1.4rem 0;padding:0;display:flex;list-style:none;justify-content:space-between;font:600 .84rem/1.45 var(--home-mono)}
 li{flex:1;display:flex;justify-content:space-between;gap:.55rem;align-items:center}
 li:not(:last-child):after{content:'→';color:var(--home-blue);margin-right:.65rem}
-figure{margin:0}figure :global(img){display:block;width:100%;height:auto;max-height:460px;object-fit:contain}
+.bench-link{display:block;margin-top:.65rem}figure{margin:0}figure :global(img){display:block;width:100%;height:auto;max-height:460px;object-fit:contain}
 figcaption{font-size:.88rem;color:var(--sl-color-gray-2);margin-top:.75rem}
 .infra{display:flex;flex-wrap:wrap;align-items:center;gap:1rem 1.55rem;font-size:.95rem;background:var(--home-paper);padding:1.5rem;margin-top:2.4rem}
 .infra p{flex:1 1 23rem;margin:0}a{font-weight:620}

@@ -2310,3 +2310,65 @@ html.cl-viewer-open body {
         padding-inline: 1rem;
     }
 }
+
+/* Shared entry points for the platform and the five product guides. */
+.cl-platform-page .cl-product-splash-layout {
+    padding-block: clamp(1rem, 3vw, 2.8rem);
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 0.85fr);
+    gap: clamp(1.25rem, 4vw, 3rem);
+}
+.cl-platform-page .cl-display {
+    letter-spacing: -0.045em;
+    text-wrap: balance;
+}
+.cl-platform-page :is(.cl-product-splash-layout, .cl-actions) .cl-button {
+    justify-content: center;
+    padding: 0.85rem 1.1rem;
+    border-radius: 0.35rem;
+    line-height: 1.3;
+    box-shadow: none;
+}
+.cl-platform-page .cl-product-splash-layout .cl-kicker {
+    background: none;
+    padding: 0;
+}
+.cl-platform-page .cl-product-splash-layout .cl-resource-links {
+    margin-top: 1.1rem;
+}
+.cl-platform-page .cl-resource-links a,
+.platform-proof a {
+    text-underline-offset: 0.22em;
+    font-weight: 650;
+}
+.platform-proof {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.8rem 1.25rem;
+    border-block: 1px solid var(--cuttlely-border);
+    padding: 1.4rem 0;
+}
+.cl-platform-page :is(a, summary):focus-visible,
+.audience :is(a, summary, input, button):focus-visible {
+    outline: 2px solid var(--sl-color-text-accent);
+    outline-offset: 4px;
+}
+@media (max-width: 50rem) {
+    .cl-platform-page .cl-product-splash-layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .cl-product-splash-layout .cl-brand-splash {
+        min-height: 0;
+        justify-self: center;
+        width: min(15rem, 90%);
+        margin-top: 1rem;
+    }
+    .cl-brand-splash .cl-splash-mascot {
+        width: 9rem;
+        height: 9rem;
+        object-fit: contain;
+    }
+    .cl-brand-splash .cl-splash-orbit {
+        inset: 12%;
+    }
+}

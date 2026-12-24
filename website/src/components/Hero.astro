@@ -33,7 +33,7 @@ const chapters = [
         <div class="home-pitch">
             <a class="home-label source-link" href={`${REPO_URL}?ref=home-hero`}><Icon name="github" size="1.35em" /> Open source <span>·</span> Built for production</a>
             <h1 id="_top" class="cl-display cl-hero-title">Build AI agents you can trust <em>with your data.</em></h1>
-            <p>Build visually or in code. Run agents on your infrastructure with Chromata, control which data they can use and test the answers behind your dashboards.</p>
+            <p>Build visually or in code. Run agents on your infrastructure with Chromata’s native runtime. Limit data access and check answers against source records.</p>
             <div class="home-actions">
                 <a class="cl-button cl-button-primary" href="/quickstart/?ref=home-hero">Start Building <Icon name="right-arrow" size="1.1em" /></a>
                 <a class="home-tour" href="/enterprise/">Explore Enterprise <Icon name="right-arrow" size="1.1em" /></a>
@@ -73,8 +73,8 @@ const chapters = [
         <div>
             <p class="home-label">For enterprise teams</p>
             <h2>Review a release decision.</h2>
-            <p>See how a team can catch a missing renewal, inspect the source and decide which version to publish.</p>
-            <a href="/enterprise/">Review the controls →</a>
+            <p>Check access, execution and recovery with six tests your team can run in a pilot.</p>
+            <a href="/enterprise/#evaluation">Run a technical evaluation →</a>
         </div>
     </section>
     <Lifecycle />
@@ -89,9 +89,9 @@ const chapters = [
     <section id="build-with-code" class="home-split">
         <div>
             <p class="home-label">Developers &nbsp; / &nbsp; CLI</p>
-            <h2>Give your coding agent a working project.</h2>
+            <h2>Build with your coding agent.</h2>
             <p>Start with a chatflow, a team or a dashboard. Ask Codex, Claude Code or Grokbot to edit the JSON and show the diff. The local check validates structure. Test the saved draft against your own workspace before publishing.</p>
-            <div class="home-links"><a href="/developers/#practice">Try the edit</a><a href="/docs/how-to/cli-coding-agents/">Set up a coding agent</a></div>
+            <div class="home-links"><a href="/developers/#practice">Try the edit</a><a href="/docs/how-to/cli-coding-agents/">Set up a coding agent</a><a href="/developers/#coding-agents">Copy the first task</a></div>
             <div class="primer-link"><a href={`/downloads/cuttlely-cli-primer-${primer.version}.zip`} download>Download CLI primer ↓</a> ZIP · {primer.version} · 3 examples and schemas</div>
         </div>
         <CliDemo />

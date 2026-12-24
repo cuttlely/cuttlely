@@ -39,11 +39,11 @@ const guides = [
                 <div>
                     {runtimeAnchors.map(id => <span id={id} class="cl-anchor" aria-hidden="true"></span>)}
                     <p class="home-label">API &nbsp; / &nbsp; Powered by Chromata</p>
-                    <h2 id="example-title">How the team found both deals.</h2>
+                    <h2 id="example-title">Put the answer in your app.</h2>
                     <p>“{question}”</p>
-                    <p>In this example, one specialist finds <strong>$1.6m</strong> in renewals at risk. Another checks the account records for who should call. The API returns the answer and each assignment.</p>
+                    <p>Send the question to a published chatflow. Switch to Response to see the answer and specialist assignments your application can display.</p>
                     <div class="home-links">
-                        <a href={`${tour}#use-a-team-from-your-app`}>Set up the API call</a>
+                        <a href={`${tour}#use-a-team-from-your-app`}>Set up the API call</a><a href="/developers/#integrate">Streaming and background jobs</a>
                         <a href={chromata.url}>Discover Chromata</a>
                     </div>
                 </div>
@@ -70,8 +70,8 @@ const guides = [
                     <span id="ab-test-every-change-before-it-goes-live" class="cl-anchor" aria-hidden="true"></span>
                     <span id="ship-changes-safely-draft-compare-publish-roll-back" class="cl-anchor" aria-hidden="true"></span>
                     <p class="home-label">Anchor · Release checks</p>
-                    <h2 id="check-title">Catch the missing $960K.</h2>
-                    <p>Run the same questions against your live flow and a draft. Here the draft drops a high-risk renewal. Compare the answers before sending a shorter call list to the team.</p>
+                    <h2 id="check-title">Turn a missed answer into a release check.</h2>
+                    <p>Run a fixed set of questions against Live and the draft. Inspect changed answers and check the source before deciding which version is right.</p>
                     <p>On supported flows, save the questions as a test set and require a passing score before publishing.</p>
                     <div class="home-links">
                         <a href="/docs/how-to/versioning/#check-recent-questions-before-you-publish">Compare versions</a> <a href="/enterprise/">Review enterprise controls</a>
@@ -79,10 +79,10 @@ const guides = [
                     </div>
                 </div>
                 <figure class="home-compare">
-                    <figcaption>How much renewal ACV is high or critical in the next 30 days?</figcaption>
-                    <div><span>Live</span> <p>2 renewals · <mark>$1.6m</mark></p></div>
-                    <div><span>Draft</span> <p>1 renewal · <mark>$640k</mark></p></div>
-                    <small>Sample renewal review · 1 of 4 answers changed</small>
+                    <figcaption>Which tickets still need an owner?</figcaption>
+                    <div><span>Live</span> <p>2 tickets · <mark>A12, B08</mark></p></div>
+                    <div><span>Draft</span> <p>1 ticket · <mark>A12</mark></p></div>
+                    <small>Sample comparison · Check B08 against the source</small>
                 </figure>
             </section>
         </div>

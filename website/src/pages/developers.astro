@@ -1,6 +1,7 @@
 ---
 import { Code } from '@astrojs/starlight/components'
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro'
+import CopyButton from '../components/CopyButton.astro'
 import ZoomableImage from '../components/ZoomableImage.astro'
 import { productScreenshots } from '../data/product-screenshots.mjs'
 import primer from '../data/cli-primer.json'
@@ -10,9 +11,20 @@ import '../styles/audience.css'
 
 const team = productScreenshots.team
 const cli = `npx --yes cuttlely@${releaseVersion()} project`
-const practice = `${cli} patch examples/chatflow.json --patch clarify.json --out planner.json
+const projectDocs = REPO_URL + '/tree/v' + releaseVersion() + '/packages/cli'
+const practice = `${cli} inspect examples/chatflow.json
+${cli} patch examples/chatflow.json --patch clarify.json --out planner.json
 ${cli} validate planner.json
 ${cli} diff examples/chatflow.json planner.json`
+const stream = `CHAT_ID=$(node -p 'require("node:crypto").randomUUID()')
+curl -N -sS --fail-with-body "$CUTTLELY_URL/api/v1/harnesses/revenue-team/runs" \\
+  -H "Authorization: Bearer $CUTTLELY_API_KEY" \\
+  -H 'Content-Type: application/json' \\
+  -d '{"question":"Which renewals need a call?","streaming":true,"chatId":"'"$CHAT_ID"'"}'`
+const followUp = `curl -sS --fail-with-body "$CUTTLELY_URL/api/v1/harnesses/revenue-team/runs" \\
+  -H "Authorization: Bearer $CUTTLELY_API_KEY" \\
+  -H 'Content-Type: application/json' \\
+  -d '{"question":"Who owns those calls?","chatId":"'"$CHAT_ID"'"}'`
 const submit = `curl -sS --fail-with-body "$CUTTLELY_URL/api/v1/harnesses/revenue-team/runs/async" \\
   -H "Authorization: Bearer $CUTTLELY_API_KEY" \\
   -H 'Content-Type: application/json' \\
@@ -29,10 +41,13 @@ curl -sS -i "$CUTTLELY_URL$RESULT_PATH" \\
             <div class="stack">
                 <p class="overline">Developers &nbsp; / &nbsp; Quick start</p>
                 <h1 id="_top">Build an agent. <span>Review every change.</span></h1>
-                <p>Connect specialists to tools in Studio. Edit the same team as JSON with your coding agent and review the diff in Git.</p>
-                <Code code="npx cuttlely start" lang="bash" wrap />
-                <p>Use Node.js 20+ with Docker running. Open the local URL printed in your terminal.</p>
-                <div class="actions"><a class="primary" href="/quickstart/">Start building →</a><a href={REPO_URL}>View on GitHub</a></div>
+                <p>Start with a working JSON example, build a team in Studio or call one from your application.</p>
+                <nav aria-label="Developer starting points">
+                    <a href="#practice"><strong>01 &nbsp; Explore locally</strong><span>Node.js 20+ only</span></a>
+                    <a href="#build"><strong>02 &nbsp; Build an application</strong><span>Studio and Docker</span></a>
+                    <a href="#integrate"><strong>03 &nbsp; Integrate an app</strong><span>HTTP API and MCP</span></a>
+                </nav>
+                <div class="actions"><a href="#coding-agents">Build with a coding agent ↓</a><a href={REPO_URL}>GitHub ↗</a></div>
             </div>
             <figure>
                 <ZoomableImage src={team.image} alt={team.alt} widths={[480,800,team.image.width]} sizes="(min-width: 52rem) 46vw, 92vw" loading="eager" />
@@ -43,7 +58,7 @@ curl -sS -i "$CUTTLELY_URL$RESULT_PATH" \\
             <div class="stack">
                 <p class="overline">01 &nbsp; / &nbsp; Local CLI</p>
                 <h2>Make one small edit.</h2>
-                <p>Only Node.js 20+ is needed here. Download the primer and open the extracted folder in your terminal.</p>
+                <p>Download and extract the primer, then open its folder in your terminal. Node.js 20+ and npm access for the first download are enough. No Docker, model key or workspace required.</p>
                 <div class="actions"><a class="primary" href={`/downloads/cuttlely-cli-primer-${primer.version}.zip`} download>Get the primer ↓</a><a href="/docs/how-to/cli-primer/">Follow the tutorial</a></div>
             </div>
             <div class="stack">
@@ -51,13 +66,46 @@ curl -sS -i "$CUTTLELY_URL$RESULT_PATH" \\
                 <p>Apply the included patch to a new file. It tells the planner to ask about a missing goal or deadline before suggesting a schedule.</p>
                 <Code code={practice} lang="bash" wrap />
                 <p class="outcome">Expect four nodes, three edges and a single changed path ending in <code>systemMessagePrompt</code>. The local check validates structure. It doesn’t run the model.</p>
-                <h3>Hand the next edit to your coding agent</h3>
-                <p>Point Codex, Claude Code or Grokbot at the primer’s AGENTS.md. Ask for a second prompt change and a diff. When you’re ready, connect an authorized workspace to test a draft.</p>
-                <div class="actions"><a href="/docs/how-to/cli-coding-agents/">Local and cloud setup</a><a href="/docs/how-to/connect-cli/">Sign in to a workspace</a><a href="/docs/how-to/developer-cli/">CLI reference</a></div>
+            </div>
+        </section>
+        <section id="coding-agents">
+            <div class="stack">
+                <p class="overline">Codex · Claude Code · Grokbot</p>
+                <h2>Build with your coding agent.</h2>
+                <p>Open the extracted primer in your coding tool. Give it a clear stopping point.</p>
+                <div class="actions"><a href="/docs/how-to/cli-coding-agents/">Local and cloud setup</a><a href="/llms.txt">llms.txt</a></div>
+            </div>
+            <div class="stack">
+                <div class="outcome">
+                    <p id="agent-task">Read AGENTS.md. Inspect examples/chatflow.json and edit a copy so the planner asks for a deadline when it’s missing. Preserve the input variables. Validate the copy and show me the diff. Stop before connecting to a server.</p>
+                    <CopyButton target="agent-task" label="Copy coding agent instructions" />
+                </div>
+                <div class="actions">
+                    <a href={projectDocs.replace('/tree/', '/blob/') + '/AGENTS.md'}>CLI AGENTS.md</a>
+                    <a href={projectDocs + '/schemas'}>Project schemas</a>
+                    <a href="/docs/how-to/developer-cli/">CLI reference</a>
+                </div>
+                <p>For data changes, <a href="/docs/how-to/developer-cli/#review-a-query-lab-contract-in-git">export and diff the contract</a>. Applying a proposal to a draft still leaves metric approval with a human reviewer.</p>
+            </div>
+        </section>
+        <section id="build">
+            <div class="stack">
+                <p class="overline">02 &nbsp; / &nbsp; Studio</p>
+                <h2>Build a working application.</h2>
+                <p>With Node.js 20+ and Docker running, start the server and open the local URL it prints.</p>
+                <Code code="npx cuttlely start" lang="bash" wrap />
+                <div class="actions"><a class="primary" href="/quickstart/">Open Quickstart →</a><a href="/docs/how-to/connect-cli/">Connect the CLI</a></div>
+            </div>
+            <div class="stack">
+                <h3>Choose how to create the team</h3>
+                <p>In a test workspace, <a href="/docs/how-to/harnesses/#start-from-a-template">start from a template</a>. Connect a <a href="/docs/how-to/harnesses/#connect-a-chat-model-to-harness-prime">chat model and credentials</a> and grant only the tools each specialist needs. A runnable new harness can go Live on the first Studio save.</p>
+                <h3>Need a private first draft?</h3>
+                <p>Use the <a href="/docs/how-to/developer-cli/#create-a-project-from-scratch">CLI creation workflow</a> instead. With the right grants, bind approved models and tools, then use <code>project create</code>. Run <a href="/docs/how-to/developer-cli/#save-and-verify-the-first-draft">project test with the saved receipt</a>. Tests can call providers and tools, so use safe fixtures.</p>
+                <p>Inspect the <a href="/docs/how-to/harnesses/#read-the-run-card">run evidence</a>, review the output and <a href="/docs/how-to/harnesses/#drafts-and-publish">publish the approved draft</a> before calling it by name.</p>
             </div>
         </section>
         <section id="choose-execution-mode">
-            <div class="stack"><p class="overline">02 &nbsp; / &nbsp; Chromata</p><h2>Choose an execution mode</h2></div>
+            <div class="stack"><p class="overline">Runtime &nbsp; / &nbsp; Chromata</p><h2>Choose an execution mode</h2></div>
             <div class="stack">
                 <p>The named harness <code>/runs</code> and <code>/runs/async</code> endpoints accept <code>"mode": "router"</code> or <code>"mode": "agent"</code> in the JSON body. Omit <code>mode</code> for Router Mode. Use Agent Mode for text requests that need a chief to reason and delegate dynamically. Use Router Mode for image input.</p>
                 <p><a href="/chromata/#execution-modes">Compare the execution modes</a> · <a href="/docs/how-to/harness-agent-mode/">Agent Mode request example and limits</a></p>
@@ -65,34 +113,32 @@ curl -sS -i "$CUTTLELY_URL$RESULT_PATH" \\
                 <div class="actions"><a href="/docs/reference/model-list/">Model choices</a><a href="/docs/reference/chromata-architecture/">Runtime architecture</a><a href="/docs/how-to/docker/">Self-host with Docker</a></div>
             </div>
         </section>
-        <section>
+        <section id="integrate">
             <div class="stack">
                 <p class="overline">03 &nbsp; / &nbsp; HTTP API</p>
-                <h2>Run a team in the background.</h2>
+                <h2>Call your published team.</h2>
                 <p>Publish a harness named <code>revenue-team</code> or replace that name below. Set <code>CUTTLELY_URL</code> to the server origin and <code>CUTTLELY_API_KEY</code> to an authorized key on your application server.</p>
                 <div class="actions"><a href="/docs/api/">API examples</a><a href="/docs/reference/access-keys/">Scope the key</a></div>
             </div>
             <div class="stack">
-                <h3>Submit the renewal question</h3>
+                <p>With <a href="/docs/how-to/harnesses/#run-it-from-your-app-with-an-api-key">scoped key enforcement</a>, grant this harness, the workspace permissions for starts and reads, <code>harness:run</code> and <code>harness:read</code> for polling. Keep secrets server-side. Examples use Bash, curl and Node.js.</p>
+                <h3>Stream a run and continue the conversation</h3>
+                <Code code={stream} lang="bash" wrap />
+                <p>After the stream completes, reuse the same caller-owned chat ID in the same shell. Use a separate ID for each conversation.</p>
+                <Code code={followUp} lang="bash" wrap />
+                <h3>Submit a separate job in the background</h3>
                 <Code code={submit} lang="bash" wrap />
                 <p>On <code>202 Accepted</code>, take the relative <code>resultUrl</code> from the response. It also includes the run ID and conversation ID.</p>
                 <Code code={readResult} lang="bash" wrap />
                 <p>While work is running, <code>finished</code> is false and <code>result</code> is null. Respect <code>Retry-After</code> and check the final status before reading the answer.</p>
-                <details><summary>Sessions, streaming and access requirements</summary>
-                    <ol>
-                    <li>Build and publish a harness. Configure models and tools on the Cuttlely server.</li>
-                    <li>Call <code>POST /api/v1/harnesses/:name/runs</code> from your application server with <code>question</code> and optionally <code>chatId</code> and <code>streaming</code>.</li>
-                    <li>Keep the key server-side and reuse the same caller-owned chat ID for follow-up named runs. Direct canvas predictions use the chat ID and session token from <code>harness.recorded</code>.</li>
-                    <li>Read progress events and the completed answer. Direct harness canvas streams deliver the completed answer in <code>harness.final</code> and supported files in <code>artifacts</code>.</li>
-                    <li>For background work, submit to <code>POST /api/v1/harnesses/:name/runs/async</code>. Poll the returned <code>resultUrl</code> until <code>finished</code> is true, respecting <code>Retry-After</code>. Inspect <code>status</code>, the answer and any supported artifacts.</li>
-                    </ol>
-                    <p>With access-key enforcement enabled, grant only the published harness and the scopes and workspace permissions required by its route. For a published prediction flow, grant access to that flow and the underlying harness as documented. Protected evidence depends on the configured source and output contract.</p>
+                <details><summary>Direct canvas predictions and files</summary>
+                    <p>For <a href="/docs/api/#agentflows-and-harnesses">direct canvas predictions</a>, use the chat ID and session token from <code>harness.recorded</code>. The completed answer arrives in <code>harness.final</code>. For a prediction flow that invokes a harness, grant access to both resources.</p>
                     <p>Check the <a href="/docs/reference/trusted-outputs/">trusted outputs guide</a> for supported evidence and file delivery.</p>
                 </details>
             </div>
         </section>
         <section>
-            <div class="stack"><p class="overline">04 &nbsp; / &nbsp; MCP</p><h2>Call a flow as a tool.</h2></div>
+            <div class="stack"><p class="overline">Integration &nbsp; / &nbsp; MCP</p><h2>Call a flow as a tool.</h2></div>
             <div class="stack">
                 <p>Enable Streamable HTTP on a supported published flow. Point your MCP client at <code>/api/v1/mcp/:id</code> with the flow’s ID and its configured MCP token. Set a rate limit for tool calls.</p>
                 <div class="actions"><a href="/docs/api/#mcp-endpoint">MCP client setup</a><a href="/docs/how-to/orchestrate/">IBM watsonx Orchestrate walkthrough</a></div>
@@ -100,3 +146,11 @@ curl -sS -i "$CUTTLELY_URL$RESULT_PATH" \\
         </section>
     </div>
 </StarlightPage>
+
+<style>
+nav {display:grid;border-top:1px solid var(--rule)}
+.audience nav a {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.3rem 1rem;padding:.9rem 0;border-bottom:1px solid var(--rule);text-decoration:none}
+nav span {font-size:.88rem;color:var(--sl-color-gray-2);font-weight:450}
+nav a:hover strong {text-decoration:underline}
+.outcome :global(button) {position:static;margin-top:1rem}
+</style>
