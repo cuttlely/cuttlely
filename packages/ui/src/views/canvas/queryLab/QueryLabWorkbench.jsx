@@ -15,9 +15,10 @@ import {
     QUERY_LAB_CHECKED_TABLES_EXPLAIN,
     QUERY_LAB_MAPPING_EXPLAIN,
     QUERY_LAB_NO_SPECIALIST,
-    QUERY_LAB_ORDERED_PATH,
     QUERY_LAB_SCOPE_EXPLAIN,
-    queryLabAppliedSavePublish
+    queryLabAppliedSavePublish,
+    queryLabOrderedPath,
+    queryLabSaveUpdatesLive
 } from './copy'
 
 const connectionDialects = { postgreSQLMCP: 'postgres', snowflakeQueryLab: 'snowflake', salesforceQueryLab: 'soql' }
@@ -50,6 +51,7 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
 ) {
     const theme = useTheme()
     const catalogOnly = queryLabSettings?.catalogOnly === true
+    const saveUpdatesLive = queryLabSaveUpdatesLive(draftStatus)
     const isNarrow = useMediaQuery(theme.breakpoints.down('lg'))
     const [assistantDrawerOpen, setAssistantDrawerOpen] = useState(false)
     const contractEditorRef = useRef(null)
@@ -233,7 +235,7 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
                     )}
                 </Stack>
                 <Typography variant='body2' color='text.secondary' sx={{ mt: 0.75 }} data-testid='ql-ordered-path'>
-                    {QUERY_LAB_ORDERED_PATH}
+                    {queryLabOrderedPath({ saveUpdatesLive })}
                 </Typography>
                 <Typography variant='body2' color='text.secondary' sx={{ mt: 0.5 }} data-testid='ql-mapping-scope-explain'>
                     {QUERY_LAB_MAPPING_EXPLAIN} {QUERY_LAB_SCOPE_EXPLAIN}
@@ -247,7 +249,8 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
                         ? QUERY_LAB_CHECKED_TABLES_EXPLAIN
                         : ql.appliedNeedsSave
                         ? queryLabAppliedSavePublish({
-                              postgresSource: Boolean(ql.activePostgresNode && !ql.activePostgresNode.requiresManagedScope)
+                              postgresSource: Boolean(ql.activePostgresNode && !ql.activePostgresNode.requiresManagedScope),
+                              saveUpdatesLive
                           })
                         : 'Pick a specialist and inspect its tables. Select only the data it needs. Browsing reads the catalog without sampling business rows.'}
                 </Typography>
@@ -405,6 +408,7 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
                 isDirty={isDirty}
                 saveBusy={saveBusy}
                 draftStatus={draftStatus}
+                postgresSource={Boolean(ql.activePostgresNode && !ql.activePostgresNode.requiresManagedScope)}
                 pinJobRunning={pinJobRunning}
                 hasVerifiedPreview={ql.hasVerifiedPreview}
                 activeSpecialistMultipleConnections={ql.activeSpecialist?.status === 'multiple-connections'}

@@ -18,7 +18,7 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 -   Agent team cards keep Query Lab and the other card actions above a long harness name, including on narrow cards.
 -   Query Lab on the agent team list and a saved harness page stays closed for a viewer without update permission, and says that changing Query Lab needs update permission.
--   After Query Lab mapping changes are applied, save and publish guidance keeps Live clear. Dashflows are named only for an eligible PostgreSQL source after team-dataset approval.
+-   After Query Lab mapping changes are applied, save and publish guidance keeps Live clear. When Publish instantly is on, Save updates Live. Otherwise save the harness, then publish from the header so Live uses the saved tables. After a draft Save, step 4 asks to publish from the header so Live uses the saved tables. Dashflows can use those published tables only for an eligible PostgreSQL source after team-dataset approval. Snowflake and Salesforce cannot.
 
 ## [2.7.1] - 2026-12-24
 

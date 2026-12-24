@@ -774,5 +774,97 @@ describe('QueryLabModeSwitch & QueryLabWorkbench UI', () => {
         expect(buttons.indexOf('2. Apply mapping changes')).toBeGreaterThan(buttons.indexOf('1. Preview sync'))
         expect(buttons.indexOf('3. Save harness')).toBeGreaterThan(buttons.indexOf('2. Apply mapping changes'))
         expect(container.querySelector('[data-testid="ql-save-state-chip"]').textContent).not.toBe('Draft saved')
+        expect(container.querySelector('[data-testid="ql-publish-hint"]').textContent).toMatch(
+            /Publish from the header so Live uses the saved tables/
+        )
+        expect(container.querySelector('[data-testid="ql-publish-hint"]').textContent).toMatch(
+            /eligible PostgreSQL source after team-dataset approval/
+        )
+        expect(container.textContent).not.toContain('Dashflow sources')
+    })
+
+    test('says Save updates Live when Publish instantly is on', async () => {
+        const { nodes, edges } = makeNodesAndEdges()
+        const onApplyGraphUpdate = jest.fn()
+        act(() => {
+            root.render(
+                createElement(
+                    ThemeProvider,
+                    { theme },
+                    createElement(QueryLabWorkbench, {
+                        chatflow: { id: 'cf-1', name: 'ZZ-TEST-harness', updatedDate: '2026-12-22T01:00:00Z' },
+                        queryLabSettings: { version: 1, enabled: true, revision: 1, catalogOnly: true },
+                        draftStatus: {
+                            enabled: true,
+                            mode: 'live',
+                            reason: 'publish-instantly',
+                            publishInstantly: true
+                        },
+                        nodes,
+                        edges,
+                        onApplyGraphUpdate
+                    })
+                )
+            )
+        })
+        await flush()
+        expect(container.querySelector('[data-testid="ql-ordered-path"]').textContent).toBe(
+            'Choose a specialist, pick the tables it may read, preview, apply, then save. Save updates Live.'
+        )
+        act(() => {
+            byTestId(container, 'ql-relation-checkbox-"analytics"."fact_orders"').querySelector('input').click()
+        })
+        act(() => {
+            byTestId(container, 'ql-preview-sync').click()
+        })
+        await flush()
+        await flush()
+        act(() => {
+            byTestId(container, 'ql-apply-mapping-changes').click()
+        })
+        expect(onApplyGraphUpdate).toHaveBeenCalledTimes(1)
+        expect(byTestId(container, 'ql-workbench-status').textContent).toBe(
+            'Save the harness. Save updates Live. Dashflows can use those published tables only for an eligible PostgreSQL source after team-dataset approval.'
+        )
+        expect(byTestId(container, 'ql-workbench-status').textContent).not.toMatch(/publish from the header/)
+        expect(container.querySelector('[data-testid="ql-publish-hint"]')).toBeNull()
+    })
+
+    test('keeps save-then-publish wording when Publish instantly is off', async () => {
+        const { nodes, edges } = makeNodesAndEdges()
+        act(() => {
+            root.render(
+                createElement(
+                    ThemeProvider,
+                    { theme },
+                    createElement(QueryLabWorkbench, {
+                        chatflow: { id: 'cf-1', name: 'ZZ-TEST-harness', updatedDate: '2026-12-22T01:00:00Z' },
+                        queryLabSettings: { version: 1, enabled: true, revision: 1, catalogOnly: true },
+                        draftStatus: { enabled: true, mode: 'draft' },
+                        nodes,
+                        edges
+                    })
+                )
+            )
+        })
+        await flush()
+        expect(container.querySelector('[data-testid="ql-ordered-path"]').textContent).toBe(
+            'Choose a specialist, pick the tables it may read, preview, apply, save, then publish.'
+        )
+        act(() => {
+            byTestId(container, 'ql-relation-checkbox-"analytics"."fact_orders"').querySelector('input').click()
+        })
+        act(() => {
+            byTestId(container, 'ql-preview-sync').click()
+        })
+        await flush()
+        await flush()
+        act(() => {
+            byTestId(container, 'ql-apply-mapping-changes').click()
+        })
+        expect(byTestId(container, 'ql-workbench-status').textContent).toMatch(
+            /Save the harness. Then publish from the header so Live uses the saved tables./
+        )
+        expect(byTestId(container, 'ql-workbench-status').textContent).not.toMatch(/Save updates Live/)
     })
 })

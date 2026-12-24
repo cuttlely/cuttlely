@@ -2,6 +2,9 @@
 
 export const QUERY_LAB_ORDERED_PATH = 'Choose a specialist, pick the tables it may read, preview, apply, save, then publish.'
 
+export const QUERY_LAB_ORDERED_PATH_LIVE_SAVE =
+    'Choose a specialist, pick the tables it may read, preview, apply, then save. Save updates Live.'
+
 export const QUERY_LAB_MAPPING_EXPLAIN =
     'Mapping is the list of tables this specialist may read. Checking a table only stages that choice. Apply mapping changes writes the selection onto the harness.'
 
@@ -21,11 +24,37 @@ export const QUERY_LAB_UPDATE_PERMISSION = 'Changing Query Lab needs update perm
 
 export const QUERY_LAB_APPLIED_SAVE_PUBLISH = 'Save the harness. Then publish from the header so Live uses the saved tables.'
 
+export const QUERY_LAB_APPLIED_SAVE_LIVE = 'Save the harness. Save updates Live.'
+
 export const QUERY_LAB_APPLIED_DASHFLOWS =
     'Dashflows can use those published tables only for an eligible PostgreSQL source after team-dataset approval.'
 
-export function queryLabAppliedSavePublish({ postgresSource = false } = {}) {
-    return postgresSource ? `${QUERY_LAB_APPLIED_SAVE_PUBLISH} ${QUERY_LAB_APPLIED_DASHFLOWS}` : QUERY_LAB_APPLIED_SAVE_PUBLISH
+export const QUERY_LAB_PUBLISH_HINT = '4. Publish from the header so Live uses the saved tables.'
+
+export const QUERY_LAB_SAVED_LIVE_HINT = '4. Save updated Live.'
+
+export function queryLabSaveUpdatesLive(draftStatus) {
+    if (!draftStatus) return false
+    if (draftStatus.reason === 'off') return true
+    const instantly = Boolean(draftStatus.publishInstantly) || draftStatus.reason === 'publish-instantly'
+    // A leftover draft still keeps Publish in the header, so Save does not finish Live by itself.
+    return instantly && !draftStatus.draft
+}
+
+export function queryLabOrderedPath({ saveUpdatesLive = false } = {}) {
+    return saveUpdatesLive ? QUERY_LAB_ORDERED_PATH_LIVE_SAVE : QUERY_LAB_ORDERED_PATH
+}
+
+export function queryLabAppliedSavePublish({ postgresSource = false, saveUpdatesLive = false } = {}) {
+    const lead = saveUpdatesLive ? QUERY_LAB_APPLIED_SAVE_LIVE : QUERY_LAB_APPLIED_SAVE_PUBLISH
+    return postgresSource ? `${lead} ${QUERY_LAB_APPLIED_DASHFLOWS}` : lead
+}
+
+export function queryLabPublishHint({ postgresSource = false, saveUpdatesLive = false } = {}) {
+    const lead = saveUpdatesLive ? QUERY_LAB_SAVED_LIVE_HINT : QUERY_LAB_PUBLISH_HINT
+    const dashflows = postgresSource ? ` ${QUERY_LAB_APPLIED_DASHFLOWS}` : ''
+    const testChat = saveUpdatesLive ? '' : ' Test chat runs the saved draft.'
+    return `${lead}${dashflows}${testChat}`
 }
 
 export const QUERY_LAB_NO_SPECIALIST =

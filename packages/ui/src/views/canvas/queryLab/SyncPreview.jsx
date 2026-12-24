@@ -1,7 +1,7 @@
 import PropTypes from 'prop-types'
 import { useState } from 'react'
 import { ONE_CONNECTION_NOTICE } from './model'
-import { QUERY_LAB_CHECKED_TABLES_EXPLAIN, QUERY_LAB_ORDERED_PATH } from './copy'
+import { QUERY_LAB_CHECKED_TABLES_EXPLAIN, queryLabOrderedPath, queryLabPublishHint, queryLabSaveUpdatesLive } from './copy'
 import { Alert, Box, Button, Checkbox, Chip, FormControlLabel, Stack, Typography } from '@mui/material'
 
 const SyncPreview = ({
@@ -12,6 +12,7 @@ const SyncPreview = ({
     isDirty = false,
     saveBusy = false,
     draftStatus = null,
+    postgresSource = false,
     pinJobRunning = false,
     hasVerifiedPreview = false,
     activeSpecialistMultipleConnections = false,
@@ -47,6 +48,7 @@ const SyncPreview = ({
         hasVerifiedPreview && blockers.length === 0 && !connectionBlocked && hasPendingWork && (!requiresSplitReview || splitConfirmed)
 
     const hasDraft = Boolean(draftStatus?.draft)
+    const saveUpdatesLive = queryLabSaveUpdatesLive(draftStatus)
     const saveStateLabel = hasPendingSelectionEdits
         ? 'Selections not applied yet'
         : appliedNeedsSave
@@ -70,7 +72,7 @@ const SyncPreview = ({
             }}
         >
             <Typography variant='body2' color='text.secondary' sx={{ mb: 1 }} data-testid='ql-sync-ordered-path'>
-                {QUERY_LAB_ORDERED_PATH} {QUERY_LAB_CHECKED_TABLES_EXPLAIN}
+                {queryLabOrderedPath({ saveUpdatesLive })} {QUERY_LAB_CHECKED_TABLES_EXPLAIN}
             </Typography>
             <Stack
                 direction={{ xs: 'column', md: 'row' }}
@@ -232,7 +234,7 @@ const SyncPreview = ({
 
             {hasDraft && !appliedNeedsSave && !isDirty && !hasPendingSelectionEdits && (
                 <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }} data-testid='ql-publish-hint'>
-                    4. Publish from the header to update harness runtime and Dashflow sources. Test chat runs the saved draft.
+                    {queryLabPublishHint({ postgresSource, saveUpdatesLive })}
                 </Typography>
             )}
         </Box>
@@ -247,6 +249,7 @@ SyncPreview.propTypes = {
     isDirty: PropTypes.bool,
     saveBusy: PropTypes.bool,
     draftStatus: PropTypes.object,
+    postgresSource: PropTypes.bool,
     pinJobRunning: PropTypes.bool,
     hasVerifiedPreview: PropTypes.bool,
     activeSpecialistMultipleConnections: PropTypes.bool,

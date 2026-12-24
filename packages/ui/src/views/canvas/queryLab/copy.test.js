@@ -1,5 +1,6 @@
 import {
     QUERY_LAB_APPLIED_DASHFLOWS,
+    QUERY_LAB_APPLIED_SAVE_LIVE,
     QUERY_LAB_APPLIED_SAVE_PUBLISH,
     QUERY_LAB_CHECKED_TABLES_EXPLAIN,
     QUERY_LAB_CONTRACT_EXPLAIN,
@@ -8,12 +9,17 @@ import {
     QUERY_LAB_MAPPING_EXPLAIN,
     QUERY_LAB_NO_SPECIALIST,
     QUERY_LAB_ORDERED_PATH,
+    QUERY_LAB_ORDERED_PATH_LIVE_SAVE,
+    QUERY_LAB_PUBLISH_HINT,
     QUERY_LAB_SCOPE_EXPLAIN,
     QUERY_LAB_UPDATE_PERMISSION,
     queryLabAppliedSavePublish,
     queryLabCanvasPath,
     queryLabMissingReason,
-    queryLabRequestedFromSearch
+    queryLabOrderedPath,
+    queryLabPublishHint,
+    queryLabRequestedFromSearch,
+    queryLabSaveUpdatesLive
 } from './copy'
 
 describe('Query Lab novice copy', () => {
@@ -59,5 +65,52 @@ describe('Query Lab novice copy', () => {
         )
         expect(QUERY_LAB_APPLIED_DASHFLOWS).toMatch(/eligible PostgreSQL source after team-dataset approval/)
         expect(queryLabAppliedSavePublish({ postgresSource: true })).not.toMatch(/Live and Dashflows use the saved tables/)
+    })
+
+    test('says Save updates Live when Publish instantly is on', () => {
+        expect(queryLabSaveUpdatesLive(null)).toBe(false)
+        expect(queryLabSaveUpdatesLive({ mode: 'draft', draft: { hash: 'draft-1' } })).toBe(false)
+        expect(
+            queryLabSaveUpdatesLive({
+                enabled: true,
+                mode: 'live',
+                reason: 'publish-instantly',
+                publishInstantly: true
+            })
+        ).toBe(true)
+        expect(
+            queryLabSaveUpdatesLive({
+                enabled: true,
+                mode: 'live',
+                reason: 'publish-instantly',
+                publishInstantly: true,
+                draft: { hash: 'leftover' }
+            })
+        ).toBe(false)
+        expect(QUERY_LAB_APPLIED_SAVE_LIVE).toBe('Save the harness. Save updates Live.')
+        expect(queryLabAppliedSavePublish({ saveUpdatesLive: true })).toBe(QUERY_LAB_APPLIED_SAVE_LIVE)
+        expect(queryLabAppliedSavePublish({ postgresSource: true, saveUpdatesLive: true })).toBe(
+            `${QUERY_LAB_APPLIED_SAVE_LIVE} ${QUERY_LAB_APPLIED_DASHFLOWS}`
+        )
+        expect(queryLabAppliedSavePublish({ saveUpdatesLive: true })).not.toMatch(/publish from the header/)
+        expect(queryLabOrderedPath()).toBe(QUERY_LAB_ORDERED_PATH)
+        expect(queryLabOrderedPath({ saveUpdatesLive: true })).toBe(QUERY_LAB_ORDERED_PATH_LIVE_SAVE)
+        expect(QUERY_LAB_ORDERED_PATH_LIVE_SAVE).toMatch(/Save updates Live/)
+        expect(QUERY_LAB_ORDERED_PATH_LIVE_SAVE).not.toMatch(/then publish/)
+    })
+
+    test('qualifies the post-save step for PostgreSQL and drops Dashflows for other sources', () => {
+        expect(QUERY_LAB_PUBLISH_HINT).toBe('4. Publish from the header so Live uses the saved tables.')
+        expect(queryLabPublishHint()).toBe(`${QUERY_LAB_PUBLISH_HINT} Test chat runs the saved draft.`)
+        expect(queryLabPublishHint({ postgresSource: true })).toBe(
+            `${QUERY_LAB_PUBLISH_HINT} ${QUERY_LAB_APPLIED_DASHFLOWS} Test chat runs the saved draft.`
+        )
+        expect(queryLabPublishHint()).not.toMatch(/Dashflow/)
+        expect(queryLabPublishHint({ postgresSource: true })).not.toMatch(/Dashflow sources/)
+        expect(queryLabPublishHint({ saveUpdatesLive: true })).toBe('4. Save updated Live.')
+        expect(queryLabPublishHint({ postgresSource: true, saveUpdatesLive: true })).toBe(
+            `4. Save updated Live. ${QUERY_LAB_APPLIED_DASHFLOWS}`
+        )
+        expect(queryLabPublishHint({ saveUpdatesLive: true })).not.toMatch(/Publish from the header/)
     })
 })
