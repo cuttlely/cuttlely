@@ -4,7 +4,7 @@ Step-by-step guides for building, installing, signing in and running Cuttlely. E
 
 ## New in 2.7.1
 
-[Build from PostgreSQL](./dashflows.md#build-from-postgresql) or [check three sample orders](./dashflows-tutorials.md#check-three-orders). In Query Lab, choose a [workspace assistant](./server-settings.md#query-lab-assistant) or select tables without AI.
+[Build from PostgreSQL](./dashflows.md#build-from-postgresql) or [check three sample orders](./dashflows-tutorials.md#check-three-orders). In Query Lab, a [workspace assistant](./server-settings.md#query-lab-assistant) is the workspace model choice in Server Settings. Specialist scopes remain the relations a specialist may read. You can also select tables without AI.
 
 ## New in 2.7.0
 

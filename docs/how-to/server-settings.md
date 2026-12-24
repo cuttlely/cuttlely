@@ -16,7 +16,7 @@ Workspace owners can [choose a model for Grasp](./dashflows.md#choose-a-workspac
 
 ### Query Lab assistant
 
-In the active workspace, open **Server Settings** and search for **Query Lab**. The assistant appears beside the Grasp designer. Only the owner can change it.
+In the active workspace, open **Server Settings** and search for **Query Lab**. The assistant appears beside the Grasp designer. Only the owner can change it. This setting is the workspace model choice for Query Lab suggestions. It is not a specialist scope. Specialist scopes are the relations a specialist may read, and they stay on the harness. If a harness has its own model, this workspace setting does not replace it.
 
 1. Select **Set up model** or **Change model**. Choose an installed provider, a workspace credential and a model. Leave temperature at zero for fixed-temperature models.
 2. **Test model** sends a small JSON check. It uses no database content and saves nothing. Select **Save workspace model** to make the default available.

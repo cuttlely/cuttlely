@@ -40,6 +40,26 @@ export const RELEASE_SPOTS = [
     ].map(([file, pattern]) => ({ file, label: 'current version and install pins', pattern, currentHeading: true })),
     { file: 'docs/how-to/README.md', label: 'New in heading', pattern: /^#{1,6}\s+New in\b/, first: true, currentHeading: true },
     {
+        file: 'docs/releases.md',
+        label: 'leading release notice',
+        pattern: /^Version \*\*\d+\.\d+\.\d+\*\*/,
+        first: true
+    },
+    {
+        file: 'docs/upgrading.md',
+        label: 'newest upgrading heading',
+        pattern: /^## Upgrading to \d+\.\d+\.\d+/,
+        first: true
+    },
+    {
+        file: 'website/src/pages/index.astro',
+        label: 'homepage next-steps label',
+        pattern: /href=["']\/changelog\/["']/,
+        first: true,
+        expression: true,
+        nextSteps: true
+    },
+    {
         file: 'docs/how-to/self-host.md',
         label: 'launcher pin',
         pattern: /\bnpx cuttlely@\d/,
@@ -98,6 +118,20 @@ export const RELEASE_DOC_FILES = [
         'website/src/data/brands.mjs'
     ])
 ]
+
+// The next-steps label may name the current release or point at the changelog
+// with no version. A series such as 2.7, a stale patch, or platform.edition fails.
+function nextStepsStaleVersion(value, expected) {
+    const versions = [...new Set(value.match(VERSION) ?? [])]
+    for (const version of versions) if (version !== expected) return version
+    if (/platform\.edition/.test(value)) return 'platform.edition'
+    const expectedSeries = expected.split('.').slice(0, 2).join('.')
+    const series = [...value.matchAll(/(?<!\d\.)\b(\d+\.\d+)(?!\.\d)/g)].map((match) => match[1])
+    for (const found of series) {
+        if (found !== expectedSeries || !versions.includes(expected)) return found
+    }
+    return null
+}
 
 export function latestStableVersion(changelog) {
     const match = /^## \[(\d+\.\d+\.\d+)\][ \t]+-[ \t]+\d{4}-\d{2}-\d{2}(?:[ \t]|$)/m.exec(changelog)
@@ -209,6 +243,11 @@ export function checkVersionConsistency(
         for (const { text, line } of selected) {
             const value = spot.values ? (text.match(spot.values) ?? []).join('\n') : text
             const versions = new Set(value.match(VERSION) ?? [])
+            if (spot.nextSteps) {
+                const stale = nextStepsStaleVersion(value, documentationVersion)
+                if (stale) report(line, stale)
+                continue
+            }
             if (!versions.size && !(spot.expression && /\{\s*version\s*\}/.test(value))) report(line, '<missing version>')
             for (const version of versions) if (version !== documentationVersion) report(line, version)
         }
