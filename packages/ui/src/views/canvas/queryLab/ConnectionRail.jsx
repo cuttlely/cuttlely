@@ -1,6 +1,7 @@
 import PropTypes from 'prop-types'
 import { Alert, Box, Button, Chip, Divider, List, ListItemButton, ListItemText, Stack, Typography } from '@mui/material'
 import { ONE_CONNECTION_NOTICE } from './model'
+import { QUERY_LAB_INHERITED_EXPLAIN, QUERY_LAB_NO_SPECIALIST } from './copy'
 
 const STATUS_META = {
     'scope-required': { label: 'Scope required', color: 'warning' },
@@ -23,6 +24,7 @@ const ConnectionRail = ({
     onSelectPostgresNode,
     onRefreshCatalog,
     onConnectCredential,
+    onAddSpecialist,
     catalogLoading = false
 }) => {
     const activeSpecialist = specialists.find((s) => s.nodeId === selectedSpecialistId) || null
@@ -152,9 +154,23 @@ const ConnectionRail = ({
                 </Typography>
 
                 {specialists.length === 0 ? (
-                    <Typography variant='body2' color='text.secondary'>
-                        Add a Harness Specialist node on the Canvas to map relations.
-                    </Typography>
+                    <Box data-testid='ql-no-specialist'>
+                        <Typography variant='body2' color='text.secondary'>
+                            {QUERY_LAB_NO_SPECIALIST}
+                        </Typography>
+                        {onAddSpecialist && (
+                            <Button
+                                size='small'
+                                variant='outlined'
+                                fullWidth
+                                sx={{ mt: 1, textTransform: 'none' }}
+                                onClick={() => onAddSpecialist()}
+                                data-testid='ql-add-specialist-rail'
+                            >
+                                Add a specialist
+                            </Button>
+                        )}
+                    </Box>
                 ) : (
                     <List dense disablePadding>
                         {specialists.map((sp) => {
@@ -185,6 +201,8 @@ const ConnectionRail = ({
                                                     variant='outlined'
                                                     color={meta.color}
                                                     label={meta.label}
+                                                    title={sp.status === 'inherited' ? QUERY_LAB_INHERITED_EXPLAIN : undefined}
+                                                    data-testid={`ql-specialist-status-${sp.nodeId}`}
                                                     sx={{ height: 18, fontSize: '0.68rem', flexShrink: 0 }}
                                                 />
                                             </Stack>
@@ -210,6 +228,11 @@ const ConnectionRail = ({
                     </List>
                 )}
 
+                {activeSpecialist?.status === 'inherited' && (
+                    <Alert severity='info' variant='outlined' sx={{ mt: 1 }} data-testid='ql-inherited-explain'>
+                        {QUERY_LAB_INHERITED_EXPLAIN}
+                    </Alert>
+                )}
                 {activeSpecialist?.status === 'scope-required' && (
                     <Alert severity='info' variant='outlined' sx={{ mt: 1 }} data-testid='ql-scope-required'>
                         Select at least one relation, preview the changes and apply the scope before running queries.
@@ -235,6 +258,7 @@ ConnectionRail.propTypes = {
     onSelectPostgresNode: PropTypes.func,
     onRefreshCatalog: PropTypes.func,
     onConnectCredential: PropTypes.func,
+    onAddSpecialist: PropTypes.func,
     catalogLoading: PropTypes.bool
 }
 

@@ -15,7 +15,7 @@ import {
 import { cloneDeep } from 'lodash'
 
 // material-ui
-import { Toolbar, Box, AppBar, Button, Fab } from '@mui/material'
+import { Toolbar, Box, AppBar, Button, Fab, Typography } from '@mui/material'
 import { useTheme } from '@mui/material/styles'
 
 // project imports
@@ -24,7 +24,8 @@ import ButtonEdge from './ButtonEdge'
 import StickyNote from './StickyNote'
 import TidyLayoutButton from './TidyLayoutButton'
 import CanvasHeader from './CanvasHeader'
-import { detachManagedPostgresNode, parseQueryLabSettings, queryLabVisible } from './queryLab/model'
+import { detachManagedPostgresNode, isHarnessSpecialistNode, parseQueryLabSettings, queryLabVisible } from './queryLab/model'
+import { queryLabMissingReason, queryLabRequestedFromSearch } from './queryLab/copy'
 import UnsavedSelectionDialog from './queryLab/UnsavedSelectionDialog'
 import QueryLabEditJsonDialog from './QueryLabEditJsonDialog'
 import { pasteEventTargetsEditJsonDialog, serializeEditableCanvas } from './editCanvasJson'
@@ -151,7 +152,7 @@ const Canvas = () => {
     const navigate = useNavigate()
     const { hasAssignedWorkspace, hasPermission } = useAuth()
 
-    const { pathname, state } = useLocation()
+    const { pathname, state, search } = useLocation()
     const templateFlowData = state ? state.templateFlowData : ''
 
     const { kind, id: chatflowId } = canvasAddress(pathname, document.location.pathname)
@@ -178,6 +179,8 @@ const Canvas = () => {
         [isHarnessCanvas, chatflow?.type, queryLabSettings]
     )
     const [studioMode, setStudioMode] = useState('canvas')
+    const pendingAddSpecialistRef = useRef(false)
+    const queryLabRequested = queryLabRequestedFromSearch(search)
     // Query Lab selection edits live in the workbench until they are applied, so they never mark the canvas dirty.
     const queryLabRef = useRef(null)
     const [queryLabSelectionDirty, setQueryLabSelectionDirty] = useState(false)
@@ -216,6 +219,9 @@ const Canvas = () => {
             setStudioMode('canvas')
         }
     }, [isQueryLabVisible, studioMode])
+    useEffect(() => {
+        if (queryLabRequested && isQueryLabVisible) setStudioMode('queryLab')
+    }, [queryLabRequested, isQueryLabVisible])
     useEffect(() => {
         const activeFlowId = chatflow?.id || chatflowId
         if (!activeFlowId) {
@@ -279,6 +285,7 @@ const Canvas = () => {
 
     const [nodes, setNodes, onNodesChange] = useNodesState()
     const [edges, setEdges, onEdgesChange] = useEdgesState()
+    const queryLabSpecialistCount = useMemo(() => (Array.isArray(nodes) ? nodes.filter(isHarnessSpecialistNode).length : 0), [nodes])
     bindCanvasState(setNodes, setEdges)
     // Keyboard Delete and Backspace emit remove changes for every selected card and its lines. One pass deletes
     // that whole set. Drag and select still go through the React Flow handler. The pipeline canvas uses this too.
@@ -1040,6 +1047,16 @@ const Canvas = () => {
         },
         [placeNode, reactFlowInstance]
     )
+
+    useEffect(() => {
+        if (!pendingAddSpecialistRef.current || studioMode !== 'canvas') return undefined
+        const specs = Array.isArray(getNodesApi.data) ? getNodesApi.data : canvas.componentNodes
+        const specialist = (specs || []).find((node) => node?.name === 'harnessSpecialist')
+        if (!specialist) return undefined
+        pendingAddSpecialistRef.current = false
+        const timer = window.setTimeout(() => onPlaceNode(specialist), 50)
+        return () => window.clearTimeout(timer)
+    }, [studioMode, getNodesApi.data, canvas.componentNodes, onPlaceNode])
 
     const onDrop = useCallback(
         (event) => {
@@ -1874,6 +1891,7 @@ const Canvas = () => {
                                 onStudioModeChange={setStudioMode}
                                 queryLabVisible={isQueryLabVisible}
                                 queryLabPendingEdits={queryLabSelectionDirty || queryLabContractDirty}
+                                queryLabSpecialistCount={queryLabSpecialistCount}
                                 isEtlCanvas={isEtlCanvas}
                                 draftStatus={draftStatus}
                                 onDraftStatus={setDraftStatus}
@@ -1913,6 +1931,17 @@ const Canvas = () => {
                         </Toolbar>
                     </AppBar>
                     <Box sx={{ pt: { xs: '120px', md: '70px' }, height: 'calc(100dvh - var(--studio-header-height, 0px))', width: '100%' }}>
+                        {isHarnessCanvas && queryLabRequested && !isQueryLabVisible && (
+                            <Box sx={{ px: 2, pt: 1 }} data-testid='ql-open-blocked'>
+                                <Typography variant='body2' color='text.secondary'>
+                                    {queryLabMissingReason({
+                                        saved: Boolean(chatflow?.id),
+                                        enabled: false,
+                                        specialistCount: queryLabSpecialistCount
+                                    })}
+                                </Typography>
+                            </Box>
+                        )}
                         <ReactFlowProvider>
                             <CanvasPanelContext.Provider value={panelContext}>
                                 {isQueryLabVisible && (
@@ -1951,6 +1980,10 @@ const Canvas = () => {
                                                 onConnectCredential={(pgNodeId) => {
                                                     setStudioMode('canvas')
                                                     setPanelNodeId(pgNodeId)
+                                                }}
+                                                onAddSpecialist={() => {
+                                                    pendingAddSpecialistRef.current = true
+                                                    setStudioMode('canvas')
                                                 }}
                                             />
                                         </Box>
