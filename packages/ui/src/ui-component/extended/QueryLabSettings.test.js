@@ -114,6 +114,7 @@ describe('QueryLabSettings Advanced panel', () => {
         const saveBtn = buttons.find((b) => b.textContent.includes('Save and enable'))
         expect(saveBtn).toBeDefined()
         expect(saveBtn.disabled).toBe(true)
+        expect(container.querySelector('[data-testid="ql-settings-path"]').textContent).toMatch(/Save this harness first/)
     })
 
     it('keeps the workbench mounted on disable or clear when edits are pending', async () => {

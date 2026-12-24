@@ -48,7 +48,7 @@ const TYPE_LABELS = {
     Tool: 'Tool'
 }
 
-const ItemCard = ({ data, images, icons, categories, scheduleStatus, onClick }) => {
+const ItemCard = ({ data, images, icons, categories, scheduleStatus, headerActions, onClick }) => {
     const theme = useTheme()
     const customization = useSelector((state) => state.customization)
     const typeLabel = TYPE_LABELS[data.type] || data.typeLabel || ''
@@ -59,6 +59,23 @@ const ItemCard = ({ data, images, icons, categories, scheduleStatus, onClick }) 
             <Box sx={{ height: '100%', p: 2.25 }}>
                 <Grid container justifyContent='space-between' direction='column' sx={{ height: '100%', gap: 3 }}>
                     <Box display='flex' flexDirection='column' sx={{ width: '100%' }}>
+                        {headerActions ? (
+                            <Box
+                                data-testid='item-card-header-actions'
+                                sx={{
+                                    display: 'flex',
+                                    flexWrap: 'wrap',
+                                    justifyContent: 'flex-end',
+                                    alignItems: 'center',
+                                    gap: 0.5,
+                                    mb: 1,
+                                    minWidth: 0
+                                }}
+                                onClick={(event) => event.stopPropagation()}
+                            >
+                                {headerActions}
+                            </Box>
+                        ) : null}
                         <div
                             style={{
                                 width: '100%',
@@ -235,6 +252,7 @@ ItemCard.propTypes = {
     icons: PropTypes.array,
     categories: PropTypes.arrayOf(PropTypes.string),
     scheduleStatus: PropTypes.object,
+    headerActions: PropTypes.node,
     onClick: PropTypes.func
 }
 
