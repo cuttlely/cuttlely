@@ -1,0 +1,90 @@
+{
+    "nodes": [
+        {
+            "id": "pg-renewals",
+            "type": "customNode",
+            "position": {
+                "x": 0,
+                "y": 0
+            },
+            "data": {
+                "id": "pg-renewals",
+                "name": "postgreSQLMCP",
+                "label": "Renewal evaluation PostgreSQL",
+                "type": "PostgreSQLMCP",
+                "inputs": {
+                    "pinnedQueries": [
+                        {
+                            "id": "pin-renewal-total-draft",
+                            "name": "pq_renewal_total_draft",
+                            "sql": "SELECT SUM(acv)::int AS renewal_revenue_at_risk FROM cuttlely_eval_renewals.renewals WHERE risk = 'Critical' AND renewal_window_days <= 30 LIMIT 100",
+                            "params": [],
+                            "version": 1,
+                            "purpose": "Renewal total (draft)"
+                        },
+                        {
+                            "id": "pin-renewal-total-verified",
+                            "name": "pq_renewal_total_verified",
+                            "sql": "SELECT SUM(acv)::int AS renewal_revenue_at_risk FROM cuttlely_eval_renewals.renewals WHERE risk IN ('High', 'Critical') AND renewal_window_days <= 30 LIMIT 100",
+                            "params": [],
+                            "version": 1,
+                            "purpose": "Renewal total (verified)"
+                        },
+                        {
+                            "id": "pin-renewal-evidence-draft",
+                            "name": "pq_renewal_evidence_draft",
+                            "sql": "SELECT accounts.account, renewals.risk, renewals.acv, accounts.owner, renewals.next_action FROM cuttlely_eval_renewals.renewals JOIN cuttlely_eval_renewals.accounts ON renewals.account_id = accounts.account_id WHERE risk = 'Critical' AND renewal_window_days <= 30 ORDER BY renewals.renewal_id LIMIT 100",
+                            "params": [],
+                            "version": 1,
+                            "purpose": "Renewal evidence (draft)"
+                        },
+                        {
+                            "id": "pin-renewal-evidence-verified",
+                            "name": "pq_renewal_evidence_verified",
+                            "sql": "SELECT accounts.account, renewals.risk, renewals.acv, accounts.owner, renewals.next_action FROM cuttlely_eval_renewals.renewals JOIN cuttlely_eval_renewals.accounts ON renewals.account_id = accounts.account_id WHERE risk IN ('High', 'Critical') AND renewal_window_days <= 30 ORDER BY renewals.renewal_id LIMIT 100",
+                            "params": [],
+                            "version": 1,
+                            "purpose": "Renewal evidence (verified)"
+                        }
+                    ],
+                    "analystRelations": ["cuttlely_eval_renewals.renewals", "cuttlely_eval_renewals.accounts"]
+                },
+                "outputs": {},
+                "version": 1.5
+            }
+        },
+        {
+            "id": "pipeline",
+            "type": "customNode",
+            "position": {
+                "x": 400,
+                "y": 0
+            },
+            "data": {
+                "id": "pipeline",
+                "name": "harnessSpecialist",
+                "label": "Pipeline specialist",
+                "type": "HarnessSpecialist",
+                "inputs": {
+                    "specialistName": "pipeline",
+                    "instructions": "Read only the renewal and account relations assigned to this specialist."
+                },
+                "outputs": {},
+                "version": 2.6
+            }
+        }
+    ],
+    "edges": [
+        {
+            "id": "pg-renewals-pipeline",
+            "source": "pg-renewals",
+            "target": "pipeline",
+            "targetHandle": "pipeline-input-attached"
+        }
+    ],
+    "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 1
+    }
+}
