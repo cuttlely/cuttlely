@@ -186,6 +186,8 @@ export const towers = [
     }
 ]
 
+export const activeTowers = towers.filter((t) => t.slug !== 'sqwd')
+
 export const chromata = towers.find(({ slug }) => slug === 'chromata')
 export const anchor = towers.find(({ slug }) => slug === 'anchor')
 export const chromataHeadline = 'The scalable native agent harness for applications.'
