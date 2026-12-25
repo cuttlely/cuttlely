@@ -1,17 +1,19 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
+import { parse, TEXT_NODE, walkSync } from 'ultrahtml'
 import { sum, priority } from '../src/data/renewal-run.mjs'
 import * as brands from '../src/data/brands.mjs'
 const source = (file) => readFileSync(new URL('../src/' + file, import.meta.url), 'utf8')
-const text = (markup) =>
-    markup
-        .replace(/<[^>]*>/g, '')
-        .replace(/&amp;/g, '&')
-        .replace(/\s+/g, ' ')
-        .trim()
+const text = (markup) => {
+    const nodes = []
+    walkSync(parse(markup), (node) => {
+        if (node.type === TEXT_NODE) nodes.push(node.value)
+    })
+    return nodes.join('').replaceAll('&amp;', '&').replace(/\s+/g, ' ').trim()
+}
 
-test('the hero explains the promise and follows the stage with three proof steps', () => {
+test('the hero explains the promise and keeps three proof steps ahead of setup and the review', () => {
     const hero = source('components/Hero.astro')
     assert.match(
         hero,
@@ -27,6 +29,9 @@ test('the hero explains the promise and follows the stage with three proof steps
     assert.match(text(proof), /Run a business question through a scoped specialist team on Chromata\./)
     assert.match(text(proof), /Check the calculation, source records, advisory contract status, and release evaluation result\./)
     assert.match(hero, /<\/div>\s*<ol class="home-proof"/)
+    assert.ok(hero.indexOf('class="home-actions"') < hero.indexOf('<ol class="home-proof"'))
+    assert.ok(hero.indexOf('<ol class="home-proof"') < hero.indexOf('class="home-setup"'))
+    assert.ok(hero.indexOf('<ol class="home-proof"') < hero.indexOf('<ReleaseReview'))
     assert.ok(hero.indexOf('<ol class="home-proof"') < hero.indexOf('<QueryLabExample'))
 })
 

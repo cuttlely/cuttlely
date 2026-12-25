@@ -31,25 +31,43 @@ const chapters = [
     <div class="home-stage">
         <Image class="home-engraving" src={engraving} alt="" widths={[480, 760]} sizes="100vw" format="avif" quality={29} loading="eager" fetchpriority="high" />
         <div class="home-pitch">
-            <a class="home-label source-link" href={`${REPO_URL}?ref=home-hero`}><Icon name="github" size="1.35em" /> Open source <span>·</span> Built for production</a>
-            <h1 id="_top" class="cl-display cl-hero-title">Build AI agents you can trust <em>with your data.</em></h1>
-            <p>Build agents that understand your business definitions, respect your data boundaries, and produce answers you can verify.</p>
-            <div class="home-actions">
-                <a class="cl-button cl-button-primary" href="/quickstart/?ref=home-hero">Start Building <Icon name="right-arrow" size="1.1em" /></a>
-                <a class="home-tour" href="/enterprise/">Explore Enterprise <Icon name="right-arrow" size="1.1em" /></a>
-            </div>
-            <div class="home-setup">
-                <div class="home-install" role="group" aria-label="Start Cuttlely with one command">
-                    <code id="cl-hero-npx"><span aria-hidden="true">$ </span>npx cuttlely start</code>
-                    <CopyButton target="cl-hero-npx" label="Copy the command npx cuttlely start" />
+            <div class="home-message">
+                <a class="home-label source-link" href={`${REPO_URL}?ref=home-hero`}><Icon name="github" size="1.35em" /> Open source <span>·</span> Built for production</a>
+                <h1 id="_top" class="cl-display cl-hero-title">Build AI agents you can trust <em>with your data.</em></h1>
+                <p>Build agents that understand your business definitions, respect your data boundaries, and produce answers you can verify.</p>
+                <div class="home-actions">
+                    <a class="cl-button cl-button-primary" href="/quickstart/?ref=home-hero">Start Building <Icon name="right-arrow" size="1.1em" /></a>
+                    <a class="home-tour" href="/enterprise/">Explore Enterprise <Icon name="right-arrow" size="1.1em" /></a>
                 </div>
-                <small>Node 20+ and Docker · <a href="/quickstart/?ref=home-hero#docker-not-running">Docker not running?</a></small>
-                {Number(version.split('.')[0]) < 2 && <p>The command installs the published release.</p>}
             </div>
-            <div class="home-news">
-                <span><strong data-release-version={version}>New in {version}:</strong> {releaseHeadline(version)}</span>
-                <a href="/changelog/">Release notes</a>
-                <a href="/docs/upgrading/">Upgrade guide</a>
+            <ol class="home-proof" role="list" aria-label="Three-step proof">
+                <li>
+                    <strong><a href="#query-lab">1. Connect &amp; define</a></strong>
+                    <p>Connect a database, scope each specialist's tables, and approve a business metric.</p>
+                </li>
+                <li>
+                    <strong>2. Ask</strong>
+                    <p>Run a business question through a scoped specialist team on Chromata.</p>
+                </li>
+                <li>
+                    <strong><a href="/enterprise/#evaluation">3. Inspect &amp; verify</a></strong>
+                    <p>Check the calculation, source records, advisory contract status, and release evaluation result.</p>
+                </li>
+            </ol>
+            <div class="home-start">
+                <div class="home-setup">
+                    <div class="home-install" role="group" aria-label="Start Cuttlely with one command">
+                        <code id="cl-hero-npx"><span aria-hidden="true">$ </span>npx cuttlely start</code>
+                        <CopyButton target="cl-hero-npx" label="Copy the command npx cuttlely start" />
+                    </div>
+                    <small>Node 20+ and Docker · <a href="/quickstart/?ref=home-hero#docker-not-running">Docker not running?</a></small>
+                    {Number(version.split('.')[0]) < 2 && <p>The command installs the published release.</p>}
+                </div>
+                <div class="home-news">
+                    <span><strong data-release-version={version}>New in {version}:</strong> {releaseHeadline(version)}</span>
+                    <a href="/changelog/">Release notes</a>
+                    <a href="/docs/upgrading/">Upgrade guide</a>
+                </div>
             </div>
         </div>
         <div class="home-renewals">
@@ -57,20 +75,6 @@ const chapters = [
             <Image class="home-mascot" format="avif" quality={50} src={brandArtwork.laptop.image} alt="" width={576} height={576} widths={[160, 300]} sizes="(max-width: 60rem) 96px, 8vw" loading="eager" />
         </div>
     </div>
-    <ol class="home-proof" role="list" aria-label="Three-step proof">
-        <li>
-            <strong><a href="#query-lab">1. Connect &amp; define</a></strong>
-            <p>Connect a database, scope each specialist's tables, and approve a business metric.</p>
-        </li>
-        <li>
-            <strong>2. Ask</strong>
-            <p>Run a business question through a scoped specialist team on Chromata.</p>
-        </li>
-        <li>
-            <strong><a href="/enterprise/#evaluation">3. Inspect &amp; verify</a></strong>
-            <p>Check the calculation, source records, advisory contract status, and release evaluation result.</p>
-        </li>
-    </ol>
     <nav aria-label="Explore Cuttlely" class="home-contents">
         {chapters.map(([id, name, short], index) => (
             <a href={`#${id}`}><span>0{index+1}</span><b>{name}</b><i>{short}</i><Icon name="right-arrow" /></a>
