@@ -14,6 +14,10 @@ Step-by-step guides for building, installing, signing in and running Cuttlely. E
 
 [Build from PostgreSQL](./dashflows.md#build-from-postgresql) or [check three sample orders](./dashflows-tutorials.md#check-three-orders). In Query Lab, a [workspace assistant](./server-settings.md#query-lab-assistant) is the workspace model choice in Server Settings. Specialist scopes remain the relations a specialist may read. You can also select tables without AI.
 
+## Enterprise evaluation
+
+-   [Run the self-serve renewal evaluation](./enterprise-evaluation.md): local PostgreSQL checks, a JSON receipt and interactive Query Lab approval.
+
 ## New in 2.7.0
 
 [Find the missing $12 in three orders](./query-lab.md#test-a-revenue-total). Define revenue once, compare a saved query with an expected result and follow a dashboard total back to its source. Learn how to [connect Snowflake or Salesforce](./query-lab.md#connect-snowflake-or-salesforce) and [review a contract in Git](./developer-cli.md#review-a-query-lab-contract-in-git).

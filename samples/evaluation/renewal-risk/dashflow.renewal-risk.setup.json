@@ -1,0 +1,31 @@
+{
+    "datasets": [
+        {
+            "title": "Renewal revenue at risk",
+            "sql": "SELECT SUM(acv)::int AS renewal_revenue_at_risk FROM cuttlely_eval_renewals.renewals WHERE risk IN ('High', 'Critical') AND renewal_window_days <= 30 LIMIT 100",
+            "params": []
+        },
+        {
+            "title": "Renewal source evidence",
+            "sql": "SELECT accounts.account, renewals.risk, renewals.acv, accounts.owner, renewals.next_action FROM cuttlely_eval_renewals.renewals JOIN cuttlely_eval_renewals.accounts ON renewals.account_id = accounts.account_id WHERE risk IN ('High', 'Critical') AND renewal_window_days <= 30 ORDER BY renewals.renewal_id LIMIT 100",
+            "params": []
+        }
+    ],
+    "bindings": [
+        {
+            "id": "renewal-risk-total",
+            "params": {},
+            "scope": "Synthetic High and Critical renewals due within 30 days; USD",
+            "valueField": "renewal_revenue_at_risk",
+            "labelField": ""
+        },
+        {
+            "id": "renewal-risk-evidence",
+            "params": {},
+            "scope": "Two synthetic source renewals with account owners and next actions",
+            "valueField": "acv",
+            "labelField": "account",
+            "columns": ["account", "risk", "acv", "owner", "next_action"]
+        }
+    ]
+}

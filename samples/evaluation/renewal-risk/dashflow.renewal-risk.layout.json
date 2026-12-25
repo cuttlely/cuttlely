@@ -1,0 +1,22 @@
+{
+    "format": "cuttlely.dashflow-layout.v1",
+    "title": "Renewal risk evaluation",
+    "theme": "dark",
+    "cards": [
+        {
+            "id": "renewal-risk-total",
+            "title": "Renewal revenue at risk (USD)",
+            "kind": "metric",
+            "x": 0,
+            "y": 0
+        },
+        {
+            "id": "renewal-risk-evidence",
+            "title": "Traceable renewal source rows",
+            "kind": "table",
+            "x": 0,
+            "y": 380,
+            "size": "wide"
+        }
+    ]
+}
