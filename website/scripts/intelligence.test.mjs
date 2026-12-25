@@ -13,7 +13,7 @@ const text = (markup) => {
     return nodes.join('').replaceAll('&amp;', '&').replace(/\s+/g, ' ').trim()
 }
 
-test('the hero explains the promise and keeps three proof steps ahead of setup and the review', () => {
+test('the hero explains the promise and places three proof steps directly after the stage', () => {
     const hero = source('components/Hero.astro')
     assert.match(
         hero,
@@ -28,11 +28,45 @@ test('the hero explains the promise and keeps three proof steps ahead of setup a
     assert.match(text(proof), /Connect a database, scope each specialist's tables, and approve a business metric\./)
     assert.match(text(proof), /Run a business question through a scoped specialist team on Chromata\./)
     assert.match(text(proof), /Check the calculation, source records, advisory contract status, and release evaluation result\./)
-    assert.match(hero, /<\/div>\s*<ol class="home-proof"/)
-    assert.ok(hero.indexOf('class="home-actions"') < hero.indexOf('<ol class="home-proof"'))
-    assert.ok(hero.indexOf('<ol class="home-proof"') < hero.indexOf('class="home-setup"'))
-    assert.ok(hero.indexOf('<ol class="home-proof"') < hero.indexOf('<ReleaseReview'))
-    assert.ok(hero.indexOf('<ol class="home-proof"') < hero.indexOf('<QueryLabExample'))
+    const elements = new Map()
+    walkSync(parse(hero), (node) => {
+        if (node.attributes?.class) elements.set(node.attributes.class, node)
+    })
+    const stage = elements.get('home-stage')
+    const list = elements.get('home-proof')
+    const pitch = elements.get('home-pitch')
+    const intro = elements.get('home-intro not-content')
+    assert.ok(stage.parent === intro)
+    assert.ok(list.parent === intro, 'the proof is a direct child of the intro, outside the pitch and stage')
+    assert.equal(list.attributes.role, 'list')
+    assert.equal(list.attributes['aria-label'], 'Three-step proof')
+    const siblings = intro.children.filter((node) => node.name)
+    assert.ok(siblings[siblings.indexOf(stage) + 1] === list, 'the proof immediately follows the closed stage')
+    assert.ok(siblings[siblings.indexOf(list) + 1] === elements.get('home-contents'))
+    assert.deepEqual(
+        pitch.children.filter((node) => node.name).map((node) => node.attributes.class),
+        ['home-message', 'home-start']
+    )
+    assert.ok(
+        elements
+            .get('home-message')
+            .children.filter((node) => node.name)
+            .at(-1) === elements.get('home-actions')
+    )
+    const proofIndex = hero.indexOf('<ol class="home-proof"')
+    for (const before of ['class="home-actions"', 'class="home-setup"', 'id="cl-hero-npx"', 'class="home-renewals"', '<ReleaseReview']) {
+        assert.ok(hero.includes(before), before + ' is present')
+        assert.ok(hero.indexOf(before) < proofIndex, before + ' precedes the proof')
+    }
+    assert.ok(proofIndex < hero.indexOf('class="home-contents"'))
+    assert.ok(proofIndex < hero.indexOf('<QueryLabExample'))
+    const css = source('styles/home.css').replace(/\/\*[\s\S]*?\*\//g, '')
+    assert.doesNotMatch(css, /\bgrid-template-areas\s*:/i)
+    assert.doesNotMatch(css, /\bdisplay\s*:\s*contents\b/i)
+    for (const [, selector, declarations] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        if (/\.home-(?:intro|stage|pitch|message|actions|start|setup|install|news|renewals|proof|contents)\b/.test(selector))
+            assert.doesNotMatch(declarations, /(?:^|;)\s*(?:grid-area|order)\s*:/i, selector.trim())
+    }
 })
 
 test('the lifecycle and platform menu separate four active pillars from planned infrastructure', () => {

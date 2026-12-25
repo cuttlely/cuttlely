@@ -40,20 +40,6 @@ const chapters = [
                     <a class="home-tour" href="/enterprise/">Explore Enterprise <Icon name="right-arrow" size="1.1em" /></a>
                 </div>
             </div>
-            <ol class="home-proof" role="list" aria-label="Three-step proof">
-                <li>
-                    <strong><a href="#query-lab">1. Connect &amp; define</a></strong>
-                    <p>Connect a database, scope each specialist's tables, and approve a business metric.</p>
-                </li>
-                <li>
-                    <strong>2. Ask</strong>
-                    <p>Run a business question through a scoped specialist team on Chromata.</p>
-                </li>
-                <li>
-                    <strong><a href="/enterprise/#evaluation">3. Inspect &amp; verify</a></strong>
-                    <p>Check the calculation, source records, advisory contract status, and release evaluation result.</p>
-                </li>
-            </ol>
             <div class="home-start">
                 <div class="home-setup">
                     <div class="home-install" role="group" aria-label="Start Cuttlely with one command">
@@ -75,6 +61,20 @@ const chapters = [
             <Image class="home-mascot" format="avif" quality={50} src={brandArtwork.laptop.image} alt="" width={576} height={576} widths={[160, 300]} sizes="(max-width: 60rem) 96px, 8vw" loading="eager" />
         </div>
     </div>
+    <ol class="home-proof" role="list" aria-label="Three-step proof">
+        <li>
+            <strong><a href="#query-lab">1. Connect &amp; define</a></strong>
+            <p>Connect a database, scope each specialist's tables, and approve a business metric.</p>
+        </li>
+        <li>
+            <strong>2. Ask</strong>
+            <p>Run a business question through a scoped specialist team on Chromata.</p>
+        </li>
+        <li>
+            <strong><a href="/enterprise/#evaluation">3. Inspect &amp; verify</a></strong>
+            <p>Check the calculation, source records, advisory contract status, and release evaluation result.</p>
+        </li>
+    </ol>
     <nav aria-label="Explore Cuttlely" class="home-contents">
         {chapters.map(([id, name, short], index) => (
             <a href={`#${id}`}><span>0{index+1}</span><b>{name}</b><i>{short}</i><Icon name="right-arrow" /></a>
