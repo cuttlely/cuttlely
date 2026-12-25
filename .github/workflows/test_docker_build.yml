@@ -33,7 +33,7 @@ jobs:
               with:
                   persist-credentials: false
                   fetch-depth: 2
-            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: 24.15.0
             - id: diff
@@ -82,7 +82,7 @@ jobs:
             - name: Use Node.js 24.15.0
               id: node
               continue-on-error: true
-              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: 24.15.0
             # Report only. A missing size, or a Node setup that did not succeed, does not fail the image build.
@@ -111,7 +111,7 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
-            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: 24.15.0
             - run: node scripts/verify-self-host.mjs
@@ -144,7 +144,7 @@ jobs:
                       echo 'run=false' >> "$GITHUB_OUTPUT"
                       echo 'Skipped: this pull request does not change the published-launcher check.'
                   fi
-            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               if: steps.scope.outputs.run == 'true'
               with:
                   node-version: 24.15.0
