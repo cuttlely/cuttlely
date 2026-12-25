@@ -23,7 +23,7 @@ test('the hero explains the promise and places three proof steps directly after 
     assert.ok(proof, 'an ordered proof list is present')
     assert.equal((proof.match(/<li>/g) || []).length, 3)
     assert.match(proof, /href="#query-lab">1\. Connect &amp; define<\/a>/)
-    assert.match(proof, /2\. Ask/)
+    assert.match(proof, /href="\/chromata\/">2\. Ask<\/a>/)
     assert.match(proof, /href="\/enterprise\/#evaluation">3\. Inspect &amp; verify<\/a>/)
     assert.match(text(proof), /Connect a database, scope each specialist's tables, and approve a business metric\./)
     assert.match(text(proof), /Run a business question through a scoped specialist team on Chromata\./)
