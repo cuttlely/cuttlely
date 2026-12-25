@@ -1,7 +1,7 @@
 ---
 import Default from '@astrojs/starlight/components/SocialIcons.astro'
 import { REPO_URL } from '../../scripts/site-config.mjs'
-import { platform, towers } from '../data/brands.mjs'
+import { activeTowers, platform } from '../data/brands.mjs'
 
 const path = Astro.url.pathname
 const mainLinks = [
@@ -28,11 +28,14 @@ const start = '/quickstart/'
                 <li><a href={platform.url} aria-current={path === platform.url ? 'page' : undefined}>Platform overview</a></li>
             </ul>
             <ul class="cl-menu-towers" aria-label="Lifecycle capabilities">
-                {towers.map(({ name, url, action }) => (
+                {activeTowers.map(({ name, url, action }) => (
                     <li>
                         <a href={url} aria-current={path === url ? 'page' : undefined}><strong>{name}</strong><span>{action}</span></a>
                     </li>
                 ))}
+            </ul>
+            <ul class="cl-menu-footer">
+                <li><a href="/sqwd/" aria-current={path === '/sqwd/' ? 'page' : undefined}>SQWD (Planned)</a></li>
             </ul>
         </div>
     </details>
@@ -121,6 +124,10 @@ const start = '/quickstart/'
     }
     .cl-menu-towers span {
         color: var(--sl-color-gray-3);
+        font-weight: 500;
+    }
+    .cl-menu-footer {
+        font-size: var(--sl-text-xs);
         font-weight: 500;
     }
     .cl-menu-mobile,

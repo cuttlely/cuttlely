@@ -2,7 +2,114 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { sum, priority } from '../src/data/renewal-run.mjs'
+import * as brands from '../src/data/brands.mjs'
 const source = (file) => readFileSync(new URL('../src/' + file, import.meta.url), 'utf8')
+const text = (markup) =>
+    markup
+        .replace(/<[^>]*>/g, '')
+        .replace(/&amp;/g, '&')
+        .replace(/\s+/g, ' ')
+        .trim()
+
+test('the hero explains the promise and follows the stage with three proof steps', () => {
+    const hero = source('components/Hero.astro')
+    assert.match(
+        hero,
+        /<\/h1>\s*<p>Build agents that understand your business definitions, respect your data boundaries, and produce answers you can verify\.<\/p>/
+    )
+    const proof = hero.match(/<ol class="home-proof"[^>]*>([\s\S]*?)<\/ol>/)?.[1]
+    assert.ok(proof, 'an ordered proof list is present')
+    assert.equal((proof.match(/<li>/g) || []).length, 3)
+    assert.match(proof, /href="#query-lab">1\. Connect &amp; define<\/a>/)
+    assert.match(proof, /2\. Ask/)
+    assert.match(proof, /href="\/enterprise\/#evaluation">3\. Inspect &amp; verify<\/a>/)
+    assert.match(text(proof), /Connect a database, scope each specialist's tables, and approve a business metric\./)
+    assert.match(text(proof), /Run a business question through a scoped specialist team on Chromata\./)
+    assert.match(text(proof), /Check the calculation, source records, advisory contract status, and release evaluation result\./)
+    assert.match(hero, /<\/div>\s*<ol class="home-proof"/)
+    assert.ok(hero.indexOf('<ol class="home-proof"') < hero.indexOf('<QueryLabExample'))
+})
+
+test('the lifecycle and platform menu separate four active pillars from planned infrastructure', () => {
+    assert.deepEqual(
+        brands.activeTowers?.map(({ slug }) => slug),
+        ['studio', 'chromata', 'anchor', 'grasp']
+    )
+    assert.equal(brands.towers.length, 5)
+    const lifecycle = source('components/Lifecycle.astro')
+    assert.match(
+        lifecycle,
+        /<p class="mission">Chromata executes\. Query Lab constrains\. Anchor verifies\. Grasp exposes the result\.<\/p>/
+    )
+    assert.match(lifecycle, /<div class="trail">\s*\{activeTowers\.map/)
+    assert.doesNotMatch(lifecycle, /\.trail a:last-child/)
+    assert.match(lifecycle, /<\/figure>\s*<p class="infrastructure">/)
+    assert.match(text(lifecycle), /Self-host today with Docker or Render\. Managed hosting through SQWD is planned and not yet available\./)
+    for (const href of ['/docs/how-to/docker/', '/docs/how-to/render/', '/sqwd/']) assert.ok(lifecycle.includes('href="' + href + '"'))
+    for (const id of ['five-towers', 'tools-your-teams-use']) assert.ok(lifecycle.includes('id="' + id + '"'))
+    const header = source('components/HeaderLinks.astro')
+    assert.match(header, /<ul class="cl-menu-towers"[^>]*>\s*\{activeTowers\.map/)
+    assert.match(
+        header,
+        /<ul class="cl-menu-footer">[\s\S]*href="\/sqwd\/"[\s\S]*aria-current=\{path === '\/sqwd\/' \? 'page' : undefined\}>SQWD \(Planned\)<\/a>/
+    )
+})
+
+test('assurance boundaries distinguish runtime controls from advisory checks and limits', () => {
+    const enterprise = source('pages/enterprise.astro')
+    const governance = enterprise.match(/<section id="governance">([\s\S]*?)<\/section>/)?.[1]
+    const boundaries = governance?.match(/<table[^>]*>([\s\S]*?)<\/table>/)?.[1]
+    assert.ok(boundaries, 'governance includes an assurance table')
+    assert.match(governance, /id="assurance-boundaries"/)
+    const rows = [...boundaries.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map(([, row]) => text(row))
+    const runtime = rows.find((row) => row.includes('Enforced at runtime'))
+    assert.ok(runtime)
+    for (const claim of [
+        /read-only database credentials/i,
+        /relation allowlists/,
+        /50 fields/,
+        /100 rows/,
+        /8 MB/,
+        /BigQuery scan-byte budget/,
+        /scoped access-key policy/i,
+        /off by default/,
+        /trustedOutputPolicy: "strict"/,
+        /without model-regenerated SQL/
+    ])
+        assert.match(runtime, claim)
+    const advisory = rows.find((row) => row.includes('Advisory or pre-release checks'))
+    for (const claim of [
+        /saved PostgreSQL queries/,
+        /synthetic row checks/,
+        /PostgreSQL-only/,
+        /Live-vs-Draft A\/B diff/,
+        /thresholds on supported publish paths/
+    ])
+        assert.match(advisory, claim)
+    const limits = rows.find((row) => row.includes('Explicit limits'))
+    assert.match(limits, /Contract warnings do not rewrite arbitrary model SQL at runtime/)
+    assert.match(limits, /BigQuery and Databricks live-environment checks remain outstanding/)
+    for (const file of ['components/QueryLabExample.astro', 'components/DataJourney.astro'])
+        assert.match(source(file), /href="\/enterprise\/#assurance-boundaries"/)
+})
+
+test('the built homepage renders four primary pillars and a separate planned SQWD menu link', (t) => {
+    const file = new URL('../dist/index.html', import.meta.url)
+    if (!existsSync(file)) return t.skip('build the site first')
+    const html = readFileSync(file, 'utf8')
+    const trail = html.match(/<div class="trail(?: [^"]*)?"[^>]*>([\s\S]*?)<\/div>/)?.[1]
+    const menu = html.match(/<ul class="cl-menu-towers(?: [^"]*)?"[^>]*>([\s\S]*?)<\/ul>/)?.[1]
+    for (const group of [trail, menu]) {
+        assert.ok(group)
+        assert.deepEqual(
+            [...group.matchAll(/<a href="([^"]+)"/g)].map(([, href]) => href),
+            ['/studio/', '/chromata/', '/anchor/', '/grasp/']
+        )
+    }
+    assert.match(html, /<ul class="cl-menu-footer(?: [^"]*)?"[^>]*>[\s\S]*?href="\/sqwd\/"[^>]*>SQWD \(Planned\)<\/a>/)
+    const sqwd = brands.towers.find(({ slug }) => slug === 'sqwd')
+    for (const line of [sqwd.name, sqwd.identity, sqwd.tagline]) assert.ok(text(html).includes(line), line)
+})
 test('lead with the trust question and give both audiences a direct path', () => {
     const hero = source('components/Hero.astro')
     assert.match(hero, /Build AI agents/)
@@ -20,7 +127,7 @@ test('the renewal review reconciles the two examples without assuming a customer
 })
 test('present optional PostgreSQL checks and infrastructure limits next to the examples', () => {
     assert.match(source('components/QueryLabExample.astro'), /advisory/i)
-    assert.match(source('components/Lifecycle.astro'), /managed hosting through SQWD is planned/i)
+    assert.match(text(source('components/Lifecycle.astro')), /managed hosting through SQWD is planned/i)
     assert.match(source('pages/index.astro'), /Calculator path that makes zero model calls/)
     assert.match(source('pages/developers.astro'), /MCP token/)
     assert.match(source('pages/enterprise.astro'), /credential/i)

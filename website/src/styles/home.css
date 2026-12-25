@@ -85,6 +85,49 @@ main:has(.home-intro) .content-panel:has(.home-intro) {
     background: var(--sl-color-black);
     overflow: clip;
 }
+.home-proof {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    list-style: none;
+    margin: 0;
+    padding: 1.25rem 0;
+    border-block: 1px solid var(--home-rule);
+    color: var(--sl-color-gray-2);
+    font-size: 0.94rem;
+    line-height: 1.55;
+}
+.home-proof li {
+    margin: 0;
+    padding-inline: 1.25rem;
+}
+.home-proof li + li {
+    border-inline-start: 1px solid var(--home-rule);
+}
+.home-proof strong {
+    display: block;
+    margin-bottom: 0.4rem;
+    color: var(--sl-color-white);
+    font-weight: 650;
+}
+.home-proof a {
+    color: var(--home-blue);
+}
+.home-proof p {
+    margin: 0;
+}
+@media (max-width: 52rem) {
+    .home-proof {
+        grid-template-columns: minmax(0, 1fr);
+        padding-block: 0;
+    }
+    .home-proof li {
+        padding: 1rem 0;
+    }
+    .home-proof li + li {
+        border-inline-start: 0;
+        border-block-start: 1px solid var(--home-rule);
+    }
+}
 .primer-link {
     margin-block: 1rem 1.2rem;
     font-size: 0.91rem;

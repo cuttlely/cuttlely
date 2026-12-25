@@ -57,6 +57,32 @@ const evaluation = [
                 <ZoomableImage src={evidence.image} alt={evidence.alt} widths={[480,800,evidence.image.width]} sizes="(min-width: 52rem) 52vw, 92vw" loading="lazy" />
                 <figcaption>Enlarge the Grasp capture to inspect the six renewals behind the total. <a href={evidence.href}>Lead a renewal review</a></figcaption>
             </figure>
+            <table id="assurance-boundaries">
+                <caption>Assurance boundaries</caption>
+                <thead><tr><th scope="col">Boundary</th><th scope="col">What it covers</th></tr></thead>
+                <tbody>
+                    <tr>
+                        <th scope="row">Enforced at runtime</th>
+                        <td>
+                            <p>Read-only database credentials set the database permission boundary. Specialist relation allowlists in Query Lab apply after mappings are applied and saved, and published for Live.</p>
+                            <p>Remote read bounds: up to 50 fields, 100 rows and an 8 MB response budget; a <a href="/docs/how-to/query-lab/#connect-snowflake-salesforce-bigquery-or-databricks">BigQuery scan-byte budget</a> also bounds each BigQuery query.</p>
+                            <p><a href="/docs/reference/access-keys/">Scoped access-key policy</a> enforces operation scopes, resource grants, caller restrictions and limits when enforcement is enabled; it is off by default.</p>
+                            <p>For configured trusted outputs on tested/pinned queries, <a href="/docs/reference/trusted-outputs/"><code>trustedOutputPolicy: "strict"</code></a> delivers approved source rows directly through supported renderers, without model-regenerated SQL. The model still selects the saved query and typed parameters. Specialists without output contracts keep their existing behavior.</p>
+                        </td>
+                    </tr>
+                    <tr>
+                        <th scope="row">Advisory or pre-release checks</th>
+                        <td>
+                            <p><a href="/docs/how-to/query-lab/#compare-saved-queries-with-an-approved-revision">Semantic contract warnings</a> on saved PostgreSQL queries; expected-result synthetic row checks (PostgreSQL-only). A matching fixture does not prove every input correct.</p>
+                            <p><a href="/docs/how-to/ab-testing/">Live-vs-Draft A/B diff</a> and <a href="/docs/how-to/evaluations/">evaluation score thresholds on supported publish paths</a>. A threshold blocks Publish only when a passing test set is required; it does not gate every path that changes Live.</p>
+                        </td>
+                    </tr>
+                    <tr>
+                        <th scope="row">Explicit limits</th>
+                        <td>Contract warnings do not rewrite arbitrary model SQL at runtime. BigQuery and Databricks live-environment checks remain outstanding.</td>
+                    </tr>
+                </tbody>
+            </table>
         </section>
         <section id="identity">
             <div class="stack"><p class="overline">02 &nbsp; / &nbsp; Identity and security</p><h2>Separate people, applications and credentials.</h2></div>
@@ -103,4 +129,11 @@ const evaluation = [
 .checks a {white-space:nowrap;font-size:.9rem}
 .share {display:flex;align-items:center;flex-wrap:wrap;gap:.75rem;font-size:.92rem}
 .hint {font-size:.9rem}
+#assurance-boundaries {grid-column:1/-1;width:100%;border-collapse:collapse;font-size:.94rem;line-height:1.55;scroll-margin-top:calc(var(--sl-nav-height) + 1rem)}
+#assurance-boundaries caption {text-align:start;color:var(--ink);font:650 1.45rem/1.3 var(--cuttlely-font-display);margin-bottom:.8rem}
+#assurance-boundaries th,#assurance-boundaries td {text-align:start;vertical-align:top;padding:.8rem;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}
+#assurance-boundaries th {color:var(--ink)}
+#assurance-boundaries th:first-child {width:26%}
+#assurance-boundaries td p + p {margin-top:.6rem}
+#assurance-boundaries code {white-space:normal}
 </style>
