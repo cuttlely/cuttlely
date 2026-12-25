@@ -44,7 +44,7 @@ jobs:
               run: node scripts/pr-text-banned.mjs
             - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
             - name: Use Node.js 24.15.0
-              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: 24.15.0
                   cache: 'pnpm'
@@ -70,7 +70,7 @@ jobs:
               with:
                   persist-credentials: false
                   fetch-depth: 2
-            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: 24.15.0
             - id: diff
@@ -86,7 +86,7 @@ jobs:
               with:
                   persist-credentials: false
             - name: Use Node.js 24.15.0
-              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: 24.15.0
                   cache: 'npm'
@@ -122,7 +122,7 @@ jobs:
                   ref: ${{ env.SOURCE_SHA }}
                   fetch-depth: 0
             - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: 24.15.0
                   cache: pnpm
@@ -179,7 +179,7 @@ jobs:
                   ref: ${{ env.SOURCE_SHA }}
                   fetch-depth: 0
             - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: 24.15.0
                   cache: pnpm
@@ -244,7 +244,7 @@ jobs:
                   esac
             - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
               if: env.GATE_MODE == 'quick'
-            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: 24.15.0
                   package-manager-cache: false
@@ -327,7 +327,7 @@ jobs:
                   persist-credentials: false
             - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
             - name: Use Node.js 24.15.0
-              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: 24.15.0
                   cache: 'pnpm'
@@ -451,7 +451,7 @@ jobs:
               with:
                   persist-credentials: false
             - name: Use Node.js ${{ matrix.node }}
-              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: ${{ matrix.node }}
             - name: Offline CLI install and authoring smoke
@@ -495,7 +495,7 @@ jobs:
                   persist-credentials: false
             - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
             - name: Use Node.js 24.15.0
-              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: 24.15.0
                   cache: 'pnpm'
@@ -580,7 +580,7 @@ jobs:
                   persist-credentials: false
             - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
             - name: Use Node.js 24.15.0
-              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: 24.15.0
                   cache: 'pnpm'
@@ -595,7 +595,7 @@ jobs:
             - name: Cypress install
               run: pnpm cypress install
             - name: Cypress test
-              uses: cypress-io/github-action@c541a95ea92d9239347a2355f2e895cd4b3f8060 # v7.4.6
+              uses: cypress-io/github-action@0e7f4b3b230a150d0d6fc4ab044a593e2c497601 # v7.4.11
               with:
                   install: false
                   working-directory: packages/server
@@ -632,7 +632,7 @@ jobs:
                   persist-credentials: false
             - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
             - name: Use Node.js 24.15.0
-              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: 24.15.0
                   cache: 'pnpm'
