@@ -112,7 +112,7 @@ const ChatPopUp = ({ chatflowid, isAgentCanvas, onOpenChange, harnessBlock, harn
                 key: new Date().getTime() + Math.random(),
                 variant: 'success',
                 action: (key) => (
-                    <Button style={{ color: 'white' }} onClick={() => closeSnackbar(key)}>
+                    <Button style={{ color: 'white' }} aria-label='Dismiss notification' onClick={() => closeSnackbar(key)}>
                         <IconX />
                     </Button>
                 )
