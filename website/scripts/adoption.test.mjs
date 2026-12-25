@@ -13,6 +13,28 @@ test('enterprise keeps the renewal sample separate from product captures and giv
     assert.match(page, /id="evaluation"/)
 })
 
+test('capability maturity records operational proof, preview limits and evidence honesty', () => {
+    const path = '../docs/reference/capability-maturity.md'
+    assert.ok(existsSync(new URL('../' + path, import.meta.url)), 'canonical maturity reference exists')
+    const doc = read(path)
+    const tiers = doc.split('## Capability maturity tiers')[1]?.split('## Automated verification')[0]
+    assert.ok(tiers, 'maturity tiers have their own section')
+    const rows = tiers.split('\n').filter((line) => /^\| \*\*/.test(line))
+    assert.equal(rows.length, 3, 'exactly three maturity tiers')
+    for (const tier of ['Production-verified', 'Preview', 'Planned']) assert.ok(tiers.includes(tier))
+    assert.match(rows[1], /BigQuery.*mocked HTTP tests pass; live GCP check outstanding/)
+    assert.match(rows[1], /Databricks.*mocked HTTP tests pass; live workspace check outstanding/)
+    assert.match(doc, /Public demos and examples use synthetic datasets\./)
+    assert.match(doc, /Cuttlely does not publish unverified customer adoption or performance claims\./)
+    assert.match(read('src/pages/enterprise.astro'), /id="maturity"/)
+    for (const page of ['src/pages/enterprise.astro', 'src/pages/platform.astro']) {
+        assert.ok(read(page).includes('href="/docs/reference/capability-maturity/"'))
+    }
+    for (const page of ['../docs/releases.md', '../docs/README.md']) {
+        assert.ok(read(page).includes('./reference/capability-maturity.md'))
+    }
+})
+
 test('developers can start locally, build or integrate and find the coding agent guide', () => {
     const page = read('src/pages/developers.astro')
     for (const id of ['practice', 'build', 'integrate', 'coding-agents']) assert.ok(page.includes('id="' + id + '"'))
