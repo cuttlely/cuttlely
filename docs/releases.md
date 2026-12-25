@@ -1,5 +1,7 @@
 # Releases and support
 
+[Capability maturity and operational proof](./reference/capability-maturity.md) records CI coverage, preview limits and planned capabilities.
+
 Version **2.7.2** expands Query Lab with opt-in BigQuery and Databricks catalog discovery and bounded reads; live checks for both are outstanding. It makes Query Lab easier to find and clarifies mapping, scopes and saving. Dashboards can be archived, restored or permanently deleted after archive in Studio or the CLI. Saved harness canvases offer Schedule in Settings, and bulk Test pinned queries can ask the saved Harness Prime model for missing sample dates, numbers and booleans before testing against PostgreSQL. [Upgrade checks](./upgrading.md#upgrading-to-272).
 
 Version **2.7.1** starts a private Dashflow from a PostgreSQL login, lets a workspace owner set the Query Lab assistant model in Server Settings, and lets a text-only analyst request proceed when another specialist needs a file sandbox. Existing harness models stay in place. Specialist scopes remain the relations a specialist may read. [Upgrade checks](./upgrading.md#upgrading-to-271).

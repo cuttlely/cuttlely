@@ -74,6 +74,7 @@ _Specialized by design. United by Cuttlely._ CUTTLELY is the Native Agentic Appl
 
 ## Reference
 
+-   [Capability maturity and operational proof](./reference/capability-maturity.md). CI-tested capabilities, preview live-check limits, planned hosting and verification practices.
 -   [Chromata architecture](./reference/chromata-architecture.md). Native execution, API integration and worker and storage requirements.
 
 -   [Access keys](./reference/access-keys.md). One inbound API/SDK key list per workspace, resource and operation grants, expiry, rotation/revocation, caller allowlists, quotas, counters and audit events. Enforcement is default-off; restored-backup diagnostics and shadow comparison precede opt-in.

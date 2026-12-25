@@ -84,6 +84,22 @@ const evaluation = [
                 </tbody>
             </table>
         </section>
+        <section id="maturity" aria-labelledby="maturity-title">
+            <div class="stack">
+                <p class="overline">Operational proof</p>
+                <h2 id="maturity-title">Capability maturity and operational proof</h2>
+                <p>Review what is CI-tested today, what still needs live checks and what is on the roadmap. Verify your deployment with its own data boundaries and recovery rehearsal.</p>
+                <div class="actions"><a href="/docs/reference/capability-maturity/">Full maturity matrix and CI coverage →</a><a href="/docs/releases/">Release policy</a><a href="/docs/upgrading/">Upgrade checks</a><a href="/security/">Security practices</a></div>
+            </div>
+            <table aria-labelledby="maturity-title">
+                <thead><tr><th scope="col">Tier</th><th scope="col">Capabilities and limits</th></tr></thead>
+                <tbody>
+                    <tr><th scope="row">Production-verified</th><td>CI-tested, self-host ready: Chromata, PostgreSQL Query Lab, Grasp Dashflows, Anchor verification, enterprise controls and developer CLI. Feature opt-ins and operating limits still apply.</td></tr>
+                    <tr><th scope="row">Preview</th><td>BigQuery and Databricks Query Lab have mocked HTTP tests. Snowflake and Salesforce Query Lab are also Preview. Live GCP and Databricks workspace checks remain outstanding; advisory checks and expected-result evaluation remain PostgreSQL-only.</td></tr>
+                    <tr><th scope="row">Planned</th><td>Managed hosting through SQWD is planned and not yet available. Self-host today with Docker, Render Blueprint or Node.</td></tr>
+                </tbody>
+            </table>
+        </section>
         <section id="identity">
             <div class="stack"><p class="overline">02 &nbsp; / &nbsp; Identity and security</p><h2>Separate people, applications and credentials.</h2></div>
             <div class="stack">
@@ -136,4 +152,8 @@ const evaluation = [
 #assurance-boundaries th:first-child {width:26%}
 #assurance-boundaries td p + p {margin-top:.6rem}
 #assurance-boundaries code {white-space:normal}
+#maturity table {width:100%;border-collapse:collapse;font-size:.94rem;line-height:1.55}
+#maturity th,#maturity td {text-align:start;vertical-align:top;padding:.8rem;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}
+#maturity th {color:var(--ink)}
+#maturity th:first-child {width:30%}
 </style>
