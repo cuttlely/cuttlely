@@ -524,6 +524,18 @@ jobs:
                   grep -qx '# fail 0' "$RUNNER_TEMP/analyst-role.tap"
                   grep -qx '# skipped 0' "$RUNNER_TEMP/analyst-role.tap"
                   awk '/^# pass /{found=1; if ($3 < 28) exit 1} END{if (!found) exit 1}' "$RUNNER_TEMP/analyst-role.tap"
+            - name: Enterprise renewal evaluation test
+              env:
+                  PGPASSWORD: postgres
+                  CUTTLELY_TEST_PG_REQUIRED: '1'
+                  DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+              run: |
+                  status=0
+                  node --test --test-reporter=tap scripts/eval-renewal-enterprise.test.mjs > "$RUNNER_TEMP/enterprise-renewal.tap" || status=$?
+                  grep -E '^(not ok|# (tests|pass|fail|skipped) )' "$RUNNER_TEMP/enterprise-renewal.tap" || true
+                  if [ "$status" -ne 0 ]; then cat "$RUNNER_TEMP/enterprise-renewal.tap"; exit "$status"; fi
+                  grep -qx '# fail 0' "$RUNNER_TEMP/enterprise-renewal.tap"
+                  grep -qx '# skipped 0' "$RUNNER_TEMP/enterprise-renewal.tap"
             - name: Analyst pinned query tests
               env:
                   PGPASSWORD: postgres

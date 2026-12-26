@@ -43,7 +43,7 @@ _Specialized by design. United by Cuttlely._ CUTTLELY is the Native Agentic Appl
 -   [Dashflows reference](./how-to/dashflows.md). Configure data sources, refreshes, access and publication.
 -   [Analyst mode](./how-to/analyst.md). A specialist with its own database that creates tables and answers from them. Analyst storage is Auto when `CUTTLELY_ANALYST` is unset; on Render, see [Analyst database](./how-to/render.md#analyst-database).
 -   [Pinned queries](./how-to/pinned-queries.md). Saved SQL with typed parameters on the Postgres (MCP) node, off unless `CUTTLELY_PINNED_QUERIES` is `1` or `true`. Tested is not an approval.
--   [Query Lab](./how-to/query-lab.md). Define a metric, choose which specialists can use it and [check a revenue total](./how-to/query-lab.md#test-a-revenue-total). Connect PostgreSQL, Snowflake or Salesforce.
+-   [Query Lab](./how-to/query-lab.md). Define a metric, choose which specialists can use it and [check a revenue total](./how-to/query-lab.md#test-a-revenue-total). Connect PostgreSQL, Snowflake, Salesforce, BigQuery or Databricks (live BigQuery and Databricks checks outstanding).
 -   [Import and verify](./how-to/import-verify.md). Retest an imported flow on this server without typing sample values, then publish when the checks pass.
 -   [ETL](./how-to/etl.md). Pipelines that load, clean, split, embed and store your data for search, on a schedule if you like.
 -   [Box](./how-to/box.md). Connect a Box account, search and read files inside chosen folders, ingest them into a pipeline, and upload only when writes are turned on.
@@ -74,6 +74,7 @@ _Specialized by design. United by Cuttlely._ CUTTLELY is the Native Agentic Appl
 
 ## Reference
 
+-   [Capability maturity and operational proof](./reference/capability-maturity.md). CI-tested capabilities, preview live-check limits, planned hosting and verification practices.
 -   [Chromata architecture](./reference/chromata-architecture.md). Native execution, API integration and worker and storage requirements.
 
 -   [Access keys](./reference/access-keys.md). One inbound API/SDK key list per workspace, resource and operation grants, expiry, rotation/revocation, caller allowlists, quotas, counters and audit events. Enforcement is default-off; restored-backup diagnostics and shadow comparison precede opt-in.

@@ -35,9 +35,12 @@ test('the launch presentation uses Anchor and Grasp and retains the 2.0 feature 
         const file = path.join(site, `dist${route}index.html`)
         if (!fs.existsSync(file)) return t.skip('build the website to check rendered launch copy')
         const copy = visibleText(fs.readFileSync(file, 'utf8'))
-        // Only the managed hosting offer is future-facing. SQWD also supports self-hosting now.
+        // Only SQWD managed hosting and its maturity tier are future-facing. SQWD also supports self-hosting now.
         assert.doesNotMatch(
-            copy.replace('Managed hosting through SQWD is planned.', ''),
+            copy
+                .replace(/\s+/g, ' ')
+                .replace(/(?:Planned\s+)?Managed hosting through SQWD is planned(?: and not yet available)?\./g, '')
+                .replace(/SQWD \(Planned\)/g, 'SQWD'),
             /\b(?:PRISM|IRIDIA)\b|iridophores?|\bin development\b|\bPlanned\b/i
         )
     }

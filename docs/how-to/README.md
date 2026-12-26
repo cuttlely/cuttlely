@@ -2,9 +2,21 @@
 
 Step-by-step guides for building, installing, signing in and running Cuttlely. Each guide covers one task. The full docs index, with the reference pages, is the [Docs overview](../README.md).
 
+## New in 2.7.2
+
+-   [Connect BigQuery or Databricks](./query-lab.md#connect-snowflake-salesforce-bigquery-or-databricks) in Query Lab. Live BigQuery and Databricks checks are outstanding.
+-   [Find Query Lab](./query-lab.md#configuring-query-lab) from the agent team list or a new harness, with clearer mapping, scope and save guidance. Query Lab stays optional and off unless enabled.
+-   [Archive, restore or permanently delete an archived dashboard](./dashflows.md#archive-restore-and-permanently-delete-a-dashboard) in Studio or through the [CLI lifecycle commands](./developer-cli.md#archive-restore-and-delete-a-dashboard).
+-   Open [Schedule in Settings on a saved harness canvas](./harnesses.md#run-it-on-a-schedule). A draft-only harness asks you to finish and publish first.
+-   Bulk [Test pinned queries](./pinned-queries.md#testing-all-pinned-queries-in-a-harness) can ask the saved Harness Prime model for missing sample dates, numbers and booleans before testing against PostgreSQL.
+
 ## New in 2.7.1
 
 [Build from PostgreSQL](./dashflows.md#build-from-postgresql) or [check three sample orders](./dashflows-tutorials.md#check-three-orders). In Query Lab, a [workspace assistant](./server-settings.md#query-lab-assistant) is the workspace model choice in Server Settings. Specialist scopes remain the relations a specialist may read. You can also select tables without AI.
+
+## Enterprise evaluation
+
+-   [Run the self-serve renewal evaluation](./enterprise-evaluation.md): local PostgreSQL checks, a JSON receipt and interactive Query Lab approval.
 
 ## New in 2.7.0
 
@@ -265,7 +277,7 @@ Use **Server Settings → Database → Upgrade storage** to move supported runti
 -   [Tune and publish an agent team](./tune-agent-team.md). Choose how a team reads data and answers, then check a draft before Publish.
 -   [Analyst mode](./analyst.md). A specialist with its own database that creates tables and answers from them.
 -   [Pinned queries](./pinned-queries.md). Saved, tested SQL with typed parameters on the Postgres (MCP) node.
--   [Query Lab](./query-lab.md). Opt-in Harness Studio workbench for mapping PostgreSQL tables, views and materialized views to specialists.
+-   [Query Lab](./query-lab.md). Opt-in Harness Studio workbench for mapping PostgreSQL, Snowflake, Salesforce, BigQuery and Databricks sources to specialists. Live BigQuery and Databricks checks are outstanding.
 -   [Import and verify](./import-verify.md). Import a flow or harness file, retest its saved queries on this server, and publish only after the checks pass.
 -   [Set the evidence budget](./evidence-budget.md). How much protected source detail a specialist gets for analysis, for the server or one specialist.
 -   [Context and tokens](./context-and-tokens.md). How a team keeps each prompt short, and where a run shows the tokens it used.

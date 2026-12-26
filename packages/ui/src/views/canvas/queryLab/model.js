@@ -166,7 +166,7 @@ export function isPostgresMcpNode(node) {
 }
 
 function isRemoteQueryLabTool(name) {
-    return name === 'snowflakeQueryLab' || name === 'salesforceQueryLab'
+    return name === 'snowflakeQueryLab' || name === 'salesforceQueryLab' || name === 'bigqueryQueryLab' || name === 'databricksQueryLab'
 }
 
 export function isQueryLabConnection(node) {
@@ -175,6 +175,8 @@ export function isQueryLabConnection(node) {
 
 function connectionLabel(node) {
     if (node?.data?.label) return node.data.label
+    if (node?.data?.name === 'bigqueryQueryLab') return 'BigQuery'
+    if (node?.data?.name === 'databricksQueryLab') return 'Databricks'
     if (node?.data?.name === 'snowflakeQueryLab') return 'Snowflake'
     if (node?.data?.name === 'salesforceQueryLab') return 'Salesforce'
     return 'PostgreSQL (MCP)'

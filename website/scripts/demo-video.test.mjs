@@ -460,7 +460,7 @@ test('the platform walkthrough keeps the old anchors, one testing video, and no 
     assert.equal((src.match(/aria-label="Play the testing video with sound"/g) || []).length, 1)
 })
 
-test('the homepage demonstrates the product before the five towers and retains the walkthrough', () => {
+test('the homepage demonstrates the product before the active pillars and retains the walkthrough', () => {
     const home = readFileSync(new URL('../src/pages/index.astro', import.meta.url), 'utf8')
     const src = readFileSync(new URL('../src/pages/platform-tour.astro', import.meta.url), 'utf8')
     const css = readFileSync(new URL('../src/styles/site.css', import.meta.url), 'utf8')
@@ -473,7 +473,8 @@ test('the homepage demonstrates the product before the five towers and retains t
         ['anatomy-of-intelligence', 'business-intelligence', 'renewal-run', 'test-every-change-before-it-goes-live', 'start-in-minutes']
     )
     const integration = home.indexOf('<FlowIntegrations compact />')
-    assert.match(towerSection, /towers\.map[\s\S]*href=\{tower.url\}[\s\S]*tower.identity[\s\S]*tower.tagline/)
+    assert.match(towerSection, /activeTowers\.map[\s\S]*href=\{tower.url\}/)
+    assert.match(towerSection, /towers\.map[\s\S]*tower.identity[\s\S]*tower.tagline/)
     const product = readFileSync(new URL('../src/pages/[tower].astro', import.meta.url), 'utf8')
     assert.match(product, /<ChromataOverview \/>/)
     assert.ok(integration > home.indexOf('<section id="test-every-change-before-it-goes-live"'))

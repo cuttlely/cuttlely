@@ -98,7 +98,7 @@ function inlineBindings(value) {
 }
 
 function isRemoteQueryLabTool(name) {
-    return name === 'snowflakeQueryLab' || name === 'salesforceQueryLab'
+    return name === 'snowflakeQueryLab' || name === 'salesforceQueryLab' || name === 'bigqueryQueryLab' || name === 'databricksQueryLab'
 }
 
 function isQueryLabConnection(node) {

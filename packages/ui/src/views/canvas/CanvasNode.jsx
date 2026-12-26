@@ -42,7 +42,7 @@ const CanvasNode = ({ data }) => {
     const customization = useSelector((state) => state.customization)
     const { panelNodeId, compact, pendingDetachNodeIds = [] } = useContext(CanvasPanelContext)
     const queryLabScopeLocked =
-        ['postgreSQLMCP', 'salesforceQueryLab', 'snowflakeQueryLab'].includes(data?.name) &&
+        ['postgreSQLMCP', 'salesforceQueryLab', 'snowflakeQueryLab', 'bigqueryQueryLab', 'databricksQueryLab'].includes(data?.name) &&
         (data?.queryLabManaged?.version === 1 || pendingDetachNodeIds.includes(data.id))
     const edges = useEdges()
     const inPanel = panelNodeId === data.id

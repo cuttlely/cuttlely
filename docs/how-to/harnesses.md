@@ -503,5 +503,5 @@ From any harness canvas, open **Settings → Test pinned queries** or **Settings
 
 ## Related
 
--   [Query Lab](./query-lab.md) — opt-in Harness Studio workbench for mapping PostgreSQL, Snowflake and Salesforce sources to specialists. [Test a revenue total](./query-lab.md#test-a-revenue-total) with a saved PostgreSQL query. Optional [semantic contracts](./query-lab.md#semantic-contracts-optional) stay off until Query Lab is enabled and the harness opts in. A person approves each revision; `analystRules` remains a separate specialist instruction field.
+-   [Query Lab](./query-lab.md) — opt-in Harness Studio workbench for mapping PostgreSQL, Snowflake, Salesforce, BigQuery and Databricks sources to specialists. Live BigQuery and Databricks checks are outstanding. [Test a revenue total](./query-lab.md#test-a-revenue-total) with a saved PostgreSQL query. Optional [semantic contracts](./query-lab.md#semantic-contracts-optional) stay off until Query Lab is enabled and the harness opts in. A person approves each revision; `analystRules` remains a separate specialist instruction field.
 -   [Edit canvas JSON](./edit-canvas-json.md) — open the live harness JSON, apply it locally, then Save.

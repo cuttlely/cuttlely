@@ -1,0 +1,129 @@
+{
+    "schemaVersion": 1,
+    "ownerId": "eval-revops-owner",
+    "terms": [],
+    "metrics": [
+        {
+            "id": "renewal_revenue_at_risk",
+            "label": "Renewal revenue at risk",
+            "definition": "Sum synthetic renewal ACV for High and Critical renewals due within 30 days.",
+            "specialistIds": ["pipeline"],
+            "dialect": "postgres",
+            "connectionAlias": "pg-renewals",
+            "relations": [
+                {
+                    "catalog": null,
+                    "schema": "cuttlely_eval_renewals",
+                    "name": "renewals"
+                }
+            ],
+            "expression": "SUM(acv)",
+            "filters": ["risk IN ('High', 'Critical')", "renewal_window_days <= 30"],
+            "grain": {
+                "entityKeys": ["account_id"],
+                "dimensions": [],
+                "timeZone": "UTC"
+            },
+            "unit": "USD",
+            "nullPolicy": "Exclude null ACV; fixture ACV is non-null.",
+            "allowedJoinIds": ["renewal-account-owner"]
+        }
+    ],
+    "joins": [
+        {
+            "id": "renewal-account-owner",
+            "connectionAlias": "pg-renewals",
+            "left": {
+                "catalog": null,
+                "schema": "cuttlely_eval_renewals",
+                "name": "renewals"
+            },
+            "right": {
+                "catalog": null,
+                "schema": "cuttlely_eval_renewals",
+                "name": "accounts"
+            },
+            "keys": [
+                {
+                    "left": "account_id",
+                    "right": "account_id"
+                }
+            ],
+            "joinTypes": ["inner"],
+            "cardinality": "many-to-one",
+            "specialistIds": ["pipeline"]
+        }
+    ],
+    "expectations": [
+        {
+            "id": "case-renewal-total-draft",
+            "metricId": "renewal_revenue_at_risk",
+            "specialistId": "pipeline",
+            "pinId": "pin-renewal-total-draft",
+            "sampleValues": {},
+            "rows": [
+                {
+                    "renewal_revenue_at_risk": 1600000
+                }
+            ]
+        },
+        {
+            "id": "case-renewal-total-verified",
+            "metricId": "renewal_revenue_at_risk",
+            "specialistId": "pipeline",
+            "pinId": "pin-renewal-total-verified",
+            "sampleValues": {},
+            "rows": [
+                {
+                    "renewal_revenue_at_risk": 1600000
+                }
+            ]
+        },
+        {
+            "id": "case-renewal-evidence-draft",
+            "metricId": "renewal_revenue_at_risk",
+            "specialistId": "pipeline",
+            "pinId": "pin-renewal-evidence-draft",
+            "sampleValues": {},
+            "rows": [
+                {
+                    "account": "Orchard",
+                    "risk": "Critical",
+                    "acv": 640000,
+                    "owner": "Sam",
+                    "next_action": "Escalate review"
+                },
+                {
+                    "account": "Larkspur",
+                    "risk": "High",
+                    "acv": 960000,
+                    "owner": "Alex",
+                    "next_action": "Confirm scope"
+                }
+            ]
+        },
+        {
+            "id": "case-renewal-evidence-verified",
+            "metricId": "renewal_revenue_at_risk",
+            "specialistId": "pipeline",
+            "pinId": "pin-renewal-evidence-verified",
+            "sampleValues": {},
+            "rows": [
+                {
+                    "account": "Orchard",
+                    "risk": "Critical",
+                    "acv": 640000,
+                    "owner": "Sam",
+                    "next_action": "Escalate review"
+                },
+                {
+                    "account": "Larkspur",
+                    "risk": "High",
+                    "acv": 960000,
+                    "owner": "Alex",
+                    "next_action": "Confirm scope"
+                }
+            ]
+        }
+    ]
+}

@@ -105,7 +105,7 @@ it('only subtracts existing managed relations, keeps their metadata and forces a
         expect(nodes[1].data.queryLab.bindings[0].relations).toEqual([{ name: 'public.b' }])
         for (const selection of [[], ['public.c'], ['public.a', 'public.c'], ['public.b', 'public.b']])
             await expect(run(selection)).rejects.toMatchObject({ statusCode: 409 })
-        for (const provider of ['snowflakeQueryLab', 'salesforceQueryLab']) {
+        for (const provider of ['snowflakeQueryLab', 'salesforceQueryLab', 'bigqueryQueryLab', 'databricksQueryLab']) {
             const stale = JSON.parse(source)
             stale.nodes[0].data.name = provider
             stale.nodes[0].data.queryLabManaged.materializedFingerprint = 'stale'

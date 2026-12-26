@@ -6,13 +6,18 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Added
 
+-   Self-serve enterprise renewal evaluation runner, synthetic PostgreSQL fixtures and guide with reference contract checks and traceable dashboard evidence.
+-   Capability maturity reference with CI coverage, preview live-check limits and operational practices, linked from Enterprise, Platform, releases and the docs index.
+
+## [2.7.2] - 2026-12-24
+
+### Added
+
 -   Archive a dashboard, restore it, or permanently delete it after archive, from **My dashboards**, the open dashboard menu, or the CLI `project lifecycle`, `project archive`, `project restore` and `project delete` commands. Delete requires `--yes`. CLI delete needs the `project:delete` scope and an exact dashboard grant.
+-   BigQuery Query Lab source with explicit project, dataset and location opt-in, an encrypted service-account credential, selected read-only projections and a scan-byte budget. Tests use mocks; a live BigQuery check is outstanding.
+-   Databricks Query Lab source with explicit SQL warehouse, catalog and schema opt-in, an encrypted service-principal credential, bounded read-only projections, result chunks, timeout and best-effort cancellation. Catalog discovery omits tables with unsupported table or column names or unsupported table types, lists shallow clones as tables and converts 0-based metadata ordinals to 1-based catalog ordinals. Unity Catalog `BAD_REQUEST` denials with a leading `[INSUFFICIENT_PERMISSIONS]` marker return an explicit permission error. Empty result fields and validated chunk-link row offsets are accepted. Tests use mocks; a live Databricks check is outstanding.
 -   A saved harness canvas offers **Schedule** in Settings. The dialog reuses the existing schedule controls and the saved harness name. A draft-only harness asks you to finish and publish first. Unsaved canvases and other canvas types do not show Schedule.
 -   Bulk **Test pinned queries** can ask the saved Harness Prime model for missing sample dates, numbers, and booleans before testing against PostgreSQL.
-
-### Fixed
-
--   A refused delete on an open archived dashboard keeps the confirmation dialog open and shows the server message inside it. Cancel stays available.
 
 ### Changed
 
@@ -22,6 +27,7 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Fixed
 
+-   A refused delete on an open archived dashboard keeps the confirmation dialog open and shows the server message inside it. Cancel stays available.
 -   Agent team cards keep Query Lab and the other card actions above a long harness name, including on narrow cards.
 -   Query Lab on the agent team list and a saved harness page stays closed for a viewer without update permission, and says that changing Query Lab needs update permission.
 -   After Query Lab mapping changes are applied, save and publish guidance keeps Live clear. When Publish instantly is on, Save updates Live. Otherwise save the harness, then publish from the header so Live uses the saved tables. After a draft Save, step 4 asks to publish from the header so Live uses the saved tables. Dashflows can use those published tables only for an eligible PostgreSQL source after team-dataset approval. Snowflake and Salesforce cannot.
@@ -1689,7 +1695,8 @@ Back up your data directory, including its encryption key, before any upgrade. [
 -   **Node 24.** Running from source needs Node 24 (`.nvmrc`).
 -   **Data directory.** Data lives in `~/.cuttlely`, or `/var/cuttlely/data` in Docker and on Render. Keep the encryption key with the database.
 
-[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.7.1...HEAD
+[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.7.2...HEAD
+[2.7.2]: https://github.com/cuttlely/cuttlely/compare/v2.7.1...v2.7.2
 [2.7.1]: https://github.com/cuttlely/cuttlely/compare/v2.7.0...v2.7.1
 [2.7.0]: https://github.com/cuttlely/cuttlely/compare/v2.6.0...v2.7.0
 [2.6.0]: https://github.com/cuttlely/cuttlely/compare/v2.5.7...v2.6.0

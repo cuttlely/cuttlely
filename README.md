@@ -28,10 +28,10 @@ Chromata is the scalable native agent harness at the foundation of Cuttlely 2.0.
 With Node.js **20 or newer** and **Docker installed and running**:
 
 ```bash
-npx cuttlely@2.7.1 start
+npx cuttlely@2.7.2 start
 ```
 
-Open [http://localhost:43117](http://localhost:43117). The npm CLI launches the same-version Docker image. Data stays in the `cuttlely-data` volume at `/var/cuttlely` inside the container. Run `npx cuttlely@2.7.1 logs`, open the one-time setup link, and enter your name, email and password to create the first account. Stop with `npx cuttlely@2.7.1 stop`; run the same `start` command to resume with your saved data. For first-owner setup from a password hash (`hash-password > owner.hash`), see the setup guide below.
+Open [http://localhost:43117](http://localhost:43117). The npm CLI launches the same-version Docker image. Data stays in the `cuttlely-data` volume at `/var/cuttlely` inside the container. Run `npx cuttlely@2.7.2 logs`, open the one-time setup link, and enter your name, email and password to create the first account. Stop with `npx cuttlely@2.7.2 stop`; run the same `start` command to resume with your saved data. For first-owner setup from a password hash (`hash-password > owner.hash`), see the setup guide below.
 
 [Setup details and container alternative](./docs/how-to/self-host.md) · [Try the GRASP sales dashboard](./docs/how-to/grasp-sales-demo.md)
 
@@ -70,13 +70,13 @@ Node 20+ and Docker
 
 [Get started in 10 minutes](https://cuttlely.com/quickstart/) · [Star on GitHub](https://github.com/cuttlely/cuttlely) · [Already have flows? Bring them over](https://cuttlely.com/flowise/)
 
+**2.7.2 expands Query Lab and dashboard lifecycle controls.** [Connect BigQuery or Databricks](./docs/how-to/query-lab.md#connect-snowflake-salesforce-bigquery-or-databricks) in Query Lab; live BigQuery and Databricks checks are outstanding. Query Lab is easier to find and explains mapping, scopes and saving. [Archive, restore or permanently delete an archived dashboard](./docs/how-to/dashflows.md#archive-restore-and-permanently-delete-a-dashboard) in Studio or the [CLI](./docs/how-to/developer-cli.md#archive-restore-and-delete-a-dashboard). Open [Schedule in Settings on a saved harness canvas](./docs/how-to/harnesses.md#run-it-on-a-schedule). Bulk [Test pinned queries](./docs/how-to/pinned-queries.md#testing-all-pinned-queries-in-a-harness) can ask the saved Harness Prime model for missing sample dates, numbers and booleans before testing against PostgreSQL.
+
 **2.7.1 turns a PostgreSQL connection into a guided dashboard.** Choose a table, preview a count or sum and save a [private Dashflow](./docs/how-to/dashflows.md#build-from-postgresql). Set one [Query Lab assistant per workspace](./docs/how-to/server-settings.md#query-lab-assistant) as the workspace model choice. Specialist scopes stay the relations a specialist may read. You can also browse tables without AI.
 
 **2.7.0 brings approved metrics and result checks to Query Lab.** Define what counts as revenue, test a saved PostgreSQL query against known orders and trace the number in a private dashboard. Specialists can also read selected Snowflake tables and Salesforce objects. [Try the three-order tutorial](./docs/how-to/query-lab.md#test-a-revenue-total) · [Review contracts with the CLI](./docs/how-to/developer-cli.md#review-a-query-lab-contract-in-git).
 
 **2.6.0 adds Query Lab and bulk Test pinned queries.** In Harness Studio, opt in to Query Lab to inspect a live PostgreSQL catalog, map tables and views to each specialist, and request bounded model suggestions before you apply and save. Test every untested pinned query in one run, then use the cleaned Saved queries palette in Dashflows. [Query Lab](./docs/how-to/query-lab.md) · [Pinned queries](./docs/how-to/pinned-queries.md) · [Dashflows](./docs/how-to/dashflows.md).
-
-In current development builds, bulk testing can ask Harness Prime for missing sample dates, numbers, and booleans.
 
 **2.5.7 adds the Saved queries palette and edit-in-place inspector in Dashflows.** Browse tested harness queries with scaled mini-previews, instant full-catalog search, ready-first ordering, and a resizable, expandable Components rail, then drag or click to place and customize pre-bound cards directly in Visual Studio. [Dashflows](./docs/how-to/dashflows.md).
 
@@ -150,7 +150,7 @@ In current development builds, bulk testing can ask Harness Prime for missing sa
 
 **1.7.6 improves imported agent teams and local user administration.** **Import & verify** chooses safe date, calendar and numeric samples for saved queries, and you can test an unpublished harness before its first Publish. **User Management** adds password reset links, Disable/Reactivate controls and **View team access**. Pending invitations show their real status and their team role can be changed without inviting the person again. [Import and verify](./docs/how-to/import-verify.md) · [Manage users and teams](./docs/how-to/users-without-authkit.md). [Model cost estimates](./docs/reference/model-list.md) include the current Together AI Kimi K3 standard rates.
 
-Latest stable is **2.7.1**. Pin image `2.7.1` or install `cuttlely@2.7.1`. [2.7.1 release notes](https://github.com/cuttlely/cuttlely/releases/tag/v2.7.1) · [Changelog](./CHANGELOG.md).
+Latest stable is **2.7.2**. Pin image `2.7.2` or install `cuttlely@2.7.2`. [2.7.2 release notes](https://github.com/cuttlely/cuttlely/releases/tag/v2.7.2) · [Changelog](./CHANGELOG.md).
 
 **1.7.0 is a security-exception release. If you're upgrading from an earlier version, it needs action.** Back up the database, encryption key and settings, then read [operator onboarding and recovery](./docs/how-to/instance-operator.md) before you deploy, so you don't lock yourself out of browser administration. The full checklist, including the host-log claim, `CUTTLELY_INSTANCE_OPERATOR`, and access-key enforcement staying off by default, is in [Upgrade warnings](./docs/upgrading.md) (section "1.7.0 security-exception upgrade") and the [changelog](./CHANGELOG.md). The setup code creates only the first account, and only when local sign-in is already on at the host (Docker and `npx cuttlely start` turn this on by default). It cannot configure the service, and it does not designate the instance operator. [Sign in](./docs/how-to/sign-in.md) · [Your first 10 minutes](#your-first-10-minutes).
 

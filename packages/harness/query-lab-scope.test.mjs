@@ -282,6 +282,8 @@ test('splitting an already-managed node that gained a manual consumer clears obs
 
 for (const [nodeName, relation] of [
     ['snowflakeQueryLab', 'ANALYTICS.ORDERS'],
+    ['bigqueryQueryLab', 'sales.orders'],
+    ['databricksQueryLab', 'sales.orders'],
     ['salesforceQueryLab', 'sfdc.Account']
 ]) {
     const remoteGraph = () => {
@@ -406,7 +408,16 @@ for (const [nodeName, relation] of [
                 appDataSource: {},
                 queryLabCredentialVersion: async (credential, expected) => {
                     assert.equal(credential, 'fixture-credential')
-                    assert.equal(expected, nodeName === 'snowflakeQueryLab' ? 'SnowflakeQueryLab' : 'SalesforceQueryLab')
+                    assert.equal(
+                        expected,
+                        nodeName === 'snowflakeQueryLab'
+                            ? 'SnowflakeQueryLab'
+                            : nodeName === 'bigqueryQueryLab'
+                            ? 'BigQueryQueryLab'
+                            : nodeName === 'databricksQueryLab'
+                            ? 'DatabricksQueryLab'
+                            : 'SalesforceQueryLab'
+                    )
                     return version
                 }
             },
@@ -414,7 +425,14 @@ for (const [nodeName, relation] of [
                 class Projection {
                     async init() {
                         return {
-                            name: nodeName === 'snowflakeQueryLab' ? 'read_snowflake' : 'read_salesforce',
+                            name:
+                                nodeName === 'snowflakeQueryLab'
+                                    ? 'read_snowflake'
+                                    : nodeName === 'bigqueryQueryLab'
+                                    ? 'read_bigquery'
+                                    : nodeName === 'databricksQueryLab'
+                                    ? 'read_databricks'
+                                    : 'read_salesforce',
                             description: 'Read a scoped relation.',
                             schema,
                             invoke: async (input) => {
