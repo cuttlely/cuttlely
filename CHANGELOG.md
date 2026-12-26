@@ -9,6 +9,10 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 -   Self-serve enterprise renewal evaluation runner, synthetic PostgreSQL fixtures and guide with reference contract checks and traceable dashboard evidence.
 -   Capability maturity reference with CI coverage, preview live-check limits and operational practices, linked from Enterprise, Platform, releases and the docs index.
 
+### Fixed
+
+-   **Clear search** in the Add Nodes panel is a named button that Tab reaches and Enter or Space presses. Before, only a mouse click on the icon cleared the search.
+
 ## [2.7.2] - 2026-12-24
 
 ### Added

@@ -11,6 +11,7 @@ import {
     Box,
     ClickAwayListener,
     Divider,
+    IconButton,
     InputAdornment,
     List,
     ListItemButton,
@@ -465,25 +466,25 @@ const AddNodes = ({ nodesData, isAgentCanvas, isHarnessCanvas, isEtlCanvas, buil
                                                 </InputAdornment>
                                             }
                                             endAdornment={
-                                                <InputAdornment
-                                                    position='end'
-                                                    sx={{
-                                                        cursor: 'pointer',
-                                                        color: theme.palette.grey[500],
-                                                        '&:hover': {
-                                                            color: theme.palette.grey[900]
-                                                        }
-                                                    }}
-                                                    title='Clear Search'
-                                                >
-                                                    <IconX
-                                                        stroke={1.5}
-                                                        size='1rem'
+                                                <InputAdornment position='end'>
+                                                    {/* nokey: React Flow cancels Space on the canvas page, which would stop it pressing this button */}
+                                                    <IconButton
+                                                        className='nokey'
+                                                        size='small'
+                                                        edge='end'
+                                                        title='Clear search'
+                                                        aria-label='Clear search'
                                                         onClick={() => filterSearch('')}
-                                                        style={{
-                                                            cursor: 'pointer'
+                                                        sx={{
+                                                            p: 0.5,
+                                                            color: theme.palette.grey[500],
+                                                            '&:hover': {
+                                                                color: theme.palette.grey[900]
+                                                            }
                                                         }}
-                                                    />
+                                                    >
+                                                        <IconX stroke={1.5} size='1rem' />
+                                                    </IconButton>
                                                 </InputAdornment>
                                             }
                                             aria-describedby='search-helper-text'
