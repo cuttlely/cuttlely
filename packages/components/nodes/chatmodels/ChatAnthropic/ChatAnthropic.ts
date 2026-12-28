@@ -10,10 +10,13 @@ import { parseOptionalNumber } from '../../../src/numberInput'
 
 // Models that take adaptive thinking and an effort level instead of a manual thinking budget
 const ADAPTIVE_THINKING_MODELS = [
+    'claude-fable-5-2',
     'claude-fable-5-1',
     'claude-fable-5',
+    'claude-opus-5-6',
     'claude-opus-5-5',
     'claude-opus-5',
+    'claude-sonnet-5-6',
     'claude-sonnet-5-5',
     'claude-sonnet-5',
     'claude-haiku-5-5',
@@ -21,6 +24,17 @@ const ADAPTIVE_THINKING_MODELS = [
     'claude-opus-4-7',
     'claude-opus-4-6',
     'claude-sonnet-4-6'
+]
+
+// These models reject both disabled thinking and manual thinking budgets.
+const ALWAYS_ON_THINKING_MODELS = [
+    'claude-fable-5',
+    'claude-fable-5-1',
+    'claude-fable-5-2',
+    'claude-opus-5-5',
+    'claude-opus-5-6',
+    'claude-sonnet-5-5',
+    'claude-sonnet-5-6'
 ]
 
 class ChatAnthropic_ChatModels implements INode {
@@ -215,7 +229,8 @@ class ChatAnthropic_ChatModels implements INode {
         const allowImageUploads = nodeData.inputs?.allowImageUploads as boolean
 
         const samplingSupported = supportsSamplingParams(modelName)
-        const thinkingEnabled = adaptiveThinking || extendedThinking
+        const alwaysOnThinking = ALWAYS_ON_THINKING_MODELS.includes(modelName)
+        const thinkingEnabled = alwaysOnThinking || adaptiveThinking || extendedThinking
 
         const obj: Partial<AnthropicInput> & BaseLLMParams & { anthropicApiKey?: string } = {
             modelName,
@@ -235,11 +250,11 @@ class ChatAnthropic_ChatModels implements INode {
         if (samplingSupported && topK) obj.topK = parseFloat(topK)
         if (cache) obj.cache = cache
 
-        if (adaptiveThinking) {
+        if (alwaysOnThinking || adaptiveThinking) {
             obj.thinking = {
                 type: 'adaptive'
             }
-            if (thinkingEffort) {
+            if (adaptiveThinking && thinkingEffort) {
                 obj.outputConfig = {
                     effort: thinkingEffort
                 }
