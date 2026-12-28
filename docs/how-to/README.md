@@ -2,6 +2,14 @@
 
 Step-by-step guides for building, installing, signing in and running Cuttlely. Each guide covers one task. The full docs index, with the reference pages, is the [Docs overview](../README.md).
 
+## New in 2.7.3
+
+-   Let signed-in team readers [change permitted dashboard filters](./dashflows.md#let-readers-change-filters). Publications stay frozen unless the publisher opts in; public links stay frozen.
+-   Search tested sources and edit exact parameters with [schema-aware card controls](./dashflows.md#build-with-a-wizard-a-visual-measure-or-sql).
+-   [Review GitHub copy clashes](./versioning.md#review-version-file-changes) before approving Version History copy recovery.
+-   Run the [self-serve enterprise renewal evaluation](./enterprise-evaluation.md) with synthetic PostgreSQL data and traceable dashboard evidence.
+-   Review [capability maturity and operational proof](../reference/capability-maturity.md), the [model catalog updates](../reference/model-list.md) and [fixes and dependency security updates](../../CHANGELOG.md).
+
 ## New in 2.7.2
 
 -   [Connect BigQuery or Databricks](./query-lab.md#connect-snowflake-salesforce-bigquery-or-databricks) in Query Lab. Live BigQuery and Databricks checks are outstanding.

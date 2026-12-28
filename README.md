@@ -28,10 +28,10 @@ Chromata is the scalable native agent harness at the foundation of Cuttlely 2.0.
 With Node.js **20 or newer** and **Docker installed and running**:
 
 ```bash
-npx cuttlely@2.7.2 start
+npx cuttlely@2.7.3 start
 ```
 
-Open [http://localhost:43117](http://localhost:43117). The npm CLI launches the same-version Docker image. Data stays in the `cuttlely-data` volume at `/var/cuttlely` inside the container. Run `npx cuttlely@2.7.2 logs`, open the one-time setup link, and enter your name, email and password to create the first account. Stop with `npx cuttlely@2.7.2 stop`; run the same `start` command to resume with your saved data. For first-owner setup from a password hash (`hash-password > owner.hash`), see the setup guide below.
+Open [http://localhost:43117](http://localhost:43117). The npm CLI launches the same-version Docker image. Data stays in the `cuttlely-data` volume at `/var/cuttlely` inside the container. Run `npx cuttlely@2.7.3 logs`, open the one-time setup link, and enter your name, email and password to create the first account. Stop with `npx cuttlely@2.7.3 stop`; run the same `start` command to resume with your saved data. For first-owner setup from a password hash (`hash-password > owner.hash`), see the setup guide below.
 
 [Setup details and container alternative](./docs/how-to/self-host.md) · [Try the GRASP sales dashboard](./docs/how-to/grasp-sales-demo.md)
 
@@ -69,6 +69,8 @@ npx cuttlely start
 Node 20+ and Docker
 
 [Get started in 10 minutes](https://cuttlely.com/quickstart/) · [Star on GitHub](https://github.com/cuttlely/cuttlely) · [Already have flows? Bring them over](https://cuttlely.com/flowise/)
+
+**2.7.3 adds opt-in interactive dashboards and schema-aware controls.** Let signed-in team readers [change permitted filters](./docs/how-to/dashflows.md#let-readers-change-filters) while public links stay frozen. Search tested sources and enter exact parameters with [schema-aware card controls](./docs/how-to/dashflows.md#build-with-a-wizard-a-visual-measure-or-sql). [Review GitHub copy clashes](./docs/how-to/versioning.md#review-version-file-changes) before resuming Version History copying. Run the [self-serve renewal evaluation](./docs/how-to/enterprise-evaluation.md) and review [capability maturity](./docs/reference/capability-maturity.md). The [model catalog](./docs/reference/model-list.md) adds Claude Opus 5.6 and Sonnet 5.6, refreshed OpenRouter prices and adaptive thinking support. [Other fixes and security updates](./CHANGELOG.md) cover Vertex AI global endpoints and four dependencies.
 
 **2.7.2 expands Query Lab and dashboard lifecycle controls.** [Connect BigQuery or Databricks](./docs/how-to/query-lab.md#connect-snowflake-salesforce-bigquery-or-databricks) in Query Lab; live BigQuery and Databricks checks are outstanding. Query Lab is easier to find and explains mapping, scopes and saving. [Archive, restore or permanently delete an archived dashboard](./docs/how-to/dashflows.md#archive-restore-and-permanently-delete-a-dashboard) in Studio or the [CLI](./docs/how-to/developer-cli.md#archive-restore-and-delete-a-dashboard). Open [Schedule in Settings on a saved harness canvas](./docs/how-to/harnesses.md#run-it-on-a-schedule). Bulk [Test pinned queries](./docs/how-to/pinned-queries.md#testing-all-pinned-queries-in-a-harness) can ask the saved Harness Prime model for missing sample dates, numbers and booleans before testing against PostgreSQL.
 
@@ -150,7 +152,7 @@ Node 20+ and Docker
 
 **1.7.6 improves imported agent teams and local user administration.** **Import & verify** chooses safe date, calendar and numeric samples for saved queries, and you can test an unpublished harness before its first Publish. **User Management** adds password reset links, Disable/Reactivate controls and **View team access**. Pending invitations show their real status and their team role can be changed without inviting the person again. [Import and verify](./docs/how-to/import-verify.md) · [Manage users and teams](./docs/how-to/users-without-authkit.md). [Model cost estimates](./docs/reference/model-list.md) include the current Together AI Kimi K3 standard rates.
 
-Latest stable is **2.7.2**. Pin image `2.7.2` or install `cuttlely@2.7.2`. [2.7.2 release notes](https://github.com/cuttlely/cuttlely/releases/tag/v2.7.2) · [Changelog](./CHANGELOG.md).
+Latest stable is **2.7.3**. Pin image `2.7.3` or install `cuttlely@2.7.3`. [2.7.3 release notes](https://github.com/cuttlely/cuttlely/releases/tag/v2.7.3) · [Changelog](./CHANGELOG.md).
 
 **1.7.0 is a security-exception release. If you're upgrading from an earlier version, it needs action.** Back up the database, encryption key and settings, then read [operator onboarding and recovery](./docs/how-to/instance-operator.md) before you deploy, so you don't lock yourself out of browser administration. The full checklist, including the host-log claim, `CUTTLELY_INSTANCE_OPERATOR`, and access-key enforcement staying off by default, is in [Upgrade warnings](./docs/upgrading.md) (section "1.7.0 security-exception upgrade") and the [changelog](./CHANGELOG.md). The setup code creates only the first account, and only when local sign-in is already on at the host (Docker and `npx cuttlely start` turn this on by default). It cannot configure the service, and it does not designate the instance operator. [Sign in](./docs/how-to/sign-in.md) · [Your first 10 minutes](#your-first-10-minutes).
 

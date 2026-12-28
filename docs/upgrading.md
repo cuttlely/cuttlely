@@ -6,6 +6,18 @@ Read the release's entry in the [changelog](../CHANGELOG.md) first. Anything you
 
 On the starting page after an in-place restart, liveness can already answer 200 while sign-in and `/api` still answer 503. Wait for startup to finish before signing in or calling the API.
 
+## Upgrading to 2.7.3
+
+Upgrade the server. Existing harnesses keep their saved settings, selected model IDs and specialist relation scopes. Query Lab remains optional and off unless enabled.
+
+Existing dashboard publications stay frozen unless a publisher explicitly enables [reader filters](./how-to/dashflows.md#let-readers-change-filters). Interactive filters are available only for signed-in team publications; public links stay frozen, including after password unlock. Define and test filters, refresh the saved draft and republish to opt in. Older snapshots need a refresh before their first interactive publication. Reader selections are temporary and do not change saved defaults. CSV export uses the published snapshot; reset filtered cards before exporting. Saving tested filter defaults also requires refresh and republish.
+
+Both card editors use [schema-aware source and parameter controls](./how-to/dashflows.md#build-with-a-wizard-a-visual-measure-or-sql). Review any fields or parameters marked invalid when a source changes. Use quoted digit strings in Exact parameters (JSON) for numbers whose spelling would change during JSON parsing.
+
+If Version History copying stops on a proven version-file clash, [review the comparison](./how-to/versioning.md#review-version-file-changes) and explicitly acknowledge replacements or removals before retrying. Upgrading alone does not approve overwrites.
+
+The [model catalog](./reference/model-list.md) adds Claude Opus 5.6 and Sonnet 5.6 and updates OpenRouter prices. Always-on thinking Claude models use adaptive thinking and ignore saved manual thinking budgets; explicit effort still requires Adaptive Thinking to be enabled. For newer Claude models in Vertex AI, a blank Region uses the global endpoint; an explicit Region still takes precedence.
+
 ## Upgrading to 2.7.2
 
 Upgrade the server. Existing harnesses keep their settings, models and specialist scopes. [Query Lab](./how-to/query-lab.md) stays optional and off unless enabled. Browsing table metadata without AI still works; a workspace assistant remains separate from the relations a specialist may read.

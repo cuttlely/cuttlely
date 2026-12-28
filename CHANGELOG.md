@@ -4,6 +4,8 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [2.7.3] - Unreleased
+
 ### Added
 
 -   Opt-in interactive Dashflows for signed-in team publications: typed dashboard and card filters, inclusive date ranges, temporary reader selections, explicit freshness and refresh controls, prior-result labels and displayed-result evidence. Published rows keep their default labels through unavailable responses, failed updates and republish conflicts. Invalid text or number drafts preserve submitted updates. Cancel and Escape discard unapplied edits while preserving the last applied selection and active updates. Each manual Apply closes evidence for the previous result. Builders can test filters and save server-resolved defaults before refreshing and republishing. Publications remain frozen by default, public links remain frozen, and CSV export reflects the published snapshot (#663).
@@ -21,6 +23,13 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 -   Vertex AI chat nodes with Region left blank use the global endpoint for newer Claude models, including custom model names. Older regional Claude models keep the provider default, and explicit Region selections take precedence.
 -   Version History GitHub copying offers explicit review and comparison of proven version-file clashes, with final queued outcomes and overwrite acknowledgement before copying resumes (#774). Foreign files remain protected. The duplicate-message fix (#772) first ships in this release.
+
+### Security
+
+-   Update `mysql2` from 3.24.5 to 3.25.0 for [GHSA-f763-mv98-7rv9](https://github.com/advisories/GHSA-f763-mv98-7rv9).
+-   Update `axios` from 1.20.0 to 1.22.0 for [GHSA-6746-99mh-37fc](https://github.com/advisories/GHSA-6746-99mh-37fc) and [GHSA-26pv-57r2-4g6r](https://github.com/advisories/GHSA-26pv-57r2-4g6r).
+-   Update `papaparse` from 5.4.1 to 5.7.1 for [GHSA-2m3w-6mh6-8j3w](https://github.com/advisories/GHSA-2m3w-6mh6-8j3w).
+-   Update `sanitize-html` from 2.18.1 to 2.18.2 for [GHSA-8g6g-w2rq-xcmc](https://github.com/advisories/GHSA-8g6g-w2rq-xcmc).
 
 ## [2.7.2] - 2026-12-24
 

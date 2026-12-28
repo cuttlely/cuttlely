@@ -28,10 +28,10 @@ Chromata は、Cuttlely 2.0.0 以降の基盤となるスケーラブルなネ�
 Node.js **20 以降**と、**インストール済みで起動中の Docker** が必要です。
 
 ```bash
-npx cuttlely@2.7.2 start
+npx cuttlely@2.7.3 start
 ```
 
-[http://localhost:43117](http://localhost:43117) を開きます。npm CLI は同じバージョンの Docker イメージを起動します。データは `cuttlely-data` ボリュームに保存され、コンテナー内では `/var/cuttlely` にあります。`npx cuttlely@2.7.2 logs` を実行し、一回限りのセットアップリンクを開いて、名前、メールアドレス、パスワードを入力すると、最初のアカウントを作成できます。停止するには `npx cuttlely@2.7.2 stop` を実行します。同じ `start` コマンドを再実行すると、保存したデータで再開できます。パスワードハッシュ（`hash-password > owner.hash`）を使う最初のオーナーの設定は、以下の設定ガイドを参照してください。
+[http://localhost:43117](http://localhost:43117) を開きます。npm CLI は同じバージョンの Docker イメージを起動します。データは `cuttlely-data` ボリュームに保存され、コンテナー内では `/var/cuttlely` にあります。`npx cuttlely@2.7.3 logs` を実行し、一回限りのセットアップリンクを開いて、名前、メールアドレス、パスワードを入力すると、最初のアカウントを作成できます。停止するには `npx cuttlely@2.7.3 stop` を実行します。同じ `start` コマンドを再実行すると、保存したデータで再開できます。パスワードハッシュ（`hash-password > owner.hash`）を使う最初のオーナーの設定は、以下の設定ガイドを参照してください。
 
 [設定の詳細とコンテナーでの起動方法（英語）](./docs/how-to/self-host.md) · [GRASP の営業ダッシュボードを試す（英語）](./docs/how-to/grasp-sales-demo.md)
 
@@ -69,6 +69,8 @@ npx cuttlely start
 Node 20+ と Docker
 
 [10 分で始める](https://cuttlely.com/quickstart/) · [GitHub でスターを付ける](https://github.com/cuttlely/cuttlely) · [フローをお持ちですか？持ち込めます](https://cuttlely.com/flowise/)
+
+**2.7.3 では任意で有効にする対話型ダッシュボードとスキーマに対応した操作を追加します。** サインイン済みのチーム閲覧者は[許可されたフィルターを変更](./docs/how-to/dashflows.md#let-readers-change-filters)でき、公開リンクは固定のままです。[スキーマに対応したカード設定](./docs/how-to/dashflows.md#build-with-a-wizard-a-visual-measure-or-sql)でテスト済みソースを検索し、正確な数値パラメーターを入力できます。Version History のコピーを再開する前に [GitHub コピーの競合を確認](./docs/how-to/versioning.md#review-version-file-changes)できます。[セルフサービスの更新リスク評価](./docs/how-to/enterprise-evaluation.md)を実行し、[機能の成熟度](./docs/reference/capability-maturity.md)を確認できます。[モデルカタログ](./docs/reference/model-list.md)には Claude Opus 5.6 と Sonnet 5.6、更新された OpenRouter 料金、適応型思考の対応を追加します。[その他の修正とセキュリティ更新](./CHANGELOG.md)には Vertex AI のグローバルエンドポイントと 4 つの依存パッケージが含まれます。
 
 **2.7.2 では Query Lab とダッシュボードのライフサイクル操作を拡張します。** Query Lab で [BigQuery または Databricks に接続](./docs/how-to/query-lab.md#connect-snowflake-salesforce-bigquery-or-databricks)できますが、両方の実環境での検証は未完了です。Query Lab を見つけやすくし、マッピング、スコープ、保存の手順を説明します。[ダッシュボードをアーカイブ、復元し、アーカイブ後に完全削除](./docs/how-to/dashflows.md#archive-restore-and-permanently-delete-a-dashboard)できます。Studio または [CLI](./docs/how-to/developer-cli.md#archive-restore-and-delete-a-dashboard) で操作します。保存済みのハーネスキャンバスの [Settings から Schedule を開けます](./docs/how-to/harnesses.md#run-it-on-a-schedule)。[固定クエリの一括テスト](./docs/how-to/pinned-queries.md#testing-all-pinned-queries-in-a-harness)では、PostgreSQL でのテスト前に、保存済みの Harness Prime モデルへ不足する日付、数値、真偽値のサンプルを依頼できます。
 
@@ -150,7 +152,7 @@ Node 20+ と Docker
 
 **1.7.6 では、インポートしたエージェントチームの検証とローカルユーザーの管理を改善しました。** **Import & verify** は保存済みクエリの日付・期間・数値のテスト値を安全に選び、未公開の harness は最初の Publish 前に試せます。**User Management** にはパスワード再設定リンク、Disable/Reactivate、**View team access** が加わりました。保留中の招待は正しい状態で表示され、再招待せずにチームのロールを変更できます。[インポートと検証](./docs/how-to/import-verify.md) · [ユーザーとチームの管理](./docs/how-to/users-without-authkit.md)。 [モデルの費用見積もり](./docs/reference/model-list.md)には Together AI Kimi K3 の現在の標準料金を反映しました。
 
-最新の安定版は **2.7.2** です。イメージ `2.7.2` を指定するか、`cuttlely@2.7.2` をインストールしてください。[2.7.2 のリリースノート](https://github.com/cuttlely/cuttlely/releases/tag/v2.7.2) · [変更履歴](./CHANGELOG.md)。
+最新の安定版は **2.7.3** です。イメージ `2.7.3` を指定するか、`cuttlely@2.7.3` をインストールしてください。[2.7.3 のリリースノート](https://github.com/cuttlely/cuttlely/releases/tag/v2.7.3) · [変更履歴](./CHANGELOG.md)。
 
 **1.7.0 はセキュリティ例外リリースです。以前のバージョンからアップグレードする場合は、作業が必要です。** データベース、暗号化キー、設定をバックアップし、ブラウザー管理から締め出されないように、デプロイ前に[オペレーターの指定と復旧](./docs/how-to/instance-operator.md)を読んでください。ホストログのワンタイムコードによる申請、`CUTTLELY_INSTANCE_OPERATOR`、アクセスキーの適用が既定でオフのままであることなど、チェックリストの全体は[アップグレード時の注意](./docs/upgrading.md)（「1.7.0 security-exception upgrade」の節）と[変更履歴](./CHANGELOG.md)にあります。セットアップコードが作成するのは最初のアカウントだけで、ホスト側のローカルサインインがあらかじめオンになっている必要があります（Docker と `npx cuttlely start` は既定でオンにします）。このコードでサービスを設定したり、インスタンスオペレーターを指定したりはできません。[サインイン](./docs/how-to/sign-in.md) · [最初の 10 分](#your-first-10-minutes)。
 
