@@ -15,7 +15,12 @@ const listGithubBranches = (body) => client.post('/flow-versions/github/branches
 const createGithubRepo = (body) => client.post('/flow-versions/github/repos/new', body)
 const connectGithub = (body) => client.put('/flow-versions/github', body)
 const disconnectGithub = () => client.delete('/flow-versions/github')
-const syncGithub = (reviewId) => client.post('/flow-versions/github/push', reviewId ? { reviewId } : undefined)
+const syncGithub = (reviewId, acknowledgeOverwrite) =>
+    client.post(
+        '/flow-versions/github/push',
+        reviewId ? { reviewId, ...(acknowledgeOverwrite === true ? { acknowledgeOverwrite: true } : {}) } : undefined
+    )
+const getGithubReviewFile = (reviewId, file) => client.get('/flow-versions/github/review', { params: { reviewId, file } })
 const setEnvironment = (environment, environments) =>
     client.put('/flow-versions/environment', environments ? { environment, environments } : { environment })
 
@@ -46,6 +51,7 @@ export default {
     connectGithub,
     disconnectGithub,
     syncGithub,
+    getGithubReviewFile,
     setEnvironment,
     listIncoming,
     getIncoming,

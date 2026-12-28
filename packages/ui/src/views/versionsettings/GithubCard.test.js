@@ -1,7 +1,12 @@
-jest.mock('@/api/flowVersions', () => ({ __esModule: true, default: { getGithub: jest.fn(), listIncoming: jest.fn() } }))
+jest.mock('@/api/flowVersions', () => ({
+    __esModule: true,
+    default: { getGithub: jest.fn(), listIncoming: jest.fn(), syncGithub: jest.fn(), getGithubReviewFile: jest.fn() }
+}))
 jest.mock('@/api/credentials', () => ({ __esModule: true, default: { getCredentialsByName: jest.fn() } }))
 
 import { createElement } from 'react'
+import TestRenderer, { act } from 'react-test-renderer'
+import flowVersionsApi from '@/api/flowVersions'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
 import { ThemeProvider, createTheme } from '@mui/material/styles'
@@ -294,4 +299,170 @@ test('review lists both actions only for a stopped copy and avoids duplicate err
     expect(html).toContain('Approve and resume copying')
     expect(html).not.toContain(stopped.message)
     expect(wrap({ ...stopped, recovery, role: 'read' })).not.toContain('Approve and resume copying')
+})
+
+const replacement = {
+    file: 'flows/one/nodes/analyst.json',
+    reason: 'not-owned',
+    modeOnly: false,
+    unchanged: false,
+    versions: 2,
+    github: { sha: 'a', mode: '100644' },
+    server: { sha: 'b', mode: '100644' }
+}
+const reviewStatus = (extra = {}) =>
+    status({
+        role: 'copy',
+        state: 'stopped',
+        message: 'GitHub copy paused for review',
+        recovery: {
+            reviewId: 'a'.repeat(64),
+            remote: 'abc12345',
+            local: 'def12345',
+            restore: [],
+            keepDeleted: [],
+            replace: [replacement],
+            remove: []
+        },
+        ...extra
+    })
+
+test('replacement and removal groups show final outcomes, reason labels and publisher guidance', () => {
+    const current = reviewStatus()
+    current.recovery.remove = [{ ...replacement, file: 'flows/two/edges.json', reason: 'changed-on-github', server: null, versions: 1 }]
+    current.recovery.replace.push({ ...replacement, file: 'flows/three/layout.json', modeOnly: true, unchanged: true })
+    const html = wrap(current)
+    expect(html).toContain('GitHub has version files this copy would change')
+    expect(html).toContain('Review version file changes (3)')
+    expect(html).toContain('Replace on GitHub with this server&#x27;s version')
+    expect(html).toContain('Remove from GitHub')
+    expect(html).toContain('Not written by this server')
+    expect(html).toContain('Changed on GitHub since this server&#x27;s copy')
+    expect(html).toContain('File mode only')
+    expect(html).toContain('Changed by 2 queued versions. The result after the last one is shown.')
+    expect(html).toContain('Ends with the content GitHub has now. This server becomes the file&#x27;s publisher.')
+    expect(html).toContain('cannot resume it')
+    expect(html).not.toContain('ask for the same review')
+    expect(html).toContain(`/blob/abc12345/${replacement.file}`)
+    expect(html.match(/GitHub copy paused for review/g)).toHaveLength(1)
+    expect(html).toMatch(/<details[^>]*>/)
+    expect(html).not.toMatch(/<details[^>]* open/)
+    expect(html.indexOf('Approve and resume copying')).toBeGreaterThan(html.indexOf('<details'))
+    expect(html.indexOf('Approve and resume copying')).toBeLessThan(html.indexOf('</details>'))
+})
+
+const namedButton = (renderer, name) => renderer.root.findAll((node) => node.type === 'button' && node.children.includes(name))[0]
+const renderedText = (renderer) =>
+    renderer.root
+        .findAll((node) => typeof node.children?.[0] === 'string')
+        .map((node) => node.children.filter((child) => typeof child === 'string').join(''))
+        .join('\n')
+
+async function mountReview(current) {
+    flowVersionsApi.getGithub.mockResolvedValue({ data: current })
+    let renderer
+    await act(async () => {
+        renderer = TestRenderer.create(
+            createElement(
+                MemoryRouter,
+                null,
+                createElement(ThemeProvider, { theme: createTheme() }, createElement(GithubCard, { initialStatus: current }))
+            )
+        )
+    })
+    return renderer
+}
+
+describe('GitHub review interactions', () => {
+    beforeEach(() => {
+        jest.clearAllMocks()
+        jest.spyOn(console, 'error').mockImplementation((...args) => {
+            const message = args.map(String).join(' ')
+            if (
+                !message.includes('Function components cannot be given refs') &&
+                !message.includes('Detected multiple renderers concurrently rendering the same context provider')
+            )
+                throw new Error(message)
+        })
+    })
+    afterEach(() => console.error.mockRestore())
+
+    test.each(['replace', 'remove', 'missing', 'legacy'])('approval acknowledges only rendered overwrites (%s)', async (kind) => {
+        const current = reviewStatus()
+        if (kind === 'remove') {
+            current.recovery.replace = []
+            current.recovery.remove = [{ ...replacement, server: null }]
+        }
+        if (kind === 'missing' || kind === 'legacy') {
+            current.recovery.replace = []
+            current.recovery.restore = ['flows/one/edges.json']
+            if (kind === 'legacy') {
+                delete current.recovery.replace
+                delete current.recovery.remove
+            }
+        }
+        const next = reviewStatus({ message: 'New review after approval' })
+        next.recovery.reviewId = 'b'.repeat(64)
+        flowVersionsApi.syncGithub.mockResolvedValue({ data: next })
+        const renderer = await mountReview(current)
+        const approve = namedButton(renderer, 'Approve and resume copying')
+        let parent = approve.parent
+        while (parent && parent.type !== 'details') parent = parent.parent
+        expect(parent).toBeTruthy()
+        expect(parent.props.open).not.toBe(true)
+        await act(async () => approve.props.onClick())
+        expect(flowVersionsApi.syncGithub).toHaveBeenCalledWith(current.recovery.reviewId, ['replace', 'remove'].includes(kind))
+        expect(renderedText(renderer)).toContain('New review after approval')
+        await act(async () => renderer.unmount())
+    })
+
+    test('Try again supplies no approval', async () => {
+        const current = reviewStatus()
+        flowVersionsApi.syncGithub.mockResolvedValue({ data: current })
+        const renderer = await mountReview(current)
+        const retry = renderer.root.findAll(
+            (node) => node.type === 'button' && node.children.some((child) => typeof child === 'string' && /try again/i.test(child))
+        )[0]
+        await act(async () => retry.props.onClick())
+        expect(flowVersionsApi.syncGithub).toHaveBeenCalledWith(undefined, undefined)
+        await act(async () => renderer.unmount())
+    })
+
+    test('409 reload message is shown and status is reloaded', async () => {
+        const current = reviewStatus()
+        const message =
+            'This review replaces or removes version files on GitHub. Reload this page to review those changes, then approve. Nothing was changed on GitHub.'
+        flowVersionsApi.syncGithub.mockRejectedValue({ response: { status: 409, data: { message } } })
+        const renderer = await mountReview(current)
+        const before = flowVersionsApi.getGithub.mock.calls.length
+        await act(async () => namedButton(renderer, 'Approve and resume copying').props.onClick())
+        expect(renderedText(renderer)).toContain(message)
+        expect(flowVersionsApi.getGithub.mock.calls.length).toBeGreaterThan(before)
+        expect(namedButton(renderer, 'Approve and resume copying')).toBeTruthy()
+        await act(async () => renderer.unmount())
+    })
+
+    test.each(['text', 'binary', 'large', 'removed'])('Compare renders two labelled text blocks (%s)', async (kind) => {
+        const current = reviewStatus()
+        const text = '<script>synthetic</script>'
+        const github = { text, binary: kind === 'binary', truncated: kind === 'large' }
+        flowVersionsApi.getGithubReviewFile.mockResolvedValue({
+            data: {
+                file: replacement.file,
+                github,
+                server: kind === 'removed' ? null : { text: 'Final queued version', binary: false, truncated: false }
+            }
+        })
+        const renderer = await mountReview(current)
+        await act(async () => namedButton(renderer, 'Compare').props.onClick())
+        expect(flowVersionsApi.getGithubReviewFile).toHaveBeenCalledWith(current.recovery.reviewId, replacement.file)
+        const blocks = renderer.root.findAllByType('pre')
+        expect(blocks).toHaveLength(2)
+        expect(renderedText(renderer)).toContain('On GitHub')
+        expect(renderedText(renderer)).toContain('On this server')
+        expect(blocks[0].children).toEqual([kind === 'binary' ? 'Not text' : kind === 'large' ? 'Too large to show' : text])
+        expect(renderer.root.findAllByType('script')).toHaveLength(0)
+        expect(blocks[1].children).toEqual([kind === 'removed' ? 'Removed' : 'Final queued version'])
+        await act(async () => renderer.unmount())
+    })
 })

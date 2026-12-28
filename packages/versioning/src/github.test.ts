@@ -740,7 +740,14 @@ describe('copying history to a repository', () => {
         )
         await flushVersions()
         const matching = plainGit(versionsDir(), 'show', `HEAD:${file}`)
-        foreignCommit(bare, path.join(tmp, 'exact-match-owned'), 'main', { [file]: matching })
+        foreignCommit(bare, path.join(tmp, 'exact-match-owned'), 'main', {
+            [file]: matching,
+            [file.replace(/nodes\/[^/]+$/, 'flow.json')]: plainGit(
+                versionsDir(),
+                'show',
+                `HEAD:${file.replace(/nodes\/[^/]+$/, 'flow.json')}`
+            )
+        })
 
         sync = makeSync()
         setGithubForTests(sync)
@@ -766,6 +773,12 @@ describe('copying history to a repository', () => {
         expect(stopped.message).toContain('never overwrites GitHub')
         expect(bareMain(bare)).toBe(matched)
         expect(bareFile(bare, matched, file)).toBe(matching)
+        expect(stopped.recovery!.replace).toEqual([expect.objectContaining({ file, reason: 'not-owned' })])
+        expect(stopped.message).not.toContain('Move that file')
+        expect((await sync.tryNow()).state).toBe('stopped')
+        expect((await sync.tryNow(stopped.recovery!.reviewId, true)).state).toBe('up-to-date')
+        expect(ownedPathRecords()[0].paths).toContain(file)
+        expectFastForwardOnly()
     })
 
     test('an exact-match GitHub path stays GitHub-owned across Disconnect and Connect', async () => {
@@ -781,7 +794,14 @@ describe('copying history to a repository', () => {
         )
         await flushVersions()
         const matching = plainGit(versionsDir(), 'show', `HEAD:${file}`)
-        foreignCommit(bare, path.join(tmp, 'exact-match-reconnect'), 'main', { [file]: matching })
+        foreignCommit(bare, path.join(tmp, 'exact-match-reconnect'), 'main', {
+            [file]: matching,
+            [file.replace(/nodes\/[^/]+$/, 'flow.json')]: plainGit(
+                versionsDir(),
+                'show',
+                `HEAD:${file.replace(/nodes\/[^/]+$/, 'flow.json')}`
+            )
+        })
         await sync.connect({ repo: `file://${bare}`, token: TOKEN }, WS)
         const matched = bareMain(bare)!
         expect(bareFile(bare, matched, file)).toBe(matching)
@@ -805,6 +825,12 @@ describe('copying history to a repository', () => {
         expect(stopped.message).toContain('never overwrites GitHub')
         expect(bareMain(bare)).toBe(matched)
         expect(bareFile(bare, matched, file)).toBe(matching)
+        expect(stopped.recovery!.replace).toEqual([expect.objectContaining({ file, reason: 'not-owned' })])
+        expect(stopped.message).not.toContain('Move that file')
+        expect((await sync.tryNow()).state).toBe('stopped')
+        expect((await sync.tryNow(stopped.recovery!.reviewId, true)).state).toBe('up-to-date')
+        expect(ownedPathRecords()[0].paths).toContain(file)
+        expectFastForwardOnly()
     })
 
     test.each([
@@ -855,6 +881,22 @@ describe('copying history to a repository', () => {
         expect(stopped.message).toContain('never overwrites GitHub')
         expect(bareMain(bare)).toBe(beforeDeletion)
         expect(bareFile(bare, beforeDeletion, `${folder}/flow.json`)).toContain(other)
+        expect(stopped.recovery!.remove.map((row) => row.file).sort()).toEqual(Object.keys(matching).sort())
+        const record = scopeRefs()
+        for (const ack of [undefined, false]) {
+            const calls = gitCalls.length
+            await expect(sync.tryNow(stopped.recovery!.reviewId, ack)).rejects.toMatchObject({ status: 409, message: REVIEW_RELOAD })
+            expect(gitCalls).toHaveLength(calls)
+            expect(scopeRefs()).toBe(record)
+            expect(bareMain(bare)).toBe(beforeDeletion)
+            expect((await sync.status()).recovery!.reviewId).toBe(stopped.recovery!.reviewId)
+        }
+        expect((await sync.tryNow(stopped.recovery!.reviewId, true)).state).toBe('up-to-date')
+        expect(bareFile(bare, bareMain(bare)!, 'README.md')).toBeTruthy()
+        expect(
+            execFileSync('git', ['--git-dir', bare, 'ls-tree', '-r', '--name-only', 'main'], { encoding: 'utf8', env: cleanEnv() })
+        ).not.toContain(folder)
+        expectFastForwardOnly()
     })
 
     test('a file added on GitHub after a copy stays, and the next version is added on top', async () => {
@@ -1047,18 +1089,16 @@ describe('copying history to a repository', () => {
         await save('Two')
 
         const pushes = gitCalls.filter((call) => call.args[0] === 'push').length
-        await expect(sync.connect({ repo: `file://${duplicate}`, token: TOKEN }, WS)).rejects.toMatchObject({
-            status: 409,
-            message: expect.stringContaining(file)
-        })
+        const stopped = await sync.connect({ repo: `file://${duplicate}`, token: TOKEN }, WS)
+        expect(stopped.state).toBe('stopped')
+        expect(stopped.recovery!.replace[0].reason).toBe('not-owned')
         expect(gitCalls.filter((call) => call.args[0] === 'push')).toHaveLength(pushes)
         expect(bareMain(duplicate)).toBe(first)
         expect(bareFile(duplicate, first, file)).toBe(before)
-        expect((await sync.status()).connected).toBe(false)
-
-        expect(await sync.connect({ repo: `file://${bare}`, token: TOKEN }, WS)).toMatchObject({ state: 'up-to-date' })
-        expect(bareMain(bare)).toBe(plainGit(versionsDir(), 'rev-parse', 'HEAD').trim())
-        expect(bareGrep(bare, bareMain(bare)!, 'Two')).toContain('flows/')
+        expect((await sync.status()).connected).toBe(true)
+        expect((await sync.tryNow(stopped.recovery!.reviewId, true)).state).toBe('up-to-date')
+        expect(bareFile(duplicate, bareMain(duplicate)!, file)).toContain('Two')
+        expectFastForwardOnly()
     })
 
     test('a duplicated publish branch scope cannot claim and replace existing version files', async () => {
@@ -1082,14 +1122,16 @@ describe('copying history to a repository', () => {
         await sync.setEnvironment('dev', onPreview)
 
         const pushes = gitCalls.filter((call) => call.args[0] === 'push').length
-        await expect(sync.connect({ repo: `file://${bare}`, token: TOKEN }, WS)).rejects.toMatchObject({
-            status: 409,
-            message: expect.stringContaining(file)
-        })
+        const stopped = await sync.connect({ repo: `file://${bare}`, token: TOKEN }, WS)
+        expect(stopped.state).toBe('stopped')
+        expect(stopped.recovery!.replace[0].reason).toBe('not-owned')
         expect(gitCalls.filter((call) => call.args[0] === 'push')).toHaveLength(pushes)
         expect(bareRef(bare, 'refs/heads/preview')).toBe(first)
         expect(bareFile(bare, first, file)).toBe(before)
-        expect((await sync.status()).connected).toBe(false)
+        expect((await sync.status()).connected).toBe(true)
+        expect((await sync.tryNow(stopped.recovery!.reviewId, true)).state).toBe('up-to-date')
+        expect(bareFile(bare, bareRef(bare, 'refs/heads/preview')!, file)).toContain('Two')
+        expectFastForwardOnly()
     })
 
     test('the latest-copy record for one repository does not block a different repository', async () => {
@@ -1135,6 +1177,10 @@ describe('copying history to a repository', () => {
         expect(status.message).toContain('never overwrites GitHub')
         expect(bareMain(bare)).toBe(changed)
         expect(bareMode(bare, changed, file)).toBe('100755')
+        expect(status.recovery!.replace).toEqual([expect.objectContaining({ file, reason: 'changed-on-github', modeOnly: true })])
+        expect((await sync.tryNow(status.recovery!.reviewId, true)).state).toBe('up-to-date')
+        expect(bareMode(bare, bareMain(bare)!, file)).toBe('100644')
+        expectFastForwardOnly()
     })
 
     test('a mode-only GitHub change to a copied version file stops a grafted copy', async () => {
@@ -1162,10 +1208,14 @@ describe('copying history to a repository', () => {
         const status = await sync.status()
         expect(status.state).toBe('stopped')
         expect(status.message).toContain(file)
-        expect(status.message).toContain('already has')
-        expect(status.message).toContain('Move that file')
+        expect(status.message).toContain('has a different')
+        expect(status.message).not.toContain('Move that file')
         expect(bareMain(bare)).toBe(changed)
         expect(bareMode(bare, changed, file)).toBe('100755')
+        expect(status.recovery!.replace).toEqual([expect.objectContaining({ file, reason: 'changed-on-github', modeOnly: true })])
+        expect((await sync.tryNow(status.recovery!.reviewId, true)).state).toBe('up-to-date')
+        expect(bareMode(bare, bareMain(bare)!, file)).toBe('100644')
+        expectFastForwardOnly()
     })
 
     test.each([
@@ -1210,6 +1260,7 @@ describe('copying history to a repository', () => {
         await save('Three')
         await settle()
         expect((await sync.status()).state).toBe('up-to-date')
+        expectFastForwardOnly()
     })
 
     test.each(['local', 'remote', 'edited file'])('review becomes stale after a %s change', async (change) => {
@@ -1269,6 +1320,7 @@ describe('copying history to a repository', () => {
         expect((await sync.tryNow(status.recovery!.reviewId)).state).toBe('up-to-date')
         expect(ownedPathRecords()[0].paths.some((entry) => entry.startsWith(folder + '/'))).toBe(false)
         expect(bareMode(bare, bareMain(bare)!, folder + '/edges.json')).toBe('')
+        expectFastForwardOnly()
     })
 
     test.each([
@@ -4209,4 +4261,648 @@ describe('durable GitHub tip records', () => {
         expect(bareRef(bare, `${nextGraft}^`)).toBe(firstGraft)
         expect(refOf(versionsDir(), 'refs/versions/github-remote')).toBe(nextGraft)
     })
+})
+
+// R14: node identifiers may begin with a hyphen.
+test('version proof accepts a leading hyphen and rejects a leading dot', async () => {
+    const data = flow('One')
+    data.nodes[0].id = '-analyst'
+    await recordFlowVersion({ id: ID, name: 'Bakery helper', type: 'CHATFLOW', flowData: JSON.stringify(data) }, { lookupCredentials })
+    const folder = flowFolderName({ id: ID, name: 'Bakery helper' })
+    expect(Object.keys(versionFiles(versionsDir()))).toContain(`flows/${folder}/nodes/-analyst.json`)
+    const internal = sync as any
+    expect(await internal.versionFileProof('HEAD', folder, 'nodes/-analyst.json', new Map())).toBe(true)
+    expect(await internal.versionFileProof('HEAD', folder, 'nodes/.analyst.json', new Map())).toBe(false)
+})
+
+const REVIEW_STALE = 'This review is no longer current. Try again to check GitHub.'
+const REVIEW_RELOAD =
+    'This review replaces or removes version files on GitHub. Reload this page to review those changes, then approve. Nothing was changed on GitHub.'
+const proofFolder = () => flowFolderName({ id: ID, name: 'Bakery helper' })
+const nodeFile = () => `flows/${proofFolder()}/nodes/harnessChief_0.json`
+
+async function queueVersion(text: string, data = flow(text)) {
+    setGithubForTests(null)
+    await recordFlowVersion({ id: ID, name: 'Bakery helper', type: 'CHATFLOW', flowData: JSON.stringify(data) }, { lookupCredentials })
+    await flushVersions()
+    setGithubForTests(sync)
+}
+
+async function changedReview(text = 'GitHub edit') {
+    await save('One')
+    await sync.connect({ repo: `file://${bare}`, token: TOKEN }, WS)
+    sync.stop()
+    const file = nodeFile()
+    const changed = commitGithubChange(
+        bare,
+        path.join(tmp, 'review-edit'),
+        (work) => {
+            const full = path.join(work, file)
+            const node = JSON.parse(fs.readFileSync(full, 'utf8'))
+            node.data.inputs.instructions = text
+            fs.writeFileSync(full, JSON.stringify(node))
+        },
+        'Edit version on GitHub'
+    )
+    await queueVersion('Two')
+    return { file, changed }
+}
+
+function scopeRefs() {
+    return plainGit(
+        versionsDir(),
+        'for-each-ref',
+        '--format=%(refname) %(objectname)',
+        'refs/versions/github-owned',
+        'refs/versions/github-latest'
+    )
+}
+
+describe('whole-range GitHub version-file review', () => {
+    test.each([undefined, false])('unacknowledged replacement (%s) consumes nothing and the same id can be approved', async (ack) => {
+        const { file, changed } = await changedReview()
+        const stopped = await sync.tryNow()
+        const review = stopped.recovery!
+        expect(review.restore).toEqual([])
+        expect(review.keepDeleted).toEqual([])
+        expect(review.replace).toEqual([expect.objectContaining({ file, reason: 'changed-on-github' })])
+        const refs = scopeRefs()
+        const snapshot = bareLog(bare)
+        const calls = gitCalls.length
+        const run = jest.spyOn(sync as any, 'syncBody')
+        await expect(sync.tryNow('0'.repeat(64))).rejects.toMatchObject({ status: 409, message: REVIEW_STALE })
+        await expect(sync.tryNow(review.reviewId, ack)).rejects.toMatchObject({ status: 409, message: REVIEW_RELOAD })
+        expect(run).not.toHaveBeenCalled()
+        expect(gitCalls).toHaveLength(calls)
+        expect(scopeRefs()).toBe(refs)
+        expect(bareLog(bare)).toBe(snapshot)
+        expect(bareMain(bare)).toBe(changed)
+        expect(await sync.status()).toMatchObject({ state: 'stopped', message: stopped.message, recovery: { reviewId: review.reviewId } })
+        expect((await sync.tryNow(review.reviewId, true)).state).toBe('up-to-date')
+        expect(bareFile(bare, bareMain(bare)!, file)).toContain('Two')
+        expect(bareFile(bare, changed, file)).toContain('GitHub edit')
+        expect(ownedPathRecords()[0].paths).toContain(file)
+        await expect(sync.tryNow(review.reviewId, true)).rejects.toMatchObject({ status: 409, message: REVIEW_STALE })
+        expectFastForwardOnly()
+    })
+
+    test.each(['replace twice', 'replace then remove', 'remove then recreate', 'remove then same'])(
+        '%s shows and lands the final result',
+        async (action) => {
+            const { file, changed } = await changedReview()
+            if (action.startsWith('remove')) {
+                await queueVersion('removed', { nodes: [], edges: [] })
+                // Keep exactly two queued versions: discard the earlier queued save.
+                const before = plainGit(versionsDir(), 'rev-parse', 'HEAD~2').trim()
+                const removed = plainGit(versionsDir(), 'rev-parse', 'HEAD').trim()
+                const tree = plainGit(versionsDir(), 'rev-parse', `${removed}^{tree}`).trim()
+                const message = plainGit(versionsDir(), 'log', '-1', '--format=%B', removed)
+                const commit = execFileSync('git', ['commit-tree', tree, '-p', before, '-m', message], {
+                    cwd: versionsDir(),
+                    env: gitEnv(versionsDir(), {
+                        GIT_AUTHOR_NAME: 'Cuttlely',
+                        GIT_AUTHOR_EMAIL: 'system@versions.local',
+                        GIT_COMMITTER_NAME: 'Cuttlely',
+                        GIT_COMMITTER_EMAIL: 'system@versions.local'
+                    }),
+                    encoding: 'utf8'
+                }).trim()
+                plainGit(versionsDir(), 'reset', '--hard', commit)
+                await queueVersion(action === 'remove then same' ? 'GitHub edit' : 'Final')
+                if (action === 'remove then same') {
+                    const exact = bareFile(bare, changed, file)
+                    fs.writeFileSync(path.join(versionsDir(), file), exact)
+                    plainGit(versionsDir(), 'add', file)
+                    execFileSync('git', ['commit', '--amend', '--no-edit', '-q'], {
+                        cwd: versionsDir(),
+                        env: gitEnv(versionsDir(), {
+                            GIT_AUTHOR_NAME: 'Cuttlely',
+                            GIT_AUTHOR_EMAIL: 'system@versions.local',
+                            GIT_COMMITTER_NAME: 'Cuttlely',
+                            GIT_COMMITTER_EMAIL: 'system@versions.local'
+                        })
+                    })
+                }
+            } else if (action === 'replace then remove') await queueVersion('removed', { nodes: [], edges: [] })
+            else await queueVersion('Final')
+            const stopped = await sync.tryNow()
+            const review = stopped.recovery!
+            const rows = [...review.replace, ...review.remove]
+            const row = rows.find((entry) => entry.file === file)!
+            expect(row.versions).toBe(2)
+            const comparison = await sync.reviewFile(review.reviewId, file)
+            expect(comparison.github.text).toContain('GitHub edit')
+            if (action === 'replace then remove') {
+                expect(review.replace.some((entry) => entry.file === file)).toBe(false)
+                expect(row.server).toBeNull()
+                expect(comparison.server).toBeNull()
+            } else {
+                expect(review.remove.some((entry) => entry.file === file)).toBe(false)
+                expect(row.server!.sha).toBe(plainGit(versionsDir(), 'rev-parse', `HEAD:${file}`).trim())
+                expect(comparison.server!.text).toContain(action === 'remove then same' ? 'GitHub edit' : 'Final')
+                if (action === 'remove then same') expect(row).toMatchObject({ unchanged: true, github: row.server })
+            }
+            expect((await sync.tryNow(review.reviewId, true)).state).toBe('up-to-date')
+            const tip = bareMain(bare)!
+            const names = execFileSync('git', ['--git-dir', bare, 'ls-tree', '-r', '--name-only', tip], {
+                encoding: 'utf8',
+                env: cleanEnv()
+            })
+            if (row.server) {
+                expect(bareFile(bare, tip, file)).toBe(comparison.server!.text)
+                expect(ownedPathRecords()[0].paths).toContain(file)
+            } else expect(names.split('\n')).not.toContain(file)
+            expect(
+                execFileSync('git', ['--git-dir', bare, 'rev-list', '--count', `${changed}..${tip}`], {
+                    encoding: 'utf8',
+                    env: cleanEnv()
+                }).trim()
+            ).toBe('2')
+            expectFastForwardOnly()
+        }
+    )
+
+    test('final outcome participates in the sealed id and tampered replay never pushes', async () => {
+        const { file, changed } = await changedReview()
+        const stopped = await sync.tryNow()
+        const review = stopped.recovery!
+        const internal = sync as any
+        const seal = jest.spyOn(internal, 'sealReview')
+        await sync.tryNow()
+        const [config, branch, boundary, plan] = seal.mock.calls[0] as any[]
+        const removed = {
+            ...plan,
+            replace: plan.replace.filter((row: any) => row.file !== file),
+            remove: [{ ...plan.replace[0], server: null }]
+        }
+        expect(internal.sealReview(config, branch, boundary, removed).reviewId).not.toBe(review.reviewId)
+        await expect(sync.tryNow('f'.repeat(64), true)).rejects.toMatchObject({ status: 409 })
+        jest.spyOn(internal, 'carriesVersionFiles').mockResolvedValue(true)
+        const compose = internal.composeTree.bind(sync)
+        let calls = 0
+        jest.spyOn(internal, 'composeTree').mockImplementation(async (...args: any[]) => {
+            const tree = await compose(...args)
+            return ++calls > boundary.queuedCommits.length ? boundary.remoteTree : tree
+        })
+        const result = await sync.tryNow(review.reviewId, true)
+        expect(result).toMatchObject({ state: 'stopped', message: 'The conflict changed. Try again to check the latest files.' })
+        expect(bareMain(bare)).toBe(changed)
+        expectFastForwardOnly()
+    })
+
+    test('a further GitHub edit consumes the old approval cleanly; a fresh review needs acknowledgement again', async () => {
+        const { file } = await changedReview()
+        const review = (await sync.tryNow()).recovery!
+        commitGithubChange(
+            bare,
+            path.join(tmp, 'second-review-edit'),
+            (work) => {
+                const full = path.join(work, file)
+                const node = JSON.parse(fs.readFileSync(full, 'utf8'))
+                node.data.inputs.instructions = 'Later edit'
+                fs.writeFileSync(full, JSON.stringify(node))
+            },
+            'Later edit'
+        )
+        const before = bareMain(bare)
+        expect((await sync.tryNow(review.reviewId, true)).state).toBe('stopped')
+        expect(bareMain(bare)).toBe(before)
+        await expect(sync.tryNow(review.reviewId, true)).rejects.toMatchObject({ status: 409, message: REVIEW_STALE })
+        const fresh = (await sync.tryNow()).recovery!
+        expect(fresh.reviewId).not.toBe(review.reviewId)
+        await expect(sync.tryNow(fresh.reviewId)).rejects.toMatchObject({ status: 409, message: REVIEW_RELOAD })
+        expectFastForwardOnly()
+    })
+
+    test.each(['plain text', '[]', '{"id":"x"}'])(
+        'an authentic folder with a foreign node (%s) never offers review, including Connect',
+        async (content) => {
+            await save('One')
+            await sync.connect({ repo: `file://${bare}`, token: TOKEN }, WS)
+            const file = nodeFile()
+            const changed = commitGithubChange(
+                bare,
+                path.join(tmp, 'foreign-node'),
+                (work) => fs.writeFileSync(path.join(work, file), content),
+                'Foreign node'
+            )
+            await queueVersion('Two')
+            const stopped = await sync.tryNow()
+            expect(stopped.message).toContain('Move that file')
+            expect(stopped.recovery).toBeUndefined()
+            await expect(sync.tryNow('0'.repeat(64), true)).rejects.toMatchObject({ status: 409 })
+            expect(bareMain(bare)).toBe(changed)
+            expect(bareFile(bare, changed, file)).toBe(content)
+            await sync.disconnect()
+            const duplicate = makeBare(path.join(tmp, 'foreign-duplicate.git'))
+            execFileSync('git', ['--git-dir', bare, 'push', '-q', `file://${duplicate}`, 'main:main'], { env: cleanEnv() })
+            await expect(sync.connect({ repo: `file://${duplicate}`, token: TOKEN }, WS)).rejects.toMatchObject({
+                status: 409,
+                message: expect.stringContaining('Move that file')
+            })
+            expect((await sync.status()).connected).toBe(false)
+        }
+    )
+
+    test('reviewFile uses recorded blobs, checks membership and caps binary and large content', async () => {
+        const { file } = await changedReview('x'.repeat(260 * 1024))
+        const review = (await sync.tryNow()).recovery!
+        const side = await sync.reviewFile(review.reviewId, file)
+        expect(side.github).toMatchObject({ truncated: true, binary: false })
+        expect(Buffer.byteLength(side.github.text!)).toBe(256 * 1024)
+        await expect(sync.reviewFile('0'.repeat(64), file)).rejects.toMatchObject({ status: 409 })
+        await expect(sync.reviewFile(review.reviewId, 'README.md')).rejects.toMatchObject({ status: 404 })
+        const binary = path.join(versionsDir(), 'binary-fixture')
+        fs.writeFileSync(binary, Buffer.from([65, 0, 66]))
+        const sha = plainGit(versionsDir(), 'hash-object', '-w', binary).trim()
+        ;(sync as any).recovery.replace.find((row: any) => row.file === file).github = { sha, mode: '100644' }
+        expect((await sync.reviewFile(review.reviewId, file)).github).toMatchObject({ text: null, binary: true })
+        expect(sha).toMatch(/^[a-f0-9]{40}$/)
+    })
+})
+
+test.each([
+    ['nodes/harnessChief_0.json', '[]'],
+    ['nodes/harnessChief_0.json', '{"id":"x"}'],
+    ['edges.json', '{}'],
+    ['layout.json', '{}'],
+    ['flow.json', '{"formatVersion":2}'],
+    ['nodes/unlisted.json', '{"id":"x","data":{}}'],
+    ['nodes/unlisted.definition.json', '{}'],
+    ['prompts/harnessChief_0.instructions.md', 'a\0b'],
+    ['prompts/harnessChief_0.instructions.md', Buffer.from([0xff])],
+    ['prompts/unreferenced.md', 'plain text'],
+    ['notes.txt', '{}'],
+    ['nodes/deep/x.json', '{"id":"x","data":{}}']
+])('file-specific proof rejects %s (%s)', async (rel, content) => {
+    await save('first line\nsecond line')
+    const folder = proofFolder()
+    const file = path.join(versionsDir(), 'flows', folder, rel)
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, content)
+    plainGit(versionsDir(), 'add', '-A')
+    execFileSync('git', ['commit', '-q', '--allow-empty', '-m', 'Proof fixture'], {
+        cwd: versionsDir(),
+        env: gitEnv(versionsDir(), {
+            GIT_AUTHOR_NAME: 'Cuttlely',
+            GIT_AUTHOR_EMAIL: 'system@versions.local',
+            GIT_COMMITTER_NAME: 'Cuttlely',
+            GIT_COMMITTER_EMAIL: 'system@versions.local'
+        })
+    })
+    expect(await (sync as any).versionFileProof('HEAD', folder, rel, new Map())).toBe(false)
+})
+
+test('genuine prompt text and edge arrays can be reviewed on a duplicated branch', async () => {
+    await save('first line\nsecond line')
+    await sync.connect({ repo: `file://${bare}`, token: TOKEN }, WS)
+    await sync.disconnect()
+    const duplicate = makeBare(path.join(tmp, 'prompt-duplicate.git'))
+    execFileSync('git', ['--git-dir', bare, 'push', '-q', `file://${duplicate}`, 'main:main'], { env: cleanEnv() })
+    const data = flow('third line\nfourth line')
+    ;(data.edges as any[]).push({ id: 'edge1', source: 'harnessChief_0', target: 'harnessChief_0' })
+    await queueVersion('', data)
+    const stopped = await sync.connect({ repo: `file://${duplicate}`, token: TOKEN }, WS)
+    const review = stopped.recovery!
+    const prompt = review.replace.find((row) => row.file.startsWith(`flows/${proofFolder()}/prompts/`))!
+    expect(prompt.reason).toBe('not-owned')
+    expect(review.replace.some((row) => row.file.endsWith('/edges.json'))).toBe(true)
+    expect((await sync.reviewFile(review.reviewId, prompt.file)).server!.text).toContain('third line')
+    expect((await sync.tryNow(review.reviewId, true)).state).toBe('up-to-date')
+    expect(bareFile(duplicate, bareMain(duplicate)!, prompt.file)).toContain('third line')
+    expectFastForwardOnly()
+})
+
+test.each([false, true])('independent server after a README-only start (existing graft %s)', async (grafted) => {
+    if (grafted) foreignCommit(bare, path.join(tmp, 'independent-base'))
+    await save('Server A')
+    await sync.connect({ repo: `file://${bare}`, token: TOKEN }, WS)
+    const aTip = bareMain(bare)!
+    const aDir = versionsDir()
+    const aStore = getStore()
+    sync.stop()
+    setGithubForTests(null)
+    process.env.CUTTLELY_VERSIONS_DIR = path.join(tmp, 'independent-b')
+    resetForTests()
+    sync = makeSync()
+    setGithubForTests(sync)
+    await save('Server B')
+    const internal = sync as any
+    const reviewCopy = jest.spyOn(internal, 'reviewCopy')
+    const hold = jest.spyOn(internal, 'holdCopy')
+    const commit = jest.spyOn(internal, 'commitGraft')
+    if (grafted) {
+        await expect(sync.connect({ repo: `file://${bare}`, token: TOKEN }, WS)).rejects.toMatchObject({
+            status: 409,
+            message: expect.stringContaining('is not the history this server has')
+        })
+        expect((await sync.status()).connected).toBe(false)
+        expect(bareMain(bare)).toBe(aTip)
+        return
+    }
+    const stopped = await sync.connect({ repo: `file://${bare}`, token: TOKEN }, WS)
+    expect(stopped.state).toBe('stopped')
+    expect(stopped.recovery!.replace.every((row) => row.reason === 'not-owned')).toBe(true)
+    expect(bareMain(bare)).toBe(aTip)
+    const boundary = reviewCopy.mock.calls[0][3] as any
+    expect(boundary).toMatchObject({ published: null, replayFrom: null })
+    expect(boundary.queuedCommits).toHaveLength(2)
+    expect(await internal.clashPath(boundary.remoteTree, null, boundary.queuedCommits[0], new Set(), new Map())).toBeNull()
+    expect(await internal.composeTree(boundary.remoteTree, null, boundary.queuedCommits[0], new Set(), new Map())).toBe(boundary.remoteTree)
+    expect((await internal.reviewCopy(`file://${bare}`, `file://${bare}`, 'main', boundary, new Map())).kind).toBe('review')
+    reviewCopy.mockClear()
+    expect((await sync.tryNow(stopped.recovery!.reviewId, true)).state).toBe('up-to-date')
+    expect(reviewCopy).toHaveBeenCalledTimes(1)
+    expect(reviewCopy.mock.invocationCallOrder[0]).toBeLessThan(commit.mock.invocationCallOrder[0])
+    expect(hold.mock.calls.flat()).not.toContain('The conflict changed. Try again to check the latest files.')
+    expect(bareRef(bare, `${bareMain(bare)}^`)).toBe(aTip)
+    expect(bareFile(bare, bareMain(bare)!, 'README.md')).toBe(bareFile(bare, aTip, 'README.md'))
+    const matching = {
+        ...boundary,
+        remoteTip: bareMain(bare),
+        remoteTree: plainGit(versionsDir(), 'rev-parse', `${bareMain(bare)}^{tree}`).trim()
+    }
+    expect((await internal.reviewCopy(`file://${bare}`, `file://${bare}`, 'main', matching, new Map())).kind).toBe('clean')
+    sync.stop()
+    process.env.CUTTLELY_VERSIONS_DIR = aDir
+    resetForTests()
+    sync = makeSync({ store: () => aStore })
+    setGithubForTests(sync)
+    await save('Server A next')
+    await settle()
+    const stoppedA = await sync.status()
+    expect(stoppedA.message).toContain('is not the history this server has')
+    expect(stoppedA.recovery).toBeUndefined()
+    await expect(sync.tryNow('a'.repeat(64), true)).rejects.toMatchObject({ status: 409 })
+    expectFastForwardOnly()
+})
+
+test.each(['version', 'foreign', 'mixed'])('clean queued commit before a later %s clash', async (kind) => {
+    await save('One')
+    await sync.connect({ repo: `file://${bare}`, token: TOKEN }, WS)
+    sync.stop()
+    const other = '8e2a1b3c-bbbb-cccc-dddd-eeeeffff0000'
+    const folder = `flows/${flowFolderName({ id: other, name: 'Catering quotes' })}`
+    setGithubForTests(null)
+    await recordFlowVersion({ id: other, name: 'Catering quotes', flowData: JSON.stringify(flow('Their version')) }, { lookupCredentials })
+    const theirs = Object.fromEntries(Object.entries(versionFiles(versionsDir())).filter(([file]) => file.startsWith(folder + '/')))
+    // Keep the authentic fixture out of the queued range.
+    plainGit(versionsDir(), 'reset', '--hard', 'HEAD^')
+    const missing = `flows/${proofFolder()}/edges.json`
+    const tip = commitGithubChange(
+        bare,
+        path.join(tmp, 'later-clash'),
+        (work) => {
+            for (const [file, content] of Object.entries(theirs)) {
+                fs.mkdirSync(path.dirname(path.join(work, file)), { recursive: true })
+                fs.writeFileSync(path.join(work, file), kind === 'foreign' && file.endsWith('harnessChief_0.json') ? 'foreign' : content)
+            }
+            if (kind === 'mixed') fs.unlinkSync(path.join(work, missing))
+        },
+        'Other flow on GitHub'
+    )
+    await queueVersion('Clean X')
+    if (kind === 'mixed') await queueVersion('Another clean X')
+    setGithubForTests(null)
+    await recordFlowVersion({ id: other, name: 'Catering quotes', flowData: JSON.stringify(flow('Our version')) }, { lookupCredentials })
+    await flushVersions()
+    setGithubForTests(sync)
+    const reviewCopy = jest.spyOn(sync as any, 'reviewCopy')
+    const hold = jest.spyOn(sync as any, 'holdCopy')
+    const commit = jest.spyOn(sync as any, 'commitGraft')
+    const stopped = await sync.tryNow()
+    expect(reviewCopy).toHaveBeenCalledTimes(1)
+    expect(bareMain(bare)).toBe(tip)
+    if (kind === 'foreign') {
+        expect(stopped.recovery).toBeUndefined()
+        expect(stopped.message).toContain('Move that file')
+        return
+    }
+    const review = stopped.recovery!
+    expect(review.replace).toContainEqual(expect.objectContaining({ file: `${folder}/nodes/harnessChief_0.json`, reason: 'not-owned' }))
+    if (kind === 'mixed') expect(review.restore).toContain(missing)
+    if (kind === 'mixed') {
+        const calls = gitCalls.length
+        await expect(sync.tryNow(review.reviewId)).rejects.toMatchObject({ status: 409, message: REVIEW_RELOAD })
+        expect(gitCalls).toHaveLength(calls)
+    }
+    reviewCopy.mockClear()
+    expect((await sync.tryNow(review.reviewId, true)).state).toBe('up-to-date')
+    expect(reviewCopy).toHaveBeenCalledTimes(1)
+    expect(reviewCopy.mock.invocationCallOrder[0]).toBeLessThan(commit.mock.invocationCallOrder[0])
+    expect(hold.mock.calls.flat()).not.toContain('The conflict changed. Try again to check the latest files.')
+    expect(bareFile(bare, bareMain(bare)!, `${folder}/nodes/harnessChief_0.json`)).toContain('Our version')
+    expectFastForwardOnly()
+})
+
+test.each(['direct', 'graft', 'independent', 'foreign'])('Connect inspects only the proposed non-default scope (%s)', async (variant) => {
+    if (variant === 'graft') foreignCommit(bare, path.join(tmp, 'scope-base'))
+    await save('One')
+    await sync.connect({ repo: `file://${bare}`, token: TOKEN }, WS)
+    sync.stop()
+    const refs = scopeRefs().trim().split('\n')
+    const target = makeBare(path.join(tmp, 'proposed.git'))
+    const url = `file://${target}`
+    const branch = 'release/copy'
+    if (variant === 'independent' || variant === 'foreign') {
+        foreignCommit(target, path.join(tmp, 'scope-independent'), branch, {
+            ...versionFiles(versionsDir()),
+            ...(variant === 'foreign' ? { [nodeFile()]: 'foreign content' } : {})
+        })
+    } else execFileSync('git', ['--git-dir', bare, 'push', '-q', url, `main:refs/heads/${branch}`], { env: cleanEnv() })
+    await queueVersion('Two')
+    const internal = sync as any
+    let adopting = false
+    const saved = internal.config.bind(sync)
+    jest.spyOn(internal, 'config').mockImplementation(async () => {
+        expect(adopting).toBe(false)
+        return saved()
+    })
+    const calls: any[][] = []
+    for (const method of ['latestCopy', 'ownedPaths', 'readOwnedPaths', 'copyScope']) {
+        const original = internal[method].bind(sync)
+        jest.spyOn(internal, method).mockImplementation((...args: any[]) => {
+            if (adopting) calls.push([method, ...args])
+            return original(...args)
+        })
+    }
+    const original = internal.adoptExisting.bind(sync)
+    jest.spyOn(internal, 'adoptExisting').mockImplementation(async (...args: any[]) => {
+        adopting = true
+        try {
+            return await original(...args)
+        } finally {
+            adopting = false
+        }
+    })
+    const assert = jest.spyOn(internal, 'assertNoOverwrite')
+    const pushes = gitCalls.filter((call) => call.args[0] === 'push').length
+    if (variant === 'foreign') {
+        await expect(sync.connect({ repo: url, branch, token: TOKEN }, WS)).rejects.toMatchObject({ status: 409 })
+        expect((await sync.status()).repo).toBe(`file://${bare}`)
+    } else {
+        const stopped = await sync.connect({ repo: url, branch, token: TOKEN }, WS)
+        expect(stopped).toMatchObject({ state: 'stopped', branch, connected: true })
+        expect(stopped.recovery!.replace.every((row) => row.reason === 'not-owned')).toBe(true)
+    }
+    expect(assert.mock.calls[0].slice(1, 3)).toEqual([url, branch])
+    expect(calls.length).toBeGreaterThan(0)
+    for (const [, , scopedUrl, scopedBranch] of calls) expect([scopedUrl, scopedBranch]).toEqual([url, branch])
+    for (const ref of refs) expect(scopeRefs()).toContain(ref)
+    expect(gitCalls.filter((call) => call.args[0] === 'push')).toHaveLength(pushes)
+})
+
+test.each(['-analyst', '.analyst'])('filename %s is reviewed only when the serializer can produce it', async (id) => {
+    const data = flow('Server')
+    data.nodes[0].id = '-analyst'
+    await queueVersion('', data)
+    const file = `flows/${proofFolder()}/nodes/${id}.json`
+    const files = versionFiles(versionsDir())
+    if (id === '.analyst') {
+        const original = `flows/${proofFolder()}/nodes/-analyst.json`
+        files[file] = files[original]
+        delete files[original]
+        const manifestPath = `flows/${proofFolder()}/flow.json`
+        const manifest = JSON.parse(files[manifestPath])
+        manifest.nodes[0].file = 'nodes/.analyst.json'
+        files[manifestPath] = JSON.stringify(manifest)
+        // A local path with a leading dot cannot come from serializeFlow; use a hostile legacy fixture.
+        fs.writeFileSync(path.join(versionsDir(), file), JSON.stringify({ id, data: {} }))
+        plainGit(versionsDir(), 'add', '-A')
+        execFileSync('git', ['commit', '-q', '-m', 'Hostile filename fixture'], { cwd: versionsDir(), env: noteAuthorEnv() })
+    }
+    files[file] = JSON.stringify({ id, data: { inputs: { instructions: 'GitHub' } } })
+    foreignCommit(bare, path.join(tmp, 'filename-proof'), 'main', files)
+    const before = bareMain(bare)
+    if (id === '.analyst') {
+        await expect(sync.connect({ repo: `file://${bare}`, token: TOKEN }, WS)).rejects.toMatchObject({
+            status: 409,
+            message: expect.stringContaining('Move that file')
+        })
+        expect((await sync.status()).recovery).toBeUndefined()
+    } else {
+        const stopped = await sync.connect({ repo: `file://${bare}`, token: TOKEN }, WS)
+        expect(stopped.recovery!.replace).toContainEqual(expect.objectContaining({ file, reason: 'not-owned' }))
+        expect((await sync.tryNow(stopped.recovery!.reviewId, true)).state).toBe('up-to-date')
+        expectFastForwardOnly()
+    }
+    if (id === '.analyst') expect(bareMain(bare)).toBe(before)
+})
+
+test('the kept root README never reaches proof or any review list', async () => {
+    await save('One')
+    foreignCommit(bare, path.join(tmp, 'kept-proof'))
+    const proof = jest.spyOn(sync as any, 'versionFileProof')
+    const stopped = await sync.connect({ repo: `file://${bare}`, token: TOKEN }, WS)
+    expect(stopped.state).toBe('up-to-date')
+    expect(stopped.recovery).toBeUndefined()
+    expect(proof).not.toHaveBeenCalled()
+    expect(bareFile(bare, bareMain(bare)!, 'README.md')).toBe('# made on GitHub\n')
+})
+
+test.each([undefined, false, true])('missing-only review preserves approval contract (%s)', async (ack) => {
+    await save('One')
+    await sync.connect({ repo: `file://${bare}`, token: TOKEN }, WS)
+    const file = `flows/${proofFolder()}/edges.json`
+    commitGithubChange(bare, path.join(tmp, 'missing-ack'), (work) => fs.unlinkSync(path.join(work, file)), 'Missing edge file')
+    await queueVersion('Two')
+    const review = (await sync.tryNow()).recovery!
+    expect(review.replace).toEqual([])
+    expect(review.remove).toEqual([])
+    expect((await sync.tryNow(review.reviewId, ack)).state).toBe('up-to-date')
+    expectFastForwardOnly()
+})
+
+test('one approval covers all four lists and an old client consumes nothing', async () => {
+    const retired = '8e2a1b3c-bbbb-cccc-dddd-eeeeffff0000'
+    const removed = '9f3b2c4d-cccc-dddd-eeee-ffff00001111'
+    const added = 'a04c3d5e-dddd-eeee-ffff-000011112222'
+    const saveOther = async (id: string, text: string) => {
+        setGithubForTests(null)
+        await recordFlowVersion({ id, name: 'Other', flowData: JSON.stringify(flow(text)) }, { lookupCredentials })
+        await flushVersions()
+        setGithubForTests(sync)
+    }
+    await save('One')
+    await saveOther(retired, 'Retired')
+    await saveOther(removed, 'To remove')
+    await sync.connect({ repo: `file://${bare}`, token: TOKEN }, WS)
+    sync.stop()
+    await saveOther(added, 'Their version')
+    const folderOf = (id: string) => `flows/${flowFolderName({ id, name: 'Other' })}`
+    const theirs = Object.fromEntries(
+        Object.entries(versionFiles(versionsDir())).filter(([file]) => file.startsWith(folderOf(added) + '/'))
+    )
+    plainGit(versionsDir(), 'reset', '--hard', 'HEAD^')
+    const tip = commitGithubChange(
+        bare,
+        path.join(tmp, 'all-lists'),
+        (work) => {
+            fs.rmSync(path.join(work, folderOf(retired)), { recursive: true })
+            fs.unlinkSync(path.join(work, `flows/${proofFolder()}/edges.json`))
+            const file = path.join(work, folderOf(removed), 'nodes/harnessChief_0.json')
+            const node = JSON.parse(fs.readFileSync(file, 'utf8'))
+            node.data.inputs.instructions = 'Edited before removal'
+            fs.writeFileSync(file, JSON.stringify(node))
+            for (const [file, content] of Object.entries(theirs)) {
+                fs.mkdirSync(path.dirname(path.join(work, file)), { recursive: true })
+                fs.writeFileSync(path.join(work, file), content)
+            }
+        },
+        'Mixed changes'
+    )
+    setGithubForTests(null)
+    await recordFlowDeletion({ id: retired, name: 'Other' })
+    await queueVersion('Two')
+    setGithubForTests(null)
+    await recordFlowDeletion({ id: removed, name: 'Other' })
+    await saveOther(added, 'Our version')
+    const review = (await sync.tryNow()).recovery!
+    for (const list of [review.restore, review.keepDeleted, review.replace, review.remove]) expect(list.length).toBeGreaterThan(0)
+    const refs = scopeRefs()
+    const before = gitCalls.length
+    const body = jest.spyOn(sync as any, 'syncBody')
+    await expect(sync.tryNow(review.reviewId)).rejects.toMatchObject({ status: 409, message: REVIEW_RELOAD })
+    expect(body).not.toHaveBeenCalled()
+    expect(gitCalls).toHaveLength(before)
+    expect(scopeRefs()).toBe(refs)
+    expect(bareMain(bare)).toBe(tip)
+    expect((await sync.status()).recovery!.reviewId).toBe(review.reviewId)
+    expect((await sync.tryNow(review.reviewId, true)).state).toBe('up-to-date')
+    expectFastForwardOnly()
+})
+
+test('several drifted files and queued versions use one final review', async () => {
+    const { file, changed } = await changedReview()
+    const layout = `flows/${proofFolder()}/layout.json`
+    const edited = commitGithubChange(
+        bare,
+        path.join(tmp, 'layout-drift'),
+        (work) => {
+            const full = path.join(work, layout)
+            const data = JSON.parse(fs.readFileSync(full, 'utf8'))
+            data.nodes.harnessChief_0.position.x = 91
+            fs.writeFileSync(full, JSON.stringify(data))
+        },
+        'Edit layout on GitHub'
+    )
+    const data = flow('Final')
+    data.nodes[0].position.x = 12
+    await queueVersion('', data)
+    const stopped = await sync.tryNow()
+    const review = stopped.recovery!
+    expect(review.replace.map((row) => row.file).sort()).toEqual([file, layout].sort())
+    expect(review.replace.every((row) => row.reason === 'changed-on-github')).toBe(true)
+    expect(bareMain(bare)).toBe(edited)
+    expect((await sync.tryNow(review.reviewId, true)).state).toBe('up-to-date')
+    expect(bareFile(bare, bareMain(bare)!, file)).toContain('Final')
+    expect(JSON.parse(bareFile(bare, bareMain(bare)!, layout)).nodes.harnessChief_0.position.x).toBe(12)
+    expect(
+        execFileSync('git', ['--git-dir', bare, 'rev-list', '--count', `${edited}..${bareMain(bare)}`], {
+            encoding: 'utf8',
+            env: cleanEnv()
+        }).trim()
+    ).toBe('2')
+    expect(bareFile(bare, changed, file)).toContain('GitHub edit')
+    expectFastForwardOnly()
 })

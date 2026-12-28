@@ -1,3 +1,13 @@
+// Keep the controller fixture independent of built node packages and host storage.
+jest.mock(
+    '@cuttlely/components',
+    () => ({
+        MissingModelCredentialError: class extends Error {},
+        StorageProviderFactory: { getProvider: () => ({ getLoggerTransports: () => [] }) }
+    }),
+    { virtual: true }
+)
+
 const getChatflowByIdForWorkspace = jest.fn()
 const updateChatflow = jest.fn()
 jest.mock('../../services/chatflows', () => ({
@@ -10,8 +20,9 @@ jest.mock('../../services/chatflows', () => ({
 
 const EMPTY_DIFF = { added: [], removed: [], changed: [], moved: [], edgesChanged: false, renamed: null }
 const tryNow = jest.fn()
+const reviewFile = jest.fn()
 const versions = {
-    getGithub: () => ({ tryNow }),
+    getGithub: () => ({ tryNow, reviewFile }),
     isVersioningEnabled: jest.fn(() => true),
     getVersion: jest.fn(),
     listVersions: jest.fn(),
@@ -657,7 +668,83 @@ test('GitHub copy accepts only a review ID and never forwards paths from the bro
     expect(next).toHaveBeenCalledWith(expect.objectContaining({ message: 'Invalid review. Check GitHub again.' }))
     expect(tryNow).not.toHaveBeenCalled()
     await controller.pushGithub({ ...request(), body: { reviewId, restore: ['README.md'] } }, res, next)
-    expect(tryNow).toHaveBeenCalledWith(reviewId)
+    expect(tryNow).toHaveBeenCalledWith(reviewId, false)
     await controller.pushGithub(request(), res, next)
     expect(tryNow).toHaveBeenLastCalledWith()
+})
+
+describe('GitHub review HTTP contract', () => {
+    const reviewId = 'b'.repeat(64)
+    beforeEach(() => jest.clearAllMocks())
+    test.each([undefined, false, true])('forwards acknowledgement %s and preserves resolved stopped statuses', async (ack) => {
+        const stopped = { state: 'stopped', message: 'Versions changed during review.', recovery: { reviewId: 'c'.repeat(64) } }
+        tryNow.mockResolvedValue(stopped)
+        const res = response()
+        const next = jest.fn()
+        await controller.pushGithub(
+            { ...request(), body: { reviewId, ...(ack === undefined ? {} : { acknowledgeOverwrite: ack }) } },
+            res,
+            next
+        )
+        expect(tryNow).toHaveBeenCalledWith(reviewId, ack === true)
+        expect(res.json).toHaveBeenCalledWith(stopped)
+        expect(next).not.toHaveBeenCalled()
+    })
+    test.each(['true', 1, null, {}])('rejects non-boolean acknowledgement %s', async (acknowledgeOverwrite) => {
+        const next = jest.fn()
+        await controller.pushGithub({ ...request(), body: { reviewId, acknowledgeOverwrite } }, response(), next)
+        expect(tryNow).not.toHaveBeenCalled()
+        expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 400, message: 'Invalid review. Check GitHub again.' }))
+    })
+    test('ignores acknowledgement without an id', async () => {
+        await controller.pushGithub({ ...request(), body: { acknowledgeOverwrite: true } }, response(), jest.fn())
+        expect(tryNow).toHaveBeenCalledWith()
+    })
+    test.each([
+        'This review is no longer current. Try again to check GitHub.',
+        'This review replaces or removes version files on GitHub. Reload this page to review those changes, then approve. Nothing was changed on GitHub.'
+    ])('preserves the admission 409: %s', async (message) => {
+        const { GithubError } = jest.requireActual('@cuttlely/versioning')
+        tryNow.mockRejectedValueOnce(new GithubError(409, message))
+        const next = jest.fn()
+        const res = response()
+        await controller.pushGithub({ ...request(), body: { reviewId } }, res, next)
+        expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 409, message }))
+        expect(res.json).not.toHaveBeenCalled()
+    })
+    test.each([
+        {},
+        { reviewId: 'bad', file: 'x' },
+        { reviewId: ['b'.repeat(64)], file: 'x' },
+        { reviewId, file: [] },
+        { reviewId, file: '' },
+        { reviewId }
+    ])('validates review query %j', async (query) => {
+        const next = jest.fn()
+        await controller.reviewGithubFile({ ...request(), query }, response(), next)
+        expect(reviewFile).not.toHaveBeenCalled()
+        expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 400 }))
+    })
+    test('forwards only the recorded id and file and prevents caching', async () => {
+        const result = { file: 'flows/a/nodes/x.json', github: { text: 'synthetic' }, server: null }
+        reviewFile.mockResolvedValueOnce(result)
+        const res = { ...response(), setHeader: jest.fn() }
+        await controller.reviewGithubFile({ ...request(), query: { reviewId, file: result.file, sha: 'ignored' } }, res, jest.fn())
+        expect(reviewFile).toHaveBeenCalledWith(reviewId, result.file)
+        expect(res.setHeader).toHaveBeenCalledWith('Cache-Control', 'no-store')
+        expect(res.json).toHaveBeenCalledWith(result)
+    })
+    test.each([404, 409])('maps comparison error %s', async (status) => {
+        const { GithubError } = jest.requireActual('@cuttlely/versioning')
+        reviewFile.mockRejectedValueOnce(new GithubError(status, 'Review unavailable'))
+        const next = jest.fn()
+        await controller.reviewGithubFile({ ...request(), query: { reviewId, file: 'flows/a/flow.json' } }, response(), next)
+        expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: status, message: 'Review unavailable' }))
+    })
+    test('comparison route is owner and operator protected before canvas routes', () => {
+        const source = require('fs').readFileSync(require('path').join(__dirname, '../../routes/flow-versions/index.ts'), 'utf8')
+        const route = "router.get('/github/review', requireOwner(), requireInstanceOperator(), flowVersionsController.reviewGithubFile)"
+        expect(source).toContain(route)
+        expect(source.indexOf(route)).toBeLessThan(source.indexOf("    '/:chatflowId',"))
+    })
 })

@@ -65,16 +65,28 @@ export type GithubState = 'off' | 'not-connected' | 'up-to-date' | 'waiting' | '
 // LIST_UNREADABLE is the environment file. CONNECTION_UNREADABLE is the connection file.
 export type GithubStatusCode = 'LIST_UNREADABLE' | 'CONNECTION_UNREADABLE' | null
 
-interface MissingFileReview {
+export interface CopyReviewPath {
+    file: string
+    reason: 'not-owned' | 'changed-on-github'
+    github: TreeEntry
+    server: TreeEntry | null
+    modeOnly: boolean
+    unchanged: boolean
+    versions: number
+}
+
+export interface CopyReview {
     reviewId: string
     remote: string
     local: string
     restore: string[]
     keepDeleted: string[]
+    replace: CopyReviewPath[]
+    remove: CopyReviewPath[]
 }
 
 export interface GithubStatus {
-    recovery?: MissingFileReview
+    recovery?: CopyReview
     // History is on. With history off there is nothing to copy.
     enabled: boolean
     connected: boolean
@@ -241,7 +253,31 @@ type TreeEntry = { mode: string; sha: string }
 type IndexedTree = { files: Map<string, TreeEntry>; folded: Map<string, string> }
 type OwnedPathRecord = { version: 1; latest: string; paths: string[] }
 type PendingCopyRecord = { version: 1; base: string | null; latest: string; paths: string[] }
-type PathClash = { file: string; kind: 'different' | 'missing' }
+type PathClash = { file: string; kind: 'different' | 'missing'; reason?: 'foreign' | CopyReviewPath['reason'] }
+interface ReplayBoundary {
+    remoteTip: string
+    remoteTree: string
+    published: string | null
+    replayFrom: string | null
+    queuedCommits: readonly string[]
+    localHead: string
+    owned: ReadonlySet<string>
+    latestCopy: string | null
+}
+type CopyPlan =
+    | { kind: 'clean' }
+    | { kind: 'blocked'; clash: PathClash }
+    | {
+          kind: 'review'
+          first: PathClash
+          restore: string[]
+          keepDeleted: string[]
+          replace: CopyReviewPath[]
+          remove: CopyReviewPath[]
+          approvedMissing: ReadonlySet<string>
+          approvedReplace: ReadonlyMap<string, TreeEntry>
+      }
+type VersionProofCache = Map<string, Promise<any>>
 
 const sameTreeEntry = (left: TreeEntry, right: TreeEntry): boolean => left.mode === right.mode && left.sha === right.sha
 
@@ -566,7 +602,7 @@ export class GithubSync {
     private lastCheckedAt: string | null = null
     // A non-retryable copy failure. Reads keep polling, but the copy stays stopped until Try again, disconnect, or connect.
     private copyHold: string | null = null
-    private recovery?: MissingFileReview
+    private recovery?: CopyReview
     // The commit and list fingerprint whose note was read back from the remote. A later pass still reads it again.
     private notedHead: string | null = null
     private notedFingerprint: string | null = null
@@ -1715,13 +1751,27 @@ export class GithubSync {
         return `${repo} has other content and no versions from a Dev server. Connect the repository your Dev server copies to.`
     }
 
-    private overwriteMessage(repo: string, clash: PathClash, saved: boolean): string {
+    private overwriteMessage(repo: string, clash: PathClash, saved: boolean, reviewOffered = false): string {
         if (clash.kind === 'missing') {
             return `${repo} no longer has ${
                 clash.file
             } at the path this server copied. Cuttlely never overwrites GitHub. Restore it at that path on GitHub, or connect a different repository. ${
                 saved ? 'Nothing was changed on GitHub.' : 'Nothing was saved.'
             }`
+        }
+        if (clash.reason === 'not-owned' || clash.reason === 'changed-on-github') {
+            const start =
+                clash.reason === 'not-owned'
+                    ? `${repo} already has the version file ${clash.file}, and this server has no record of writing it. It may come from a copy of a repository or branch, or from another writer.`
+                    : `${repo} has a different ${clash.file} than the one this server last copied. It was edited on GitHub after this server's copy.`
+            const action = reviewOffered
+                ? `Cuttlely never overwrites GitHub without your approval. Open Review version file changes to compare both copies and approve, or ${
+                      clash.reason === 'not-owned'
+                          ? 'connect a repository or branch that nothing else copies to.'
+                          : "put this server's last copy back at that path on GitHub and choose Try again."
+                  }`
+                : "Cuttlely never overwrites GitHub. Put this server's last copy back at that path on GitHub, or connect a different repository or branch."
+            return `${start} ${action} ${saved ? 'Nothing was changed on GitHub.' : 'Nothing was saved.'}`
         }
         return `${repo} already has ${
             clash.file
@@ -1801,17 +1851,17 @@ export class GithubSync {
                 }
                 await this.ensureTree(marker.remote)
                 const owned = await this.ownedPaths(repo, url, branch)
-                await this.assertNoOverwrite(repo, tip, marker.base, marker.base, head, owned, false)
+                await this.assertNoOverwrite(repo, url, branch, tip, marker.base, marker.base, head, owned, false)
                 return { pushed: marker.base, graft: tip, latest: tip }
             }
             const direct = await this.directCopyBase(tip, head)
             if (direct) {
                 await this.ensureTree(EMPTY_TREE)
                 const owned = await this.ownedPaths(repo, url, branch)
-                await this.assertNoOverwrite(repo, tip, direct, direct, head, owned, false)
+                await this.assertNoOverwrite(repo, url, branch, tip, direct, direct, head, owned, false)
                 return { pushed: direct, graft: tip, latest: tip }
             }
-            await this.assertNoOverwrite(repo, tip, null, null, head, new Set(), false)
+            await this.assertNoOverwrite(repo, url, branch, tip, null, null, head, new Set(), false)
             return { pushed: null, graft: tip, latest: tip }
         } finally {
             await runGit(dir, ['update-ref', '-d', ADOPT_REF]).catch(() => undefined)
@@ -1872,9 +1922,11 @@ export class GithubSync {
 
     // Checks every local version that still has to be copied. The first comparison uses the fetched remote tree
     // and the last published tree; each later comparison uses the tree composed for the preceding local version.
-    // Only paths in the durable ownership record may be changed or removed. A clash saves nothing.
+    // A foreign clash saves nothing. Proven version-file clashes can be reviewed after the connection is saved.
     private async assertNoOverwrite(
         repo: string,
+        url: string,
+        branch: string,
         tip: string,
         published: string | null,
         replayFrom: string | null,
@@ -1889,21 +1941,24 @@ export class GithubSync {
         } catch {
             throw new GithubError(409, this.notOurHistory(repo))
         }
-        const trees = new Map<string, IndexedTree>()
-        let baseline = tip
-        let publishedBaseline = published
-        let baselineOwned = new Set(owned)
-        for (const sha of listed
+        const queuedCommits = listed
             .split('\n')
             .map((line) => line.trim())
-            .filter(Boolean)) {
-            const clash = await this.clashPath(baseline, publishedBaseline, sha, baselineOwned, trees)
-            if (clash) throw new GithubError(409, this.overwriteMessage(repo, clash, saved))
-            const tree = await this.composeTree(baseline, publishedBaseline, sha, baselineOwned, trees)
-            baselineOwned = await this.ownedAfterTreeChange(baselineOwned, baseline, tree, trees)
-            baseline = tree
-            publishedBaseline = tree
+            .filter(Boolean)
+        if (!queuedCommits.length) return
+        const remoteTree = (await runGit(this.deps.store().dir, ['rev-parse', `${tip}^{tree}`])).stdout.trim()
+        const boundary: ReplayBoundary = {
+            remoteTip: tip,
+            remoteTree,
+            published,
+            replayFrom,
+            queuedCommits,
+            localHead: head,
+            owned,
+            latestCopy: await this.latestCopy(repo, url, branch)
         }
+        const plan = await this.reviewCopy(repo, url, branch, boundary, new Map())
+        if (plan.kind === 'blocked') throw new GithubError(409, this.overwriteMessage(repo, plan.clash, saved))
     }
 
     private async ensureTree(sha: string): Promise<void> {
@@ -1967,21 +2022,19 @@ export class GithubSync {
         return file.toLowerCase() === KEPT_PATH.toLowerCase()
     }
 
-    // Review only ordinary flow files this server demonstrably copied. Existing remote entries,
-    // even case changes, remain subject to every normal conflict check.
-    private async reviewMissing(
-        config: ActiveConfig,
+    private async missingLists(
+        repo: string,
+        url: string,
         branch: string,
-        remote: string,
-        published: string,
-        local: string,
-        first: string,
-        owned: Set<string>,
+        boundary: ReplayBoundary,
         trees: Map<string, IndexedTree>
-    ): Promise<MissingFileReview | undefined> {
-        const latest = await this.latestCopy(config.repo, config.url, branch)
-        if (!latest) return
-        const recorded = await this.readOwnedPaths(config.repo, config.url, branch, latest)
+    ): Promise<{ restore: string[]; keepDeleted: string[] } | undefined> {
+        const { remoteTip: remote, published, localHead: local, owned } = boundary
+        if (!published) return
+        const first = boundary.queuedCommits[0]
+        const latest = boundary.latestCopy
+        if (!latest) return undefined
+        const recorded = await this.readOwnedPaths(repo, url, branch, latest)
         if (!recorded) return
         const previous = await this.indexedTree(published, trees)
         const copied = await this.indexedTree(latest, trees)
@@ -2016,8 +2069,118 @@ export class GithubSync {
                 keepDeleted.push(file)
             }
         }
-        const missing = new Set([...restore, ...keepDeleted])
-        if (!missing.size || (await this.clashPath(remote, published, first, owned, trees, missing))) return
+        return restore.length + keepDeleted.length ? { restore, keepDeleted } : undefined
+    }
+
+    private async reviewCopy(
+        repo: string,
+        url: string,
+        branch: string,
+        boundary: ReplayBoundary,
+        trees: Map<string, IndexedTree>
+    ): Promise<CopyPlan> {
+        const remote = await this.indexedTree(boundary.remoteTree, trees)
+        let baseline = boundary.remoteTree
+        let publishedBaseline = boundary.published
+        let owned = new Set(boundary.owned)
+        let restore: string[] = []
+        let keepDeleted: string[] = []
+        const approvedMissing = new Set<string>()
+        const approvedReplace = new Map<string, TreeEntry>()
+        const clashed = new Map<string, CopyReviewPath['reason']>()
+        const versions = new Map<string, number>()
+        const proofCache: VersionProofCache = new Map()
+        let first: PathClash | undefined
+        for (const [i, sha] of boundary.queuedCommits.entries()) {
+            for (;;) {
+                const clash = await this.clashPath(baseline, publishedBaseline, sha, owned, trees, approvedMissing, approvedReplace)
+                if (!clash) break
+                if (clash.kind === 'missing') {
+                    if (i !== 0 || !boundary.published || approvedMissing.size) return { kind: 'blocked', clash }
+                    const lists = await this.missingLists(repo, url, branch, boundary, trees)
+                    if (!lists) return { kind: 'blocked', clash }
+                    ;({ restore, keepDeleted } = lists)
+                    for (const file of [...restore, ...keepDeleted]) approvedMissing.add(file)
+                    for (const file of keepDeleted) owned.delete(file)
+                } else {
+                    const file = clash.file
+                    const entry = remote.files.get(file)
+                    const current = (await this.indexedTree(baseline, trees)).files.get(file)
+                    const match = /^flows\/([a-z0-9_-]+)\/([a-zA-Z0-9_./-]+)$/.exec(file)
+                    let local = await this.indexedTree(sha, trees)
+                    let localSha = sha
+                    if (!local.files.has(file)) {
+                        localSha = `${sha}^`
+                        local = await this.indexedTree(localSha, trees)
+                    }
+                    let proven = false
+                    if (
+                        match &&
+                        entry &&
+                        current &&
+                        ['100644', '100755'].includes(entry.mode) &&
+                        local.files.get(file)?.mode === '100644'
+                    ) {
+                        const [, folder, rel] = match
+                        const manifestPath = `flows/${folder}/flow.json`
+                        const id = await this.flowIdAt(boundary.remoteTree, manifestPath, proofCache)
+                        const hex = id.replace(/-/g, '').toLowerCase()
+                        proven =
+                            FLOW_ID.test(id) &&
+                            id === (await this.flowIdAt(localSha, manifestPath)) &&
+                            (folder.endsWith(`--${hex.slice(0, 8)}`) || folder.endsWith(`--${hex}`)) &&
+                            (await this.versionFileProof(boundary.remoteTree, folder, rel, proofCache))
+                    }
+                    if (!proven || !entry) return { kind: 'blocked', clash: { ...clash, reason: 'foreign' } }
+                    const reason = owned.has(file) ? 'changed-on-github' : 'not-owned'
+                    if (!current || !sameTreeEntry(current, entry) || clashed.has(file)) {
+                        return { kind: 'blocked', clash: { ...clash, reason } }
+                    }
+                    clash.reason = reason
+                    clashed.set(file, reason)
+                    approvedReplace.set(file, entry)
+                }
+                first ??= clash
+            }
+            const tree = await this.composeTree(baseline, publishedBaseline, sha, owned, trees, approvedReplace)
+            const before = await this.indexedTree(baseline, trees)
+            const after = await this.indexedTree(tree, trees)
+            for (const file of clashed.keys()) {
+                const left = before.files.get(file)
+                const right = after.files.get(file)
+                if (left || right) {
+                    if (!left || !right || !sameTreeEntry(left, right)) versions.set(file, (versions.get(file) ?? 0) + 1)
+                }
+            }
+            owned = await this.ownedAfterTreeChange(owned, baseline, tree, trees)
+            baseline = tree
+            publishedBaseline = tree
+        }
+        if (!first) return { kind: 'clean' }
+        const final = await this.indexedTree(baseline, trees)
+        const replace: CopyReviewPath[] = []
+        const remove: CopyReviewPath[] = []
+        for (const file of [...clashed.keys()].sort()) {
+            const github = approvedReplace.get(file)!
+            const server = final.files.get(file) ?? null
+            const row: CopyReviewPath = {
+                file,
+                reason: clashed.get(file)!,
+                github,
+                server,
+                modeOnly: !!server && server.sha === github.sha && server.mode !== github.mode,
+                unchanged: !!server && sameTreeEntry(server, github),
+                versions: versions.get(file) ?? 1
+            }
+            ;(server ? replace : remove).push(row)
+        }
+        return { kind: 'review', first, restore, keepDeleted, replace, remove, approvedMissing, approvedReplace }
+    }
+
+    private sealReview(config: ActiveConfig, branch: string, boundary: ReplayBoundary, plan: CopyPlan & { kind: 'review' }): CopyReview {
+        const outcomes = [...plan.replace, ...plan.remove]
+            .sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0))
+            .map((row) => [row.file, row.reason, row.github.mode, row.github.sha, row.server ? 'replace' : 'remove', row.server])
         const reviewId = createHash('sha256')
             .update(
                 JSON.stringify([
@@ -2026,17 +2189,27 @@ export class GithubSync {
                     config.connectedAt,
                     branch,
                     this.generation,
-                    remote,
-                    published,
-                    latest,
-                    local,
-                    first,
-                    restore,
-                    keepDeleted
+                    boundary.remoteTip,
+                    boundary.published,
+                    boundary.latestCopy,
+                    boundary.localHead,
+                    boundary.queuedCommits[0],
+                    plan.restore,
+                    plan.keepDeleted,
+                    boundary.replayFrom,
+                    outcomes
                 ])
             )
             .digest('hex')
-        return { reviewId, remote, local, restore, keepDeleted }
+        return {
+            reviewId,
+            remote: boundary.remoteTip,
+            local: boundary.localHead,
+            restore: plan.restore,
+            keepDeleted: plan.keepDeleted,
+            replace: plan.replace,
+            remove: plan.remove
+        }
     }
 
     // The first path this version would replace. A README already on the remote is kept in any capitalization.
@@ -2048,7 +2221,8 @@ export class GithubSync {
         localSha: string,
         ownedPaths: Set<string>,
         trees: Map<string, IndexedTree>,
-        approvedMissing?: ReadonlySet<string>
+        approvedMissing?: ReadonlySet<string>,
+        approvedReplace: ReadonlyMap<string, TreeEntry> = new Map()
     ): Promise<PathClash | null> {
         const tip = await this.indexedTree(tipSha, trees)
         const published = publishedSha ? await this.indexedTree(publishedSha, trees) : null
@@ -2074,6 +2248,7 @@ export class GithubSync {
                 // A file this server wrote, still holding those bytes and mode, can take the next version.
                 // Any other different entry would replace what is already there.
                 if (owned.has(fold) && publishedEntry && tipName === file && sameTreeEntry(existing, publishedEntry)) continue
+                if (tipName === file && approvedReplace.has(file) && sameTreeEntry(existing, approvedReplace.get(file)!)) continue
                 return tipName === file ? { file: tipName, kind: 'different' } : { file: publishedName || file, kind: 'missing' }
             }
             const publishedName = published?.folded.get(fold)
@@ -2090,7 +2265,11 @@ export class GithubSync {
                 const fold = file.toLowerCase()
                 if (!fold.startsWith('flows/') || local.folded.has(fold) || owned.has(fold) || this.keptName(file)) continue
                 const tipName = tip.folded.get(fold)
-                if (tipName) return { file: tipName, kind: 'different' }
+                if (tipName) {
+                    const approved = approvedReplace.get(file)
+                    if (tipName === file && approved && sameTreeEntry(tip.files.get(tipName)!, approved)) continue
+                    return { file: tipName, kind: 'different' }
+                }
             }
         }
         if (published) {
@@ -2103,6 +2282,7 @@ export class GithubSync {
                 const existing = tip.files.get(tipName)!
                 const previous = published.files.get(file)!
                 if (tipName !== file) return { file, kind: 'missing' }
+                if (approvedReplace.has(file) && sameTreeEntry(existing, approvedReplace.get(file)!)) continue
                 if (!sameTreeEntry(existing, previous)) return { file: tipName, kind: 'different' }
             }
         }
@@ -2116,7 +2296,8 @@ export class GithubSync {
         publishedSha: string | null,
         localSha: string,
         ownedPaths: Set<string>,
-        trees: Map<string, IndexedTree>
+        trees: Map<string, IndexedTree>,
+        approvedReplace: ReadonlyMap<string, TreeEntry> = new Map()
     ): Promise<string> {
         const dir = this.deps.store().dir
         const tip = await this.indexedTree(tipSha, trees)
@@ -2134,12 +2315,17 @@ export class GithubSync {
                 const fold = file.toLowerCase()
                 const tipName = tip.folded.get(fold)
                 if (tipName) {
-                    if (this.keptName(tipName) || this.keptName(file) || !owned.has(fold)) continue
+                    if (this.keptName(tipName) || this.keptName(file)) continue
                     const existing = tip.files.get(tipName)!
                     if (tipName === file && sameTreeEntry(existing, entry)) continue
                     const publishedName = published?.folded.get(fold)
                     const publishedEntry = publishedName ? published!.files.get(publishedName) : undefined
-                    if (publishedEntry && tipName === file && sameTreeEntry(existing, publishedEntry)) {
+                    const approved = approvedReplace.get(file)
+                    if (
+                        tipName === file &&
+                        ((approved && sameTreeEntry(existing, approved)) ||
+                            (owned.has(fold) && publishedEntry && sameTreeEntry(existing, publishedEntry)))
+                    ) {
                         lines.push(`${entry.mode} ${entry.sha}\t${file}`)
                     }
                     continue
@@ -2147,15 +2333,25 @@ export class GithubSync {
                 if (this.keptName(file)) continue
                 lines.push(`${entry.mode} ${entry.sha}\t${file}`)
             }
-            if (published) {
-                for (const file of [...published.files.keys()].sort()) {
-                    const fold = file.toLowerCase()
-                    if (!owned.has(fold) || local.folded.has(fold) || this.keptName(file)) continue
-                    const tipName = tip.folded.get(fold)
-                    if (tipName !== file) continue
-                    const existing = tip.files.get(tipName)!
-                    const previous = published.files.get(file)!
-                    if (!sameTreeEntry(existing, previous)) continue
+            let localBefore: IndexedTree | null = null
+            try {
+                localBefore = await this.indexedTree(`${localSha}^`, trees)
+            } catch {
+                // The history start has no paths to delete.
+            }
+            const deletions = new Set([
+                ...(published?.files.keys() ?? []),
+                ...[...approvedReplace.keys()].filter((file) => localBefore?.files.has(file))
+            ])
+            for (const file of [...deletions].sort()) {
+                const fold = file.toLowerCase()
+                if (local.folded.has(fold) || this.keptName(file)) continue
+                const tipName = tip.folded.get(fold)
+                if (tipName !== file) continue
+                const existing = tip.files.get(file)!
+                const previous = published?.files.get(file)
+                const approved = approvedReplace.get(file)
+                if ((approved && sameTreeEntry(existing, approved)) || (owned.has(fold) && previous && sameTreeEntry(existing, previous))) {
                     lines.push(`0 ${'0'.repeat(40)}\t${file}`)
                 }
             }
@@ -2209,8 +2405,108 @@ export class GithubSync {
         return true
     }
 
-    private async flowIdAt(revision: string, file: string): Promise<string> {
+    private readBlobBytes(object: string): Promise<Buffer> {
+        const dir = this.deps.store().dir
+        return new Promise((resolve, reject) => {
+            execFile(
+                'git',
+                ['cat-file', 'blob', object],
+                {
+                    cwd: dir,
+                    env: gitEnv(dir),
+                    encoding: 'buffer',
+                    maxBuffer: 64 * 1024 * 1024
+                },
+                (error, stdout) => (error ? reject(error) : resolve(stdout))
+            )
+        })
+    }
+
+    private versionFileValue(tipSha: string, folder: string, rel: string, cache: VersionProofCache): Promise<any> {
+        const key = `${tipSha}:flows/${folder}/${rel}`
+        if (!cache.has(key)) {
+            cache.set(
+                key,
+                this.readBlobBytes(key)
+                    .then((bytes) => {
+                        const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+                        return rel.endsWith('.json') ? JSON.parse(text) : text
+                    })
+                    .catch(() => undefined)
+            )
+        }
+        return cache.get(key)!
+    }
+
+    private async versionFileProof(tipSha: string, folder: string, rel: string, cache: VersionProofCache): Promise<boolean> {
+        const object = (value: any): boolean => !!value && typeof value === 'object' && !Array.isArray(value)
+        const name = '[A-Za-z0-9_-][A-Za-z0-9_.-]*'
+        const nodePath = new RegExp(`^nodes/(${name})\\.json$`)
+        const definition = new RegExp(`^nodes/(${name})\\.definition\\.json$`)
+        const prompt = new RegExp(`^prompts/${name}\\.md$`)
+        if (
+            !/^[a-z0-9_-]+$/.test(folder) ||
+            !(['flow.json', 'edges.json', 'layout.json'].includes(rel) || nodePath.test(rel) || prompt.test(rel))
+        )
+            return false
+        const read = (file: string) => this.versionFileValue(tipSha, folder, file, cache)
+        const manifest = await read('flow.json')
+        if (
+            !object(manifest) ||
+            manifest.formatVersion !== 1 ||
+            typeof manifest.id !== 'string' ||
+            !FLOW_ID.test(manifest.id) ||
+            typeof manifest.name !== 'string' ||
+            !Array.isArray(manifest.nodes) ||
+            !manifest.nodes.every((node: any) => object(node) && typeof node.id === 'string' && typeof node.file === 'string')
+        )
+            return false
+        const listed = new Set<string>(manifest.nodes.map((node: any) => node.file))
+        const value = await read(rel)
+        if (rel === 'flow.json') return true
+        if (rel === 'edges.json') return Array.isArray(value) && value.every(object)
+        if (rel === 'layout.json') return object(value) && object(value.nodes)
+        const sibling = definition.exec(rel)
+        if (sibling) return object(value) && listed.has(`nodes/${sibling[1]}.json`)
+        if (nodePath.test(rel)) return listed.has(rel) && object(value) && typeof value.id === 'string' && object(value.data)
+        if (typeof value !== 'string' || value.includes('\0')) return false
+        for (const file of listed) {
+            if (!nodePath.test(file) || definition.test(file)) continue
+            if (!(await this.versionFileProof(tipSha, folder, file, cache))) continue
+            const node = await read(file)
+            if (object(node.data.inputs) && Object.values(node.data.inputs).some((input: any) => object(input) && input.$text === rel))
+                return true
+        }
+        return false
+    }
+
+    async reviewFile(reviewId: string, file: string) {
+        return this.withStorage(async () => {
+            const review = this.recovery
+            if (!review || reviewId !== review.reviewId) {
+                throw new GithubError(409, 'This review is no longer current. Try again to check GitHub.')
+            }
+            const row = [...review.replace, ...review.remove].find((entry) => entry.file === file)
+            if (!row) throw new GithubError(404, 'This file is not in the current review.')
+            const side = async (entry: TreeEntry) => {
+                const bytes = await this.readBlobBytes(entry.sha)
+                const binary = bytes.includes(0)
+                const truncated = bytes.length > 256 * 1024
+                const text = binary ? null : new TextDecoder().decode(bytes.subarray(0, 256 * 1024), { stream: truncated })
+                return { text, truncated, binary }
+            }
+            return { file, reason: row.reason, github: await side(row.github), server: row.server ? await side(row.server) : null }
+        })
+    }
+
+    private async flowIdAt(revision: string, file: string, cache?: VersionProofCache): Promise<string> {
         try {
+            if (cache) {
+                const match = /^flows\/([a-z0-9_-]+)\/flow\.json$/.exec(file)
+                if (!match) return ''
+                const manifest = await this.versionFileValue(revision, match[1], 'flow.json', cache)
+                return typeof manifest?.id === 'string' ? manifest.id : ''
+            }
             const text = (await runGit(this.deps.store().dir, ['show', `${revision}:${file}`])).stdout
             const id = JSON.parse(text)?.id
             return typeof id === 'string' ? id : ''
@@ -2498,7 +2794,7 @@ export class GithubSync {
     }
 
     // Copy now, without waiting for the next try.
-    async tryNow(reviewId?: string): Promise<GithubStatus> {
+    async tryNow(reviewId?: string, acknowledgeOverwrite = false): Promise<GithubStatus> {
         const config = await this.config()
         if (!config) throw new GithubError(409, 'GitHub is not connected.')
         if (reviewId !== undefined) {
@@ -2513,6 +2809,12 @@ export class GithubSync {
                     this.state !== 'stopped'
                 ) {
                     throw new GithubError(409, 'This review is no longer current. Try again to check GitHub.')
+                }
+                if (review.replace.length + review.remove.length > 0 && acknowledgeOverwrite !== true) {
+                    throw new GithubError(
+                        409,
+                        'This review replaces or removes version files on GitHub. Reload this page to review those changes, then approve. Nothing was changed on GitHub.'
+                    )
                 }
                 this.clearTimer()
                 this.failures = 0
@@ -2603,7 +2905,7 @@ export class GithubSync {
         return this.withStorage(() => this.syncBody(pinned))
     }
 
-    private syncBody(pinned?: ActivePlan, approval?: MissingFileReview): Promise<void> {
+    private syncBody(pinned?: ActivePlan, approval?: CopyReview): Promise<void> {
         if (pinned) this.pinnedPlan = pinned
         if (this.running) {
             this.again = true
@@ -2666,7 +2968,7 @@ export class GithubSync {
         return gate.run
     }
 
-    private async pushOnce(plan: ActivePlan, approval?: MissingFileReview): Promise<void> {
+    private async pushOnce(plan: ActivePlan, approval?: CopyReview): Promise<void> {
         const generation = this.generation
         if (!this.deps.enabled()) return
         const branch = plan.publishBranch
@@ -2827,7 +3129,7 @@ export class GithubSync {
         return { kind: 'tip', sha }
     }
 
-    // Adds this server's versions on top of the remote history and fast-forwards that branch. Never replaces a file.
+    // Adds this server's versions on top of the remote history and fast-forwards that branch. Clashes need explicit approval.
     // A tip that moved forward, with this server's copy still under it, gets the new versions on top of that tip.
     private async pushGraft(
         config: ActiveConfig,
@@ -2838,7 +3140,7 @@ export class GithubSync {
         base: string | null,
         graft: string,
         branch: string,
-        approval?: MissingFileReview
+        approval?: CopyReview
     ): Promise<void> {
         const dir = store.dir
         const looked = await this.lookupTip(config, branch)
@@ -2915,44 +3217,67 @@ export class GithubSync {
         }
         const trees = new Map<string, IndexedTree>()
         let owned = await this.ownedPaths(config.repo, config.url, branch)
-        const reviewedBase = approval && (await this.latestCopy(config.repo, config.url, branch))
-        let confirmed = false
-        let baseline = remoteTip
-        let publishedBaseline = published
-        let created = false
-        for (const sha of listed
+        const reviewedBase = await this.latestCopy(config.repo, config.url, branch)
+        const queuedCommits = listed
             .split('\n')
             .map((line) => line.trim())
-            .filter(Boolean)) {
-            if (generation !== this.generation) return
-            let clash: PathClash | null = null
+            .filter(Boolean)
+        let confirmed = false
+        let copyPlan: CopyPlan = { kind: 'clean' }
+        if (queuedCommits.length) {
             try {
-                clash = await this.clashPath(baseline, publishedBaseline, sha, owned, trees)
-                if (baseline === remoteTip && publishedBaseline && clash?.kind === 'missing') {
-                    const review = await this.reviewMissing(config, branch, remoteTip, publishedBaseline, head, sha, owned, trees)
-                    if (generation !== this.generation) return
-                    if (!review || review.reviewId !== approval?.reviewId) {
-                        this.holdCopy(this.overwriteMessage(config.repo, clash, true))
+                const boundary: ReplayBoundary = {
+                    remoteTip,
+                    remoteTree: parentTree,
+                    published,
+                    replayFrom,
+                    queuedCommits,
+                    localHead: head,
+                    owned,
+                    latestCopy: reviewedBase
+                }
+                copyPlan = await this.reviewCopy(config.repo, config.url, branch, boundary, trees)
+                if (generation !== this.generation) return
+                if (copyPlan.kind !== 'review' && approval) {
+                    this.holdCopy('The conflict changed. Try again to check the latest files.')
+                    return
+                }
+                if (copyPlan.kind === 'blocked') {
+                    this.holdCopy(this.overwriteMessage(config.repo, copyPlan.clash, true))
+                    return
+                }
+                if (copyPlan.kind === 'review') {
+                    const review = this.sealReview(config, branch, boundary, copyPlan)
+                    if (review.reviewId !== approval?.reviewId) {
+                        this.holdCopy(this.overwriteMessage(config.repo, copyPlan.first, true, true))
                         this.recovery = review
                         return
                     }
-                    for (const file of review.keepDeleted) owned.delete(file)
                     confirmed = true
-                    clash = null
-                }
-                if (approval && !confirmed) {
-                    this.holdCopy('The conflict changed. Try again to check the latest files.')
-                    return
+                    for (const file of copyPlan.keepDeleted) owned.delete(file)
                 }
             } catch {
                 this.holdCopy(this.notOurHistory(config.repo, true))
                 return
             }
+        }
+        const approvedMissing = copyPlan.kind === 'review' ? copyPlan.approvedMissing : new Set<string>()
+        const approvedReplace = copyPlan.kind === 'review' ? copyPlan.approvedReplace : new Map<string, TreeEntry>()
+        let baseline = remoteTip
+        let publishedBaseline = published
+        let created = false
+        for (const sha of queuedCommits) {
+            if (generation !== this.generation) return
+            const clash = await this.clashPath(baseline, publishedBaseline, sha, owned, trees, approvedMissing, approvedReplace)
             if (clash) {
-                this.holdCopy(this.overwriteMessage(config.repo, clash, true))
+                this.holdCopy(
+                    approval
+                        ? 'The conflict changed. Try again to check the latest files.'
+                        : this.overwriteMessage(config.repo, clash, true)
+                )
                 return
             }
-            const tree = await this.composeTree(baseline, publishedBaseline, sha, owned, trees)
+            const tree = await this.composeTree(baseline, publishedBaseline, sha, owned, trees, approvedReplace)
             const version = await this.isRealVersionCommit(sha)
             if (version && !(await this.carriesVersionFiles(tree, sha, trees))) {
                 this.holdCopy(this.notOurHistory(config.repo, true))
@@ -2968,6 +3293,16 @@ export class GithubSync {
             parent = await this.commitGraft(tree, parent, sha, origin)
             parentTree = tree
             created = true
+        }
+        if (approval && copyPlan.kind === 'review') {
+            const final = await this.indexedTree(baseline, trees)
+            if (
+                copyPlan.replace.some((row) => !final.files.has(row.file) || !sameTreeEntry(final.files.get(row.file)!, row.server!)) ||
+                copyPlan.remove.some((row) => final.files.has(row.file))
+            ) {
+                this.holdCopy('The conflict changed. Try again to check the latest files.')
+                return
+            }
         }
         if (generation !== this.generation) return
         if (created) {

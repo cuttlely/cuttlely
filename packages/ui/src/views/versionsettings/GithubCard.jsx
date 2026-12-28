@@ -162,6 +162,7 @@ export const repoPickAfterLoad = (repos, joinsExisting) => {
 const GithubCard = ({ onStatus, initialStatus = null, initialStep = 'idle' }) => {
     const [status, setStatus] = useState(initialStatus)
     const [loadError, setLoadError] = useState('')
+    const [comparison, setComparison] = useState(null)
     const [busy, setBusy] = useState('')
     const [error, setError] = useState('')
     const [step, setStep] = useState(initialStep) // idle, token, repo
@@ -225,6 +226,7 @@ const GithubCard = ({ onStatus, initialStatus = null, initialStep = 'idle' }) =>
     const reading = status?.role === 'read'
     const needsAttention = status?.state === 'retrying' || status?.state === 'stopped'
     const recovery = status?.state === 'stopped' && status.role === 'copy' && status.recovery
+    const overwrites = (recovery?.replace?.length ?? 0) + (recovery?.remove?.length ?? 0) > 0
     const reviews = reading || Boolean(status?.promotes)
     const [incoming, setIncoming] = useState(null)
     useEffect(() => {
@@ -374,18 +376,30 @@ const GithubCard = ({ onStatus, initialStatus = null, initialStep = 'idle' }) =>
         }
     }
 
-    const syncNow = async (reviewId) => {
+    const syncNow = async (reviewId, acknowledgeOverwrite) => {
         setBusy('sync')
         setError('')
         try {
             setStatus({ ...status, state: 'copying' })
-            const res = await flowVersionsApi.syncGithub(reviewId)
+            const res = await flowVersionsApi.syncGithub(reviewId, acknowledgeOverwrite)
             setStatus(res.data)
         } catch (err) {
             setError(messageOf(err))
             load()
         } finally {
             setBusy('')
+        }
+    }
+
+    const compare = async (file) => {
+        const reviewId = recovery.reviewId
+        setError('')
+        try {
+            const res = await flowVersionsApi.getGithubReviewFile(reviewId, file)
+            setComparison({ reviewId, ...res.data })
+        } catch (err) {
+            setError(messageOf(err))
+            load()
         }
     }
 
@@ -501,17 +515,27 @@ const GithubCard = ({ onStatus, initialStatus = null, initialStep = 'idle' }) =>
                                 {recovery ? (
                                     <Alert severity='warning' sx={{ '& .MuiAlert-message': { minWidth: 0 } }}>
                                         <Stack spacing={1}>
-                                            <Typography variant='subtitle1'>GitHub is missing files from a previous copy</Typography>
+                                            <Typography variant='subtitle1'>
+                                                {overwrites
+                                                    ? 'GitHub has version files this copy would change'
+                                                    : 'GitHub is missing files from a previous copy'}
+                                            </Typography>
                                             <Typography variant='body2'>
                                                 This server continues to save published versions. Copying to GitHub is paused.
                                             </Typography>
+                                            {overwrites && status.message && <Typography variant='body2'>{status.message}</Typography>}
                                             <Box
                                                 component='details'
                                                 key={recovery.reviewId}
                                                 sx={{ '& summary': { cursor: 'pointer', fontWeight: 600 }, overflowWrap: 'anywhere' }}
                                             >
                                                 <summary>
-                                                    Review missing files ({recovery.restore.length + recovery.keepDeleted.length})
+                                                    {overwrites ? 'Review version file changes' : 'Review missing files'} (
+                                                    {recovery.restore.length +
+                                                        recovery.keepDeleted.length +
+                                                        (recovery.replace?.length ?? 0) +
+                                                        (recovery.remove?.length ?? 0)}
+                                                    )
                                                 </summary>
                                                 <Typography variant='body2' sx={{ my: 1 }}>
                                                     GitHub {recovery.remote.slice(0, 8)} · This server {recovery.local.slice(0, 8)}
@@ -537,16 +561,93 @@ const GithubCard = ({ onStatus, initialStatus = null, initialStep = 'idle' }) =>
                                                             </Box>
                                                         )
                                                 )}
+                                                {[
+                                                    ["Replace on GitHub with this server's version", recovery.replace || []],
+                                                    ['Remove from GitHub', recovery.remove || []]
+                                                ].map(
+                                                    ([label, rows]) =>
+                                                        rows.length > 0 && (
+                                                            <Box key={label}>
+                                                                <strong>{label}</strong>
+                                                                <Box component='ul' sx={{ mt: 0.5, pl: 2.5 }}>
+                                                                    {rows.map((row) => (
+                                                                        <li key={row.file}>
+                                                                            <code>{row.file}</code>
+                                                                            <Typography variant='body2'>
+                                                                                {row.modeOnly
+                                                                                    ? 'File mode only'
+                                                                                    : row.reason === 'not-owned'
+                                                                                    ? 'Not written by this server'
+                                                                                    : "Changed on GitHub since this server's copy"}
+                                                                            </Typography>
+                                                                            {row.versions > 1 && (
+                                                                                <Typography variant='body2'>
+                                                                                    Changed by {row.versions} queued versions. The result
+                                                                                    after the last one is shown.
+                                                                                </Typography>
+                                                                            )}
+                                                                            {row.unchanged && (
+                                                                                <Typography variant='body2'>
+                                                                                    Ends with the content GitHub has now. This server
+                                                                                    becomes the file&apos;s publisher.
+                                                                                </Typography>
+                                                                            )}
+                                                                            <Button onClick={() => compare(row.file)}>Compare</Button>
+                                                                            {status.url && (
+                                                                                <Link
+                                                                                    href={`${status.url}/blob/${recovery.remote}/${row.file}`}
+                                                                                    target='_blank'
+                                                                                    rel='noopener'
+                                                                                >
+                                                                                    View on GitHub
+                                                                                </Link>
+                                                                            )}
+                                                                            {comparison?.reviewId === recovery.reviewId &&
+                                                                                comparison.file === row.file && (
+                                                                                    <Box>
+                                                                                        {[
+                                                                                            ['On GitHub', comparison.github],
+                                                                                            ['On this server', comparison.server]
+                                                                                        ].map(([title, side]) => (
+                                                                                            <Box key={title}>
+                                                                                                <Typography variant='subtitle2'>
+                                                                                                    {title}
+                                                                                                </Typography>
+                                                                                                <Box
+                                                                                                    component='pre'
+                                                                                                    sx={{
+                                                                                                        whiteSpace: 'pre-wrap',
+                                                                                                        overflowWrap: 'anywhere'
+                                                                                                    }}
+                                                                                                >
+                                                                                                    {!side
+                                                                                                        ? 'Removed'
+                                                                                                        : side.binary
+                                                                                                        ? 'Not text'
+                                                                                                        : side.truncated
+                                                                                                        ? 'Too large to show'
+                                                                                                        : side.text}
+                                                                                                </Box>
+                                                                                            </Box>
+                                                                                        ))}
+                                                                                    </Box>
+                                                                                )}
+                                                                        </li>
+                                                                    ))}
+                                                                </Box>
+                                                            </Box>
+                                                        )
+                                                )}
                                                 <Typography variant='body2'>
-                                                    Approve only if these changes are expected. All waiting versions will be copied in
-                                                    order, including later deletions. To resolve this yourself, restore the original files
-                                                    on GitHub and choose Try again.
+                                                    {overwrites
+                                                        ? "Approve only if this server should be the one publisher of these files on this branch. GitHub's current copies stay in the branch history. If another Cuttlely server also copies to this branch, it will stop because the branch no longer matches its history, and a review cannot resume it. Give each publishing server its own branch or repository."
+                                                        : 'Approve only if these changes are expected. All waiting versions will be copied in order, including later deletions. To resolve this yourself, restore the original files on GitHub and choose Try again.'}
                                                 </Typography>
                                                 <Button
                                                     sx={{ mt: 1.5 }}
                                                     variant='contained'
                                                     disabled={Boolean(busy)}
-                                                    onClick={() => syncNow(recovery.reviewId)}
+                                                    onClick={() => syncNow(recovery.reviewId, overwrites)}
                                                 >
                                                     Approve and resume copying
                                                 </Button>
