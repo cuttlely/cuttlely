@@ -365,8 +365,25 @@ const pushGithub = async (req: Request, res: Response, next: NextFunction) => {
         if (reviewId !== undefined && (typeof reviewId !== 'string' || !/^[a-f0-9]{64}$/.test(reviewId))) {
             throw new GithubError(400, 'Invalid review. Check GitHub again.')
         }
+        if (reviewId !== undefined && req.body?.acknowledgeOverwrite !== undefined && typeof req.body.acknowledgeOverwrite !== 'boolean') {
+            throw new GithubError(400, 'Invalid review. Check GitHub again.')
+        }
         const github = flowVersionsService.getGithub()
-        return res.json(reviewId ? await github.tryNow(reviewId) : await github.tryNow())
+        return res.json(reviewId ? await github.tryNow(reviewId, req.body?.acknowledgeOverwrite === true) : await github.tryNow())
+    } catch (error) {
+        next(githubError(error))
+    }
+}
+
+const reviewGithubFile = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const { reviewId, file } = req.query
+        if (typeof reviewId !== 'string' || !/^[a-f0-9]{64}$/.test(reviewId) || typeof file !== 'string' || !file) {
+            throw new GithubError(400, 'Invalid review. Check GitHub again.')
+        }
+        const result = await flowVersionsService.getGithub().reviewFile(reviewId, file)
+        res.setHeader('Cache-Control', 'no-store')
+        return res.json(result)
     } catch (error) {
         next(githubError(error))
     }
@@ -428,6 +445,7 @@ const setEnvironment = async (req: Request, res: Response, next: NextFunction) =
 }
 
 export default {
+    reviewGithubFile,
     listGithubRepos,
     listGithubBranches,
     createGithubRepo,

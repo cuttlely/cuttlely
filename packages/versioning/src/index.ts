@@ -762,6 +762,8 @@ export type {
     ServerRole,
     GithubState,
     GithubStatus,
+    CopyReview,
+    CopyReviewPath,
     GithubRepoChoice,
     GithubRepoList,
     GithubCredentialStore,

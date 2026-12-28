@@ -2769,6 +2769,11 @@
             "to": "packages/ui/src/api/client.js"
         },
         {
+            "from": "packages/ui/src/api/flowVersions.test.js",
+            "to": "packages/ui/src/api/client.js",
+            "reason": "flowVersions unit test mocks the UI API client to assert request body shapes"
+        },
+        {
             "from": "packages/ui/src/api/harnesses.js",
             "to": "packages/ui/src/api/client.js"
         },
