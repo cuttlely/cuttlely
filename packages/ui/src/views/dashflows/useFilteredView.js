@@ -14,6 +14,8 @@ const empty = (descriptors) => ({
     descriptors,
     selections: {},
     cardOverrides: {},
+    appliedSelections: {},
+    appliedCardOverrides: {},
     cleared: {},
     cards: {},
     pending: [],
@@ -66,12 +68,28 @@ export default function useFilteredView({
             const active = d.scope === 'card' ? hasOverride(d, value) : Object.hasOwn(value.selections, d.id)
             return !active || !selectionProblem(d, selectedValue(d, value), dependentChoices(d, descriptors, value))
         })
-    async function execute(refresh = false) {
+    async function execute(refresh = false, commit = true) {
         cancel()
-        const value = current.current
-        if (!enabled || !id || !snapshot || value.terminal || !valid(value)) return
+        let value = current.current
+        if (!enabled || !id || !snapshot || value.terminal) return
+        if (commit) {
+            value = {
+                ...value,
+                appliedSelections: { ...value.selections },
+                appliedCardOverrides: Object.fromEntries(
+                    Object.entries(value.cardOverrides || {}).map(([cardId, entries]) => [cardId, { ...entries }])
+                )
+            }
+            update(value)
+        }
+        const requestValue = {
+            ...value,
+            selections: value.appliedSelections || {},
+            cardOverrides: value.appliedCardOverrides || {}
+        }
+        if (!valid(requestValue)) return
         lastRefresh.current = refresh
-        const active = activeCardIds(descriptors, value)
+        const active = activeCardIds(descriptors, requestValue)
         const cards = refresh ? [...new Set(descriptors.flatMap((d) => d.affectedCardIds))] : active
         if (!cards.length) {
             update({ ...value, cards: {}, pending: [], failed: {}, pendingLabels: {}, appliedGeneration: counter.current })
@@ -82,7 +100,7 @@ export default function useFilteredView({
         const controller = new AbortController()
         request.current = controller
         const pending = [...new Set([...cards, ...Object.keys(value.cards)])]
-        const pendingLabels = Object.fromEntries(pending.map((cardId) => [cardId, selectionLabels(cardId, descriptors, value)]))
+        const pendingLabels = Object.fromEntries(pending.map((cardId) => [cardId, selectionLabels(cardId, descriptors, requestValue)]))
         // Results for cards returned to their defaults disappear together with the next response.
         update({ ...value, pending, pendingLabels, failed: {}, problems: [] })
         try {
@@ -92,8 +110,8 @@ export default function useFilteredView({
                     ...(draft ? { revision } : { publication: publicationId }),
                     snapshot,
                     generation,
-                    selections: value.selections,
-                    cardOverrides: value.cardOverrides,
+                    selections: requestValue.selections,
+                    cardOverrides: requestValue.cardOverrides,
                     cards,
                     refresh
                 },
@@ -115,7 +133,7 @@ export default function useFilteredView({
                     failed[row.cardId] = true
                 } else nextCards[row.cardId] = row
             }
-            update({ ...current.current, cards: nextCards, failed, pending: [], pendingLabels, appliedGeneration: generation })
+            update({ ...current.current, cards: nextCards, failed, pending: [], pendingLabels, error: '', appliedGeneration: generation })
         } catch (e) {
             if (controller.signal.aborted || generation !== counter.current || token !== opened.current) return
             const body = e.response?.data
@@ -146,12 +164,33 @@ export default function useFilteredView({
             problems: [],
             error: ''
         }
-        const cards = [...new Set([...activeCardIds(descriptors, next), ...Object.keys(next.cards)])]
-        next.pending = cards
-        next.pendingLabels = Object.fromEntries(cards.map((id) => [id, selectionLabels(id, descriptors, next)]))
-        update(next)
         const manual = requiresApply(d, descriptors)
-        if (!manual && valid(next)) timer.current = setTimeout(() => void execute(), 400)
+        if (manual) {
+            // Ranges and dependent filters stay unapplied until Apply, so the prior result stays current.
+            update(next)
+            return
+        }
+        const requestValue = {
+            ...next,
+            selections: { ...(next.appliedSelections || {}) },
+            cardOverrides: Object.fromEntries(
+                Object.entries(next.appliedCardOverrides || {}).map(([cardId, entries]) => [cardId, { ...entries }])
+            )
+        }
+        const edited = setFilterValue(descriptors, requestValue, d, value, follow)
+        requestValue.selections = edited.selections
+        requestValue.cardOverrides = edited.cardOverrides
+        if (!valid(requestValue)) {
+            update(next)
+            return
+        }
+        const cards = [...new Set([...activeCardIds(descriptors, requestValue), ...Object.keys(next.cards)])]
+        next.pending = cards
+        next.pendingLabels = Object.fromEntries(cards.map((id) => [id, selectionLabels(id, descriptors, requestValue)]))
+        next.appliedSelections = { ...requestValue.selections }
+        next.appliedCardOverrides = requestValue.cardOverrides
+        update(next)
+        timer.current = setTimeout(() => void execute(false, false), 400)
     }
     function reset() {
         counter.current++
@@ -165,11 +204,11 @@ export default function useFilteredView({
         apply: () => void execute(),
         refresh: () => {
             counter.current++
-            void execute(true)
+            void execute(true, false)
         },
         retry: () => {
             counter.current++
-            void execute(lastRefresh.current)
+            void execute(lastRefresh.current, false)
         },
         valid: valid(state),
         disabled: !enabled || !!state.terminal

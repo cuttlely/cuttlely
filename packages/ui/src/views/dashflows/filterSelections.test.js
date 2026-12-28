@@ -87,3 +87,11 @@ test.each(['default', 'loading', 'ok', 'cached', 'empty', 'failed', 'unavailable
         expect(cardView({ id: 'unaffected' }, state).state).toBe('default')
     }
 )
+
+test('a retested source that keeps its name keeps its filters', () => {
+    const previous = {
+        cards: [{ id: 'a', source: 'sales', hash: 'old' }],
+        filters: [{ id: 'r', targets: [{ cardId: 'a', param: 'region' }] }]
+    }
+    expect(pruneFilters({ ...previous, cards: [{ id: 'a', source: 'sales', hash: 'new' }] }, previous).filters).toEqual(previous.filters)
+})

@@ -211,7 +211,11 @@ export function pruneFilters(definition, previous) {
     const cards = new Map(definition.cards.map((c) => [c.id, c]))
     const changed = new Set(
         (previous?.cards || [])
-            .filter((c) => cards.has(c.id) && (cards.get(c.id).source !== c.source || cards.get(c.id).hash !== c.hash))
+            .filter(
+                (c) =>
+                    cards.has(c.id) &&
+                    (cards.get(c.id).source !== c.source || (cards.get(c.id).lookup?.source || null) !== (c.lookup?.source || null))
+            )
             .map((c) => c.id)
     )
     let filters = definition.filters

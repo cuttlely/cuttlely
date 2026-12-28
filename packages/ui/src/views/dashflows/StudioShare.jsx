@@ -32,7 +32,12 @@ export default function StudioShare({ client, record, setRecord, adoptPublished,
     const [password, setPassword] = useState('')
     const [removePassword, setRemovePassword] = useState(false)
     const [allowPublicCsvExport, setAllowPublicCsvExport] = useState(Boolean(record.definition?.allowPublicCsvExport))
-    const [interactive, setInteractive] = useState(record.publicationInteractive || null)
+    const [interactive, setInteractive] = useState(() => {
+        const remembered = record.publicationInteractive
+        if (!remembered) return null
+        const ids = new Set((record.definition?.filters || []).map((f) => f.id))
+        return { ...remembered, filters: (remembered.filters || []).filter((id) => ids.has(id)) }
+    })
     const [error, fail] = useState('')
     const [working, setWorking] = useState(false)
     const [notice, setNotice] = useState('')

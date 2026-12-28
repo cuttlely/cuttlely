@@ -952,3 +952,45 @@ it('save-defaults refuses changed or unavailable named sources before saving any
     expect(save).not.toHaveBeenCalled()
     expect(reader).not.toHaveBeenCalled()
 })
+
+it('a valid non-midnight timestamp override still returns its filtered result', async () => {
+    const template = draft.definition.cards[0]
+    const timed = {
+        id: 'timed',
+        name: 'pq_timed',
+        version: 1,
+        testedStamp: 'synthetic',
+        sql: 'SELECT region, amount FROM synthetic_events WHERE occurred_at::timestamp >= :start AND occurred_at::timestamp < :end LIMIT 100',
+        params: [
+            { name: 'start', type: 'timestamp', default: '2026-01-01T00:00:00' },
+            { name: 'end', type: 'timestamp', default: '2027-01-01T00:00:00' }
+        ],
+        testedColumns: pin.testedColumns
+    }
+    record.specialists[0].modules[0].inputs.pinnedQueries = [timed]
+    const item = dash.catalog(record)[0]
+    const card = { ...template, id: 'a', source: item.key, hash: item.hash, params: {} }
+    await seed({
+        ...draft.definition,
+        cards: [card],
+        filters: [
+            {
+                id: 'period',
+                label: 'Period',
+                control: 'date-range',
+                scope: 'dashboard',
+                targets: [{ cardId: 'a', param: 'start', endParam: 'end' }]
+            },
+            {
+                id: 'start',
+                label: 'Start',
+                control: 'value',
+                scope: 'card',
+                targets: [{ cardId: 'a', param: 'start' }]
+            }
+        ]
+    })
+    const response = await filteredView(request({ selections: {}, cardOverrides: { a: { start: '2026-11-15T12:00:00' } } }), 'team')
+    expect(response.cards[0].status).toBe('ok')
+    expect(response.cards[0].effective.some((e: any) => String(e.display).includes('2026-11-15T12:00:00'))).toBe(true)
+})

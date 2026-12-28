@@ -200,12 +200,19 @@ export async function resolveEffectiveParams(
                 const origin = winning.some((w) => w?.scope === 'card') ? 'card' : winning.some(Boolean) ? 'dashboard' : 'default'
                 let value: any
                 if (d.kind === 'date-range') {
-                    value = mod.rangeDisplayDays(
-                        item.params.find((s: any) => s.name === t.param),
-                        item.params.find((s: any) => s.name === t.endParam),
-                        Object.fromEntries(canonical),
-                        f.timeZone
-                    )
+                    const startSpec = item.params.find((s: any) => s.name === t.param)
+                    const endSpec = item.params.find((s: any) => s.name === t.endParam)
+                    const params = Object.fromEntries(canonical)
+                    try {
+                        value = mod.rangeDisplayDays(startSpec, endSpec, params, f.timeZone)
+                    } catch {
+                        // An overlapping card value filter may set a valid timestamp that is not midnight.
+                        // Label the values that ran instead of refusing the filtered request.
+                        value = {
+                            start: params[t.param] ?? null,
+                            end: t.endParam ? params[t.endParam] ?? null : null
+                        }
+                    }
                 } else value = mod.descriptorValue(d.type, canonical.get(t.param))
                 const display =
                     d.kind === 'date-range'

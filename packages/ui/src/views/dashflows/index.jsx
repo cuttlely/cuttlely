@@ -516,6 +516,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
     const [publishDialog, setPublishDialog] = useState(false)
     const [filterEditorOpen, setFilterEditorOpen] = useState(false)
     const [publishInteractive, setPublishInteractive] = useState(null)
+    const publishInteractiveTouched = useRef(false)
     const filteredView = useFilteredView({
         client,
         id: record?.id,
@@ -1560,7 +1561,17 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                             <Button
                                 variant='contained'
                                 disabled={!id || busy || record?.refreshing || (!record?.published && (dirty || !record?.snapshot))}
-                                onClick={() => setPublishDialog(true)}
+                                onClick={() => {
+                                    const remembered = record?.publicationInteractive
+                                    const ids = new Set((definition.filters || []).map((f) => f.id))
+                                    if (!publishInteractiveTouched.current)
+                                        setPublishInteractive(
+                                            remembered
+                                                ? { ...remembered, filters: (remembered.filters || []).filter((id) => ids.has(id)) }
+                                                : null
+                                        )
+                                    setPublishDialog(true)
+                                }}
                             >
                                 Publish &amp; share <IconArrowUpRight size={17} />
                             </Button>
@@ -3051,7 +3062,10 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                     <InteractivePublish
                         filters={definition.filters}
                         value={publishInteractive}
-                        onChange={setPublishInteractive}
+                        onChange={(next) => {
+                            publishInteractiveTouched.current = true
+                            setPublishInteractive(next)
+                        }}
                         disabled={publishPublic || busy}
                     />
                     {error && (

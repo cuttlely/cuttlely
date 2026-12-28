@@ -86,7 +86,7 @@ _This chart already groups the six contracts into three regions. The preview cou
 
 New public links show the chart values, notes, images and first ten displayed table rows. Anyone who has the link can see those values. Hidden fields, supporting records and live actions stay off. Older links can retain broader access until revoked or republished. See [public dashboard links](#public-dashboard-links).
 
-Select **Publish snapshot** to release the refreshed version. Only explicit publication changes what readers see. **Revoke publication** removes access to that snapshot. Review all displayed labels, notes, images and table values before choosing a public link.
+Select **Publish snapshot** to release the refreshed version. For a frozen publication, only explicit publication changes what readers see. An interactive team publication lets permitted readers change the selected filters without republishing; see [Let readers change filters](#let-readers-change-filters). **Revoke publication** removes access to that snapshot. Review all displayed labels, notes, images and table values before choosing a public link.
 
 ## Format amounts and dates
 

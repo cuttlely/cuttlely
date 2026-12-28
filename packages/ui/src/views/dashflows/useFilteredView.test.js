@@ -173,3 +173,40 @@ test('returning all controls to defaults advances the displayed generation witho
     expect(result.current.state.cards).toEqual({})
     expect(result.current.state.appliedGeneration).toBeGreaterThan(previous)
 })
+
+test('an unapplied range stays out of a later value change and does not mark cards updating', async () => {
+    const range = {
+        id: 'dates',
+        label: 'Dates',
+        scope: 'dashboard',
+        affectedCardIds: ['a'],
+        kind: 'date-range',
+        type: 'date',
+        defaultValue: { start: '2026-01-01', end: '2026-12-31' },
+        range: { start: {}, end: {} }
+    }
+    const list = [region, range]
+    const client = { post: jest.fn(() => new Promise(() => {})) }
+    const { result } = renderHook(() => useFilteredView({ client, id: 'synthetic', publicationId: 'p', snapshot: 's', descriptors: list }))
+    act(() => result.current.change(range, { start: '2026-10-01', end: '2026-12-31' }))
+    await tick()
+    expect(client.post).not.toHaveBeenCalled()
+    expect(result.current.state.pending).toEqual([])
+    act(() => result.current.change(region, 'EMEA'))
+    await tick()
+    expect(client.post).toHaveBeenCalledTimes(1)
+    expect(client.post.mock.calls[0][1].selections).toEqual({ region: 'EMEA' })
+    expect(result.current.state.selections.dates).toEqual({ start: '2026-10-01', end: '2026-12-31' })
+})
+
+test('a successful retry clears the previous request error', async () => {
+    const { result, waiting, reply } = setup()
+    act(() => result.current.change(region, 'EMEA'))
+    await tick()
+    await act(async () => waiting[0].reject({ response: { status: 500, data: { message: 'Could not update these cards. Try again.' } } }))
+    expect(result.current.state.error).toBe('Could not update these cards. Try again.')
+    act(() => result.current.retry())
+    await reply(1, 'EMEA')
+    expect(result.current.state.error).toBe('')
+    expect(result.current.state.failed).toEqual({})
+})
