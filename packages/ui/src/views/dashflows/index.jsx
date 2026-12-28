@@ -1,3 +1,9 @@
+import SourcePicker from './SourcePicker'
+import ParamControls from './ParamControls'
+import FieldSelect, { TableFields } from './FieldSelect'
+import AdvancedCardData from './AdvancedCardData'
+import { exactParamsFromJson, reconcileCardForSource } from './paramControls'
+import { findCatalogQueryByKey } from './queryPalette'
 import DisplaySettings from './DisplaySettings'
 import { MAX_CARDS, MAX_CARDS_PER_PAGE, MAX_PAGES } from './studio'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
@@ -390,6 +396,60 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
     const [error, setError] = useState('')
     const [notice, setNotice] = useState('')
     const [editor, setEditor] = useState(null)
+    const [editorCatalog, setEditorCatalog] = useState([])
+    const [cardCheck, setCardCheck] = useState({ pending: true, problems: [], warnings: [] })
+    const [clearedFields, setClearedFields] = useState([])
+    const [exactProblem, setExactProblem] = useState('')
+    const checkSequence = useRef(0)
+    const editorRef = useRef(editor)
+    editorRef.current = editor
+    const editorSources = useMemo(() => [...editorCatalog, ...sources], [editorCatalog, sources])
+    const checkedEditorCard = (value) => {
+        const { paramsText, ...card } = value
+        const item = findCatalogQueryByKey(editorSources, card.source)
+        return { ...card, id: card.id || 'preview', hash: card.hash || item?.hash, params: exactParamsFromJson(paramsText || '{}') }
+    }
+    useEffect(() => {
+        const sequence = ++checkSequence.current
+        if (!editor) {
+            setClearedFields([])
+            setExactProblem('')
+            return
+        }
+        setCardCheck((prev) => ({ pending: true, problems: [], warnings: [], outputColumns: prev.outputColumns }))
+        let alive = true
+        const timer = setTimeout(async () => {
+            try {
+                if (exactProblem) throw Error(exactProblem)
+                const { data } = await client.post('/dashflows/validate-card', {
+                    harness: definition.harness,
+                    card: checkedEditorCard(editor)
+                })
+                if (alive && sequence === checkSequence.current) setCardCheck(data)
+            } catch (e) {
+                if (alive && sequence === checkSequence.current)
+                    setCardCheck({
+                        problems: e.response?.data?.problems || [
+                            { field: '', message: e.response?.data?.message || e.message || 'Could not check this card.' }
+                        ],
+                        warnings: []
+                    })
+            }
+        }, 400)
+        return () => {
+            clearTimeout(timer)
+            alive = false
+        }
+        // Validation only reads metadata; preview stays explicit.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [editor, definition.harness, editorSources, exactProblem])
+    const editorParams = useMemo(() => {
+        try {
+            return exactParamsFromJson(editor?.paramsText || '{}')
+        } catch {
+            return {}
+        }
+    }, [editor?.paramsText])
     const [preview, setPreview] = useState(null)
     const [scoping, setScoping] = useState(false)
     const [transferTo, setTransferTo] = useState(null)
@@ -820,18 +880,32 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
         setPreview(null)
     }, [editor])
     const previewEditor = async () => {
-        const source = sources.find((item) => item.key === editor.source)
+        const source = findCatalogQueryByKey(editorSources, editor.source)
         const { paramsText, ...card } = editor
         const { data } = await client.post('/dashflows/preview', {
             harness: definition.harness,
-            card: { ...card, title: card.title || 'Preview', id: card.id || 'preview', hash: source.hash, params: JSON.parse(paramsText) }
+            card: {
+                ...card,
+                title: card.title || 'Preview',
+                id: card.id || 'preview',
+                hash: source.hash,
+                params: exactParamsFromJson(paramsText || '{}')
+            }
         })
         setPreview(data)
     }
-    const commitCard = () => {
+    const commitCard = async () => {
         try {
-            const source = sources.find((s) => s.key === editor.source)
-            const params = JSON.parse(editor.paramsText)
+            const source = findCatalogQueryByKey(editorSources, editor.source)
+            if (exactProblem) throw Error(exactProblem)
+            const params = exactParamsFromJson(editor.paramsText || '{}')
+            const checking = editor
+            const sequence = ++checkSequence.current
+            setCardCheck((prev) => ({ pending: true, problems: [], warnings: [], outputColumns: prev.outputColumns }))
+            const { data } = await client.post('/dashflows/validate-card', { harness: definition.harness, card: checkedEditorCard(editor) })
+            if (sequence !== checkSequence.current || editorRef.current !== checking) return
+            setCardCheck(data)
+            if (data.problems?.length) return
             if (!source || !editor.title.trim() || !editor.scope.trim() || !params || Array.isArray(params) || typeof params !== 'object')
                 throw new Error('Choose a source, title, scope and parameter object.')
             if (editor.kind !== 'table' && !editor.valueField) throw new Error('Choose a numeric value field.')
@@ -843,7 +917,13 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
             if (definition.cards.filter((c) => c.id !== card.id && (c.page || PAGE) === destination).length >= 12)
                 throw new Error('Choose a page with space for the card.')
             setPage(destination)
-            const nextCard = { ...card, page: destination, params, hash: source.hash, id: card.id || crypto.randomUUID() }
+            const nextCard = {
+                ...card,
+                ...(card.page || destination !== PAGE ? { page: destination } : {}),
+                params,
+                hash: source.hash,
+                id: card.id || crypto.randomUUID()
+            }
             change({ cards: card.id ? definition.cards.map((c) => (c.id === card.id ? nextCard : c)) : [...definition.cards, nextCard] })
             if (card.id && record) setRecord({ ...record, snapshot: null })
             setEditor(null)
@@ -977,7 +1057,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
             if (request === cancelSequence.current) setCancelling(false)
         }
     }
-    const source = sources.find((s) => s.key === editor?.source)
+    const source = findCatalogQueryByKey(editorSources, editor?.source)
     const extraColumn =
         editor?.lookup && sources.find((item) => item.key === editor.lookup.source)?.columns.find((c) => c.name === editor.lookup.field)
     const outputSource =
@@ -2560,38 +2640,31 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                                     </MenuItem>
                                 ))}
                             </TextField>
-                            <TextField
-                                select
-                                label='Tested query'
-                                value={editor.source}
-                                onChange={(e) =>
-                                    setEditor({
-                                        ...editor,
-                                        source: e.target.value,
-                                        formats: undefined,
-                                        unitHint: undefined,
-                                        comparison: undefined,
-                                        lookup: undefined,
-                                        paramsText: '{}',
-                                        filterField: '',
-                                        aggregateSql: undefined,
-                                        completePath: '',
-                                        rowsPath: '',
-                                        selectionCountPath: '',
-                                        selectionTotalPath: '',
-                                        columns: undefined,
-                                        priorityColumns: undefined,
-                                        valueField: '',
-                                        labelField: ''
-                                    })
-                                }
-                            >
-                                {sources.map((s) => (
-                                    <MenuItem key={s.key} value={s.key}>
-                                        {s.displayName || s.specialist + ' / ' + s.name}
-                                    </MenuItem>
-                                ))}
-                            </TextField>
+                            <SourcePicker
+                                client={client}
+                                harness={definition.harness}
+                                kind={editor.kind}
+                                card={editor}
+                                sources={fileBoard ? sources : undefined}
+                                onLoaded={setEditorCatalog}
+                                onChange={(next, previous) => {
+                                    if (
+                                        previous &&
+                                        previous.hash === next.hash &&
+                                        (next.key === editor.source || next.aliasKeys?.includes(editor.source))
+                                    )
+                                        return
+                                    const result = reconcileCardForSource({ ...editor, params: editorParams }, next, editor.kind, previous)
+                                    setExactProblem('')
+                                    setClearedFields(result.cleared)
+                                    setEditor({ ...result.card, id: editor.id, paramsText: JSON.stringify(result.card.params, null, 2) })
+                                }}
+                            />
+                            {!!clearedFields.length && (
+                                <p role='status'>
+                                    Cleared because the new source does not have them: {clearedFields.map((item) => item.field).join(', ')}
+                                </p>
+                            )}
                             <p>{source?.purpose}</p>
                             <TextField
                                 label='Business scope / period'
@@ -2616,49 +2689,15 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                                 <MenuItem value='wide'>Wide</MenuItem>
                                 <MenuItem value='full'>Full width</MenuItem>
                             </TextField>
-                            <div className='df-parameter-grid'>
-                                {source?.params.map((param) => {
-                                    let params
-                                    try {
-                                        params = JSON.parse(editor.paramsText)
-                                    } catch {
-                                        return null
-                                    }
-                                    const value = params[param.name] ?? param.default ?? ''
-                                    return (
-                                        <TextField
-                                            key={param.name}
-                                            size='small'
-                                            label={param.name.replaceAll('_', ' ')}
-                                            type={param.type === 'date' ? 'date' : 'text'}
-                                            inputMode={['int8', 'numeric'].includes(param.type) ? 'decimal' : undefined}
-                                            select={param.type === 'bool' || Boolean(param.allowedValues)}
-                                            InputLabelProps={{ shrink: true }}
-                                            value={value}
-                                            inputProps={{ min: param.min, max: param.max }}
-                                            onChange={(e) => {
-                                                const next = assignParamValue(params, param.name, e.target.value, param.type)
-                                                setEditor({ ...editor, paramsText: JSON.stringify(next, null, 2) })
-                                            }}
-                                        >
-                                            {param.type === 'bool'
-                                                ? [
-                                                      <MenuItem key='true' value={true}>
-                                                          Yes
-                                                      </MenuItem>,
-                                                      <MenuItem key='false' value={false}>
-                                                          No
-                                                      </MenuItem>
-                                                  ]
-                                                : param.allowedValues?.map((value) => (
-                                                      <MenuItem key={value} value={value}>
-                                                          {value}
-                                                      </MenuItem>
-                                                  ))}
-                                        </TextField>
-                                    )
-                                })}
-                            </div>
+                            <ParamControls
+                                specs={source?.params || []}
+                                params={editorParams}
+                                problems={cardCheck.problems}
+                                onChange={(params) => {
+                                    setExactProblem('')
+                                    setEditor({ ...editor, paramsText: JSON.stringify(params, null, 2) })
+                                }}
+                            />
                             {['bar', 'donut'].includes(editor.kind) && (
                                 <TextField
                                     label='Display sort'
@@ -2671,27 +2710,18 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                                     <MenuItem value='value-asc'>Value: low to high</MenuItem>
                                 </TextField>
                             )}
-                            <TextField
-                                multiline
-                                minRows={3}
-                                label='Exact parameters (JSON)'
-                                helperText={
-                                    source?.params.map((p) => `${p.name}: ${p.type}`).join(' · ') || 'This source has no parameters.'
+                            <AdvancedCardData
+                                key={editor.id || 'new'}
+                                card={{ ...editor, params: editorParams }}
+                                specs={source?.params}
+                                onInvalid={setExactProblem}
+                                onChange={(patch) =>
+                                    setEditor({
+                                        ...editor,
+                                        ...patch,
+                                        ...(patch.params ? { paramsText: JSON.stringify(patch.params, null, 2) } : {})
+                                    })
                                 }
-                                value={editor.paramsText}
-                                onChange={(e) => setEditor({ ...editor, paramsText: e.target.value })}
-                            />
-                            <TextField
-                                label='Complete aggregate flag path (optional)'
-                                helperText='Only for a one-row source envelope with an explicit boolean completeness field.'
-                                value={editor.completePath || ''}
-                                onChange={(e) => setEditor({ ...editor, completePath: e.target.value })}
-                            />
-                            <TextField
-                                label='Nested row array path (optional)'
-                                helperText='For example risk_pattern_payload.patterns. Requires the completeness flag.'
-                                value={editor.rowsPath || ''}
-                                onChange={(e) => setEditor({ ...editor, rowsPath: e.target.value })}
                             />
                             {source && !editor.rowsPath && !editor.completePath && !source.key.endsWith(':pq_pipeline_window') && (
                                 <LookupBuilder
@@ -2729,52 +2759,50 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                                     <PeriodComparison source={outputSource} editor={editor} onChange={setEditor} />
                                 </>
                             )}
-                            {editor.kind !== 'table' && (
-                                <TextField
-                                    label={editor.kind === 'scatter' ? 'Vertical axis (Y)' : 'Value field'}
-                                    select={Boolean(source?.columns.length) && !editor.rowsPath && !editor.aggregateSql}
-                                    disabled={Boolean(editor.comparison)}
-                                    value={editor.valueField}
-                                    onChange={(e) => setEditor({ ...editor, valueField: e.target.value })}
-                                >
-                                    {outputSource?.columns.map((c) => (
-                                        <MenuItem key={c.name} value={c.name}>
-                                            {c.name} ({c.type})
-                                        </MenuItem>
-                                    ))}
-                                </TextField>
+                            {['valueField', 'labelField', 'seriesField']
+                                .filter(
+                                    (slot) =>
+                                        slot === 'valueField' ||
+                                        (slot === 'labelField' &&
+                                            ['bar', 'trend', 'donut', 'scatter', 'pipeline', 'pivot', 'stacked'].includes(editor.kind)) ||
+                                        (slot === 'seriesField' && ['pivot', 'stacked'].includes(editor.kind))
+                                )
+                                .map((slot) => (
+                                    <FieldSelect
+                                        key={slot}
+                                        card={editor}
+                                        slot={slot}
+                                        source={source}
+                                        outputColumns={
+                                            editor.aggregateSql || editor.lookup || editor.comparison ? cardCheck.outputColumns : undefined
+                                        }
+                                        problems={cardCheck.problems}
+                                        onChange={(value) => setEditor({ ...editor, [slot]: value || undefined })}
+                                    />
+                                ))}
+                            {editor.kind === 'table' && (
+                                <TableFields
+                                    card={editor}
+                                    source={source}
+                                    outputColumns={
+                                        editor.aggregateSql || editor.lookup || editor.comparison
+                                            ? cardCheck.outputColumns || []
+                                            : undefined
+                                    }
+                                    problems={cardCheck.problems}
+                                    onChange={(patch) => setEditor({ ...editor, ...patch })}
+                                />
                             )}
-                            {['bar', 'trend', 'donut', 'scatter', 'pipeline', 'pivot', 'stacked'].includes(editor.kind) && (
-                                <TextField
-                                    label={editor.kind === 'scatter' ? 'Horizontal axis (X)' : 'Label field'}
-                                    select={Boolean(source?.columns.length) && !editor.rowsPath && !editor.aggregateSql}
-                                    disabled={Boolean(editor.comparison)}
-                                    value={editor.labelField}
-                                    onChange={(e) => setEditor({ ...editor, labelField: e.target.value })}
-                                >
-                                    {outputSource?.columns.map((c) => (
-                                        <MenuItem key={c.name} value={c.name}>
-                                            {c.name}
-                                        </MenuItem>
-                                    ))}
-                                </TextField>
-                            )}
-                            {['pivot', 'stacked'].includes(editor.kind) && (
-                                <TextField
-                                    label='Series field'
-                                    select
-                                    value={editor.seriesField || ''}
-                                    onChange={(e) => setEditor({ ...editor, seriesField: e.target.value })}
-                                >
-                                    {source?.columns
-                                        .filter((c) => c.name !== editor.labelField)
-                                        .map((c) => (
-                                            <MenuItem key={c.name} value={c.name}>
-                                                {c.name}
-                                            </MenuItem>
-                                        ))}
-                                </TextField>
-                            )}
+                            {cardCheck.problems?.map((problem, index) => (
+                                <Alert key={index} severity='error'>
+                                    {problem.message}
+                                </Alert>
+                            ))}
+                            {cardCheck.warnings?.map((problem, index) => (
+                                <Alert key={index} severity='warning'>
+                                    {problem.message}
+                                </Alert>
+                            ))}
                             <DisplaySettings
                                 card={editor}
                                 snapshot={preview}
@@ -2805,7 +2833,11 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                     <Button disabled={busy || !source || !editor?.scope?.trim()} onClick={() => run(previewEditor)}>
                         Preview data
                     </Button>
-                    <Button variant='contained' onClick={commitCard}>
+                    <Button
+                        variant='contained'
+                        disabled={cardCheck.pending || !!cardCheck.problems?.length || !!exactProblem}
+                        onClick={commitCard}
+                    >
                         {editor?.id ? 'Apply filters & settings' : 'Add to canvas'}
                     </Button>
                 </DialogActions>

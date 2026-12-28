@@ -3,6 +3,10 @@ import { withDatasetVersions } from './datasets'
 import { runtime } from './index'
 import { canonicalQueryKey, dedupeCatalog, listHarnessQueries, matchesCatalogQuery } from './queryCatalog'
 
+jest.mock('./sourceMetadata', () => ({ sourceMetadata: async (items: any[]) => items }))
+jest.mock('../pinned-queries', () => ({}))
+jest.mock('../../utils/getRunningExpressApp', () => ({}))
+
 jest.mock('../harnesses', () => ({
     __esModule: true,
     default: {
@@ -262,10 +266,10 @@ describe('queryCatalog', () => {
         await expect(listHarnessQueries('upload:file1', 'ws-1')).rejects.toMatchObject({ status: 404 })
 
         mockGetHarness.mockResolvedValue({ name: 'other', workspaceId: 'ws-2' })
-        await expect(listHarnessQueries('other', 'ws-1')).rejects.toMatchObject({ status: 404 })
+        await expect(listHarnessQueries('other', 'ws-1')).rejects.toMatchObject({ statusCode: 404 })
 
         mockGetHarness.mockResolvedValue({ name: 'orphan', workspaceId: 'ws-1', orphaned: true })
-        await expect(listHarnessQueries('orphan', 'ws-1')).rejects.toMatchObject({ status: 404 })
+        await expect(listHarnessQueries('orphan', 'ws-1')).rejects.toMatchObject({ statusCode: 404 })
 
         mockGetHarness.mockResolvedValue({ name: 'ok', workspaceId: 'ws-1' })
         await expect(listHarnessQueries('ok', 'ws-1', { q: 'x'.repeat(201) })).rejects.toMatchObject({ status: 422 })

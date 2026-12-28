@@ -23,6 +23,7 @@ export default function useStudioDraft({ client, initial, definition, sources, u
     const [saved, setSaved] = useState(draft)
     const [retry, setRetry] = useState(0)
     const [history, setHistory] = useState({ past: [], future: [] })
+    const failed = useRef(null)
     const lock = useRef(null)
     const alive = useRef(true)
     const dirty = draft !== saved
@@ -102,12 +103,18 @@ export default function useStudioDraft({ client, initial, definition, sources, u
             }
             throw Error('The refresh is still running. Check again in a moment.')
         } catch (e) {
-            if (!signal.aborted) setProblem(explain(e))
+            if (!signal.aborted) {
+                failed.current = draft
+                setProblem(explain(e))
+            }
         } finally {
             lock.current = null
             if (alive.current) setPhase('')
         }
     }
+    useEffect(() => {
+        if (problem && draft !== failed.current) setProblem('')
+    }, [draft, problem])
     useEffect(() => {
         if (published || phase || problem || !draft.harness || !draft.title.trim() || (!dirty && !record?.refreshing)) return
         const timer = setTimeout(() => flush(), 500)

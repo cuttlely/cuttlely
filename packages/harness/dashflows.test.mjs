@@ -2567,3 +2567,61 @@ test('drilldown: readerPublication and displayPublication omit drilldown', () =>
     const display = displayPublication(pub)
     assert.equal('drilldown' in display.definition.cards[0], false)
 })
+
+test('card configuration shares role rules and boolean control precedence', async () => {
+    const { CARD_FIELD_CONTRACT, columnRole, fieldCompatibility, paramControl } = await import('./dashflow-card-contract.mjs')
+    assert.equal(Object.keys(CARD_FIELD_CONTRACT).length, 9)
+    const columns = [
+        { name: 'a', type: 'numeric' },
+        { name: 'b', type: 'date' },
+        { name: 'c', type: 'text' }
+    ]
+    for (const kind of Object.keys(CARD_FIELD_CONTRACT)) {
+        const fit = fieldCompatibility(kind, columns)
+        assert.equal(fit.compatible, true, kind)
+        assert.deepEqual(fit.slots.valueField, ['a'])
+        assert.equal(
+            fieldCompatibility(
+                kind,
+                columns.map((c, i) => ({ ...c, name: 'x' + i }))
+            ).explanation,
+            fit.explanation
+        )
+    }
+    assert.deepEqual(fieldCompatibility('trend', columns).preferred.labelField, ['b'])
+    assert.deepEqual(fieldCompatibility('scatter', columns).slots.labelField, ['a'])
+    assert.equal(fieldCompatibility('bar', [{ name: 'money', type: 'text' }]).compatible, false)
+    assert.equal(fieldCompatibility('table', [{ name: 'money', type: 'text' }]).compatible, true)
+    assert.equal(fieldCompatibility('stacked', [columns[0]]).compatible, false)
+    assert.equal(columnRole('timestamptz'), 'time')
+    assert.equal(columnRole('jsonb'), 'other')
+    assert.equal(paramControl({ type: 'bool', allowedValues: [true, false] }), 'boolean')
+    assert.equal(paramControl({ type: 'bool' }), 'boolean')
+    assert.equal(paramControl({ type: 'int8', allowedValues: ['1'] }), 'choice')
+    for (const [type, control] of [
+        ['date', 'date'],
+        ['timestamp', 'datetime'],
+        ['timestamptz', 'datetime'],
+        ['int8', 'integer'],
+        ['numeric', 'decimal'],
+        ['text', 'text']
+    ])
+        assert.equal(paramControl({ type }), control)
+})
+
+test('output columns preserve nested roots and share derived measures with binding validation', async () => {
+    const { cardOutputColumns } = await import('./dashflows.mjs')
+    const items = catalog(harness)
+    const measured = { ...card, aggregateSql: 'SELECT region, SUM(amount) AS total FROM source GROUP BY region', valueField: 'total' }
+    assert.deepEqual(cardOutputColumns(measured, items), [
+        { name: 'region', type: 'text' },
+        { name: 'total', type: 'numeric' }
+    ])
+    assert.deepEqual(validateBindings({ ...definition, cards: [measured] }, items), [])
+    const nestedItems = [{ ...items[0], columns: [{ name: 'payload', type: 'jsonb' }] }]
+    const nested = { ...card, rowsPath: 'payload.rows', valueField: 'total', labelField: 'stage', completePath: 'payload.complete' }
+    assert.deepEqual(cardOutputColumns(nested, nestedItems), nestedItems[0].columns)
+    assert.deepEqual(validateBindings({ ...definition, cards: [nested] }, nestedItems), [])
+    const saved = JSON.stringify(validateDefinition({ ...definition, cards: [nested] }))
+    assert.equal(JSON.stringify(validateDefinition(JSON.parse(saved))), saved)
+})

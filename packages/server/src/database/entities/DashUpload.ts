@@ -18,6 +18,8 @@ export class DashUpload {
     importedAt!: string
     @Column({ type: 'int' })
     rowCount!: number
+    @Column({ type: 'text', nullable: true })
+    columns!: string | null
     @Column({ type: 'text' })
     content!: string
 }

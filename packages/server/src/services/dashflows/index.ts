@@ -1,4 +1,4 @@
-import { previewFileCards, isUpload, fileSnapshot } from './uploadedData'
+import { previewFileCards, isUpload, fileSnapshot, fileDefinitionProblem } from './uploadedData'
 import { Request } from 'express'
 import harnessesService, { loadHarness } from '../harnesses'
 import { auditDashboard } from './audit'
@@ -7,21 +7,22 @@ import { isDraining, isShuttingDown, onDrainStart, trackBackgroundRun } from '..
 import { AppError } from '../../errors/appError'
 import logger from '../../utils/logger'
 import { designReader, dashboardReader, resolveBindings } from './discovery'
-import { openUpload, withDatasetVersions } from './datasets'
+import { resolveCardSources } from './sourceResolution'
+import { sourceMetadata } from './sourceMetadata'
 import { dashFlowsEnabled } from './enabled'
 
 export const runtime = () => loadHarness('./dashflows.mjs')
 
 export async function sources(name: string, workspace: string, actor?: string) {
-    if (isUpload(name)) return { harness: name, sources: [(await openUpload(workspace, actor, name)).item] }
-    const record = await withDatasetVersions(await harnessesService.getHarness(name, workspace), workspace)
-    const mod = await runtime()
-    return { harness: name, sources: await mod.catalogAsync(record) }
+    const { items } = await resolveCardSources(name, workspace, { mode: 'metadata', actor })
+    return { harness: name, sources: await sourceMetadata(items) }
 }
 
 async function uploadedSnapshot(definition: any, workspace: string, actor?: string) {
     const mod = await runtime()
-    const source = await openUpload(workspace, actor, definition.harness)
+    const resolved = await resolveCardSources(definition.harness, workspace, { mode: 'execute', actor })
+    if (resolved.kind !== 'upload' || resolved.mode !== 'execute') throw new AppError(404, 'Private dataset not found.')
+    const source = resolved.upload
     const math = await loadHarness('./dashflow-aggregate.mjs')
     try {
         return fileSnapshot(definition, source, mod, math)
@@ -33,12 +34,13 @@ async function uploadedSnapshot(definition: any, workspace: string, actor?: stri
 async function checkedDashboard(input: unknown, workspace: string, previous?: unknown, catalogOnly = false) {
     const mod = await runtime()
     const definition = mod.validateDefinition(input)
-    const team = await harnessesService.getHarness(definition.harness, workspace)
-    if (catalogOnly && (team.workspaceId !== workspace || team.orphaned)) throw new AppError(404, 'Team harness not found.')
-    const record = await withDatasetVersions(team, workspace, definition.cards)
-    const keys = definition.cards.flatMap((card: any) => (card.lookup ? [card.source, card.lookup.source] : [card.source]))
-    const items = await mod.catalogAsync(record, { keys })
-    const read = designReader(mod, record)
+    const resolution = await resolveCardSources(definition.harness, workspace, {
+        mode: 'execute',
+        cards: definition.cards,
+        strictWorkspace: catalogOnly
+    })
+    if (resolution.kind !== 'harness') throw new AppError(404, 'Team harness not found.')
+    const { record, items } = resolution
     // Recheck current pins and arguments. Only unchanged dynamic bindings may
     // reuse the previous validation instead of executing SQL to discover columns.
     const layoutOnly = previous && mod.sameDashboardData(previous, definition)
@@ -57,6 +59,7 @@ async function checkedDashboard(input: unknown, workspace: string, previous?: un
             for (const { item, params } of bindings) mod.checkSourceArguments(item, params)
         } else cards.push(card)
     }
+    const read = designReader(mod, record)
     const checked = { ...definition, cards }
     const resolved = catalogOnly ? items : await resolveBindings(mod, record, checked, items, read)
     const problems = mod.validateBindings(checked, resolved)
@@ -104,9 +107,7 @@ export async function validateDashboardJson(body: unknown, workspace: string) {
     let candidate: unknown = { ...input, visibility: 'personal', intervalSeconds: 0 }
     if (template) {
         const mod = await runtime()
-        const team = await harnessesService.getHarness(harness, workspace)
-        if (team.workspaceId !== workspace || team.orphaned) throw new AppError(404, 'Team harness not found.')
-        const catalog = await mod.catalogAsync(await withDatasetVersions(team, workspace))
+        const { items: catalog } = await resolveCardSources(harness, workspace, { mode: 'metadata', strictWorkspace: true })
         try {
             candidate = mod.bindLayoutTemplate(template, harness, bindings, catalog)
         } catch {
@@ -139,6 +140,71 @@ export async function saveDashboard(req: Request, workspace: string) {
     if (JSON.stringify(before?.definition.audience) !== JSON.stringify(definition.audience))
         await auditDashboard(req, workspace, saved.id, 'change-audience')
     return saved
+}
+
+// Isolated configuration checks use tested metadata and leave cross-card navigation to Save.
+export async function validateCard(harness: string, card: unknown, workspace: string, actor?: string) {
+    const mod = await runtime()
+    const input =
+        card && typeof card === 'object' && !Array.isArray(card)
+            ? Object.fromEntries(Object.entries(card).filter(([key]) => key !== 'drilldown'))
+            : card
+    const definition = mod.validateDefinition({
+        title: 'Check card',
+        harness,
+        intervalSeconds: 0,
+        ...(isUpload(harness) ? { visibility: 'personal' } : {}),
+        cards: [input]
+    })
+    const checked = definition.cards[0]
+    const { items, kind } = await resolveCardSources(harness, workspace, {
+        mode: 'metadata',
+        actor,
+        cards: [checked],
+        strictWorkspace: true
+    })
+    const problems: any[] = []
+    for (const [ref, field] of [
+        [checked, 'source'],
+        [checked.lookup, 'lookup.source']
+    ] as const) {
+        if (!ref) continue
+        const item = items.find((entry) => entry.key === ref.source)
+        if (!item)
+            problems.push({
+                cardId: checked.id,
+                field,
+                code: 'source_missing',
+                message: 'This tested source is no longer available. Select and test the source again.'
+            })
+        else if (item.hash !== ref.hash)
+            problems.push({ cardId: checked.id, field, code: 'source_changed', message: 'The tested source changed. Select it again.' })
+    }
+    if (kind === 'upload') {
+        const message = fileDefinitionProblem(definition, items[0])
+        if (message) problems.push({ cardId: checked.id, field: 'source', code: 'upload_unsupported', message })
+    }
+    const bindingProblems = mod.validateBindings(definition, items)
+    const warnings = bindingProblems.filter((problem: any) => problem.code === 'source_needs_retest')
+    for (const problem of bindingProblems) {
+        if (problem.code !== 'source_needs_retest' && !problems.some((p) => p.field === problem.field && p.code === problem.code))
+            problems.push(problem)
+    }
+    let columns: any[] = []
+    try {
+        columns = mod.cardOutputColumns(checked, items)
+    } catch {
+        /* Binding problems describe invalid derived fields. */
+    }
+    const contract = await loadHarness('./dashflow-card-contract.mjs')
+    return {
+        ok: !problems.length,
+        problems,
+        warnings,
+        outputColumns: columns.map((column) => ({ name: column.name, type: column.type, role: contract.columnRole(column.type) })),
+        nested: !!checked.rowsPath,
+        compatibility: contract.fieldCompatibility(checked.kind, columns)
+    }
 }
 
 // Preview uses the same pin, typed parameters and completeness checks as a refresh.
@@ -243,18 +309,20 @@ export async function refreshDashboard(id: string, workspace: string, started?: 
     let progressChain: Promise<unknown> = Promise.resolve()
     try {
         await assertActive()
-        if (isUpload(claim.definition?.harness)) {
-            const snapshot = await uploadedSnapshot(claim.definition, workspace, claim.owner)
+        const resolution = await resolveCardSources(claim.definition.harness, workspace, {
+            mode: 'execute',
+            actor: claim.owner,
+            cards: claim.definition.cards,
+            record: started?.harnessRecord
+        })
+        if (resolution.kind === 'upload' && resolution.mode === 'execute') {
+            const math = await loadHarness('./dashflow-aggregate.mjs')
+            const snapshot = fileSnapshot(claim.definition, resolution.upload, mod, math)
             await assertActive()
             return await store.settle(id, workspace, claim, snapshot, null)
         }
-        // Access-key admission may pin the authorized canvas. Prefer that record so a same-name
-        // recreation between the pin check and materialization cannot substitute an ungranted id.
-        const record = await withDatasetVersions(
-            started?.harnessRecord ?? (await harnessesService.getHarness(claim.definition.harness, workspace)),
-            workspace,
-            claim.definition.cards
-        )
+        if (resolution.kind !== 'harness') throw new AppError(404, 'Team harness not found.')
+        const { record } = resolution
         const read = dashboardReader(mod, record)
         const snapshot = await mod.materializeCached(
             claim.definition,

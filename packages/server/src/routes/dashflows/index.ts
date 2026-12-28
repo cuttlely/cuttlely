@@ -12,6 +12,7 @@ import {
     runtime,
     previewUpload,
     previewCard,
+    validateCard,
     saveDashboard,
     validateDashboardJson,
     sources,
@@ -323,7 +324,9 @@ router.get(
         return res.json(
             await listHarnessQueries(req.params.name, ws, {
                 q: req.query.q,
-                readyOnly: req.query.readyOnly
+                readyOnly: req.query.readyOnly,
+                kind: req.query.kind,
+                current: req.query.current
             })
         )
     })
@@ -359,6 +362,15 @@ router.post(
     action(async (req, res, ws) => {
         if (req.user?.apiKeyId) throw new AppError(403, 'Sign in to propose a dashboard card.')
         return res.json(await proposeDashboard(req.body, ws))
+    })
+)
+router.post(
+    '/validate-card',
+    interactive,
+    edit,
+    action(async (req, res, ws) => {
+        res.setHeader('Cache-Control', 'no-store')
+        return res.json(await validateCard(req.body?.harness, req.body?.card, ws, req.user?.id))
     })
 )
 router.post(

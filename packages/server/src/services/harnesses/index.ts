@@ -379,7 +379,7 @@ type HarnessNestedFlowContext = {
     signal?: AbortSignal
 }
 
-function queryLabCredentialVersion(dataSource: DataSource, workspaceId?: string) {
+export function queryLabCredentialVersion(dataSource: DataSource, workspaceId?: string) {
     return async (credentialId: string, expectedName?: string): Promise<string> => {
         if (!workspaceId || typeof credentialId !== 'string' || !credentialId) return ''
         await credentialsService.assertCredentialInWorkspace(credentialId, workspaceId).catch(() => {

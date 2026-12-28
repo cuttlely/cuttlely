@@ -1,5 +1,5 @@
 import { DashUpload } from '../../database/entities/DashUpload'
-import { parseFileData, fileHash, fileSource } from './uploadedData'
+import { parseFileData, fileHash, fileSource, fileSourceItem, validFileColumns } from './uploadedData'
 import { createHash, randomUUID } from 'node:crypto'
 import { Request } from 'express'
 import { DashDatasetVersion } from '../../database/entities/DashDatasetVersion'
@@ -263,6 +263,7 @@ export async function storeUpload(workspace: string, actor: string | undefined, 
         title: body.title.trim(),
         hash: fileHash(content),
         rowCount: data.rows.length,
+        columns: JSON.stringify(data.columns),
         importedAt: new Date().toISOString(),
         content
     }
@@ -275,6 +276,23 @@ export async function openUpload(workspace: string, actor: string | undefined, n
     const file = await repo.findOneBy({ ...where, id: name.slice(7) })
     if (!file) throw new AppError(404, 'Private dataset not found.')
     return fileSource(file)
+}
+export async function openUploadMetadata(workspace: string, actor: string | undefined, name: string) {
+    const { where, repo } = await uploadRepo(workspace, actor)
+    if (!/^upload:[a-f0-9-]{36}$/.test(name)) throw new AppError(404, 'Private dataset not found.')
+    const file = await repo.findOne({
+        where: { ...where, id: name.slice(7) },
+        select: ['id', 'title', 'hash', 'importedAt', 'rowCount', 'columns']
+    })
+    if (!file) throw new AppError(404, 'Private dataset not found.')
+    let columns: unknown
+    try {
+        columns = JSON.parse(file.columns ?? 'null')
+    } catch {
+        throw new AppError(409, 'Re-import this private dataset.')
+    }
+    if (!validFileColumns(columns)) throw new AppError(409, 'Re-import this private dataset.')
+    return { item: fileSourceItem({ ...file, columns }), importedAt: file.importedAt, rowCount: file.rowCount }
 }
 export async function removeUpload(workspace: string, actor: string | undefined, id: string) {
     const { where, repo } = await uploadRepo(workspace, actor)

@@ -1,3 +1,5 @@
+import { NUMERIC_COLUMN_TYPES, CARD_FIELD_CONTRACT } from './dashflow-card-contract.mjs'
+export { NUMERIC_COLUMN_TYPES } from './dashflow-card-contract.mjs'
 import { setImmediate as yieldToServer } from 'node:timers/promises'
 import { displayPublication } from './dashflow-audience.mjs'
 import { lookupRows, lookupColumns } from './dashflow-lookup.mjs'
@@ -248,21 +250,6 @@ export async function catalogAsync(record, { keys, requireColumns = false } = {}
     }
     return items
 }
-// Column types Postgres reports for a number. int2/int4/int8/float4/float8 are the internal names;
-// pg_typeof text uses smallint, integer, bigint, real and double precision for the same types.
-const NUMERIC_COLUMN_TYPES = new Set([
-    'numeric',
-    'int2',
-    'int4',
-    'int8',
-    'float4',
-    'float8',
-    'smallint',
-    'integer',
-    'bigint',
-    'real',
-    'double precision'
-])
 function namedColumns(item) {
     return (Array.isArray(item?.columns) ? item.columns : []).filter((column) => column && typeof column.name === 'string' && column.name)
 }
@@ -630,7 +617,7 @@ export function validateDefinition(value) {
         ...(value.visibility === 'personal' ? { visibility: 'personal' } : {})
     }
 }
-const PARAM_TYPE_WORDS = {
+export const PARAM_TYPE_WORDS = {
     text: 'text',
     int8: 'a whole number',
     numeric: 'a number',
@@ -678,7 +665,8 @@ function fieldProblems(card, columns) {
         }
         return problems
     }
-    if (card.kind !== 'table' || card.valueField) {
+    const contract = CARD_FIELD_CONTRACT[card.kind]
+    if (contract.valueField.required || card.valueField) {
         const column = byName.get(card.valueField)
         if (!column)
             problems.push(
@@ -705,7 +693,7 @@ function fieldProblems(card, columns) {
                 )
             )
     }
-    if (['bar', 'trend', 'donut', 'scatter', 'pipeline', 'pivot', 'stacked'].includes(card.kind) && !byName.has(card.labelField))
+    if (contract.labelField?.required && !byName.has(card.labelField))
         problems.push(
             bindingProblem(
                 card,
@@ -714,9 +702,12 @@ function fieldProblems(card, columns) {
                 `${lead} label field "${card.labelField || ''}" is not a tested column.`
             )
         )
-    if (card.kind === 'scatter' && !NUMERIC_COLUMN_TYPES.has(String(byName.get(card.labelField)?.type || '').toLowerCase()))
+    if (
+        contract.labelField?.accept?.includes('number') &&
+        !NUMERIC_COLUMN_TYPES.has(String(byName.get(card.labelField)?.type || '').toLowerCase())
+    )
         problems.push(bindingProblem(card, 'labelField', 'axis_type', 'Choose a numeric horizontal axis for the scatter plot.'))
-    if (['pivot', 'stacked'].includes(card.kind) && !byName.has(card.seriesField))
+    if (contract.seriesField?.required && !byName.has(card.seriesField))
         problems.push(bindingProblem(card, 'seriesField', 'series_missing', 'Choose a tested series column.'))
     if (Array.isArray(card.columns)) {
         for (const name of card.columns) {
@@ -739,6 +730,18 @@ export function checkSourceArguments(item, params) {
             ).message,
             422
         )
+}
+export function cardOutputColumns(card, items) {
+    const columns = namedColumns(items.find((entry) => entry.key === card.source))
+    let fields = columns
+    if (card.lookup) {
+        const other = items.find((entry) => entry.key === card.lookup.source && entry.hash === card.lookup.hash)
+        if (!other || collectParamProblems(other.params || [], card.lookup.params).problems.length)
+            throw new Error('Choose a current tested lookup source with valid parameters.')
+        fields = lookupColumns(columns, namedColumns(other), card.lookup)
+    }
+    const measure = card.aggregateSql && describeAggregate(card.aggregateSql, fields)
+    return card.comparison ? comparisonColumns(card.comparison, measure, fields, card.valueField) : measure ? measure.columns : fields
 }
 // Pure check of a validated definition against catalog() items. It does not compile or run a source.
 // Opening, refreshing and published reads do not call this. A dashboard saved earlier fails here only
@@ -787,19 +790,7 @@ export function validateBindings(definition, catalogItems) {
                 problems.push(
                     bindingProblem(card, 'source', 'audience_scope_missing', 'All audience-restricted cards need the tested scope column.')
                 )
-            let fields = columns
-            if (card.lookup) {
-                const other = items.find((entry) => entry.key === card.lookup.source && entry.hash === card.lookup.hash)
-                if (!other || collectParamProblems(other.params || [], card.lookup.params).problems.length)
-                    throw new Error('Choose a current tested lookup source with valid parameters.')
-                fields = lookupColumns(columns, namedColumns(other), card.lookup)
-            }
-            const measure = card.aggregateSql && describeAggregate(card.aggregateSql, fields)
-            const output = card.comparison
-                ? comparisonColumns(card.comparison, measure, fields, card.valueField)
-                : measure
-                ? measure.columns
-                : fields
+            const output = cardOutputColumns(card, items)
             problems.push(...fieldProblems(card, output))
             if (card.filterField && (card.rowsPath || !output.some((column) => column.name === card.filterField)))
                 problems.push(

@@ -6,6 +6,8 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Added
 
+-   Dashflows adds a searchable tested-source picker, schema-aware field and parameter controls, exact-number JSON checks and Advanced nested-row settings in both card editors. Visual Studio stages Data-tab changes until validation succeeds, supports discarding incomplete edits and resumes autosave on the next edit after a failed save. Source validation uses current eligible metadata, including private-upload column metadata (#659).
+
 -   Self-serve enterprise renewal evaluation runner, synthetic PostgreSQL fixtures and guide with reference contract checks and traceable dashboard evidence.
 -   Capability maturity reference with CI coverage, preview live-check limits and operational practices, linked from Enterprise, Platform, releases and the docs index.
 
