@@ -73,3 +73,31 @@ it('uses exact decimal choices and bounds, and resets all values without previou
     expect(result.card.params).toEqual({})
     expect(result.cleared.map((item) => item.field)).toEqual(expect.arrayContaining(['params.amount', 'params.active']))
 })
+
+it('expands exponential numeric choices and bounds and retains saved decimal strings across source changes', () => {
+    const params = [
+        {
+            name: 'rate',
+            type: 'numeric',
+            min: 0.0000001,
+            max: 1e21,
+            allowedValues: [0.0000001, 1e21]
+        }
+    ]
+    const prev = { key: 'old', hash: 'a', params }
+    const next = { key: 'next', hash: 'b', params, columns: [{ name: 'amount', type: 'numeric' }] }
+    const existing = { ...card, params: { rate: '0.0000001' } }
+    expect(reconcileCardForSource(existing, next, 'metric', prev).card.params).toEqual({ rate: '0.0000001' })
+    const large = { ...card, params: { rate: '1000000000000000000000' } }
+    expect(reconcileCardForSource(large, next, 'metric', prev).card.params).toEqual({ rate: '1000000000000000000000' })
+})
+
+it('opens Advanced for microsecond PostgreSQL timestamps while keeping millisecond timestamps closed', () => {
+    const specs = [
+        { name: 'local', type: 'timestamp' },
+        { name: 'instant', type: 'timestamptz' }
+    ]
+    expect(advancedOpen({ params: { local: '2026-12-28T09:30:00.123', instant: '2026-12-28T09:30:00.123Z' } }, specs)).toBe(false)
+    expect(advancedOpen({ params: { local: '2026-12-28T09:30:00.123456' } }, specs)).toBe(true)
+    expect(advancedOpen({ params: { instant: '2026-12-28T09:30:00.123456Z' } }, specs)).toBe(true)
+})

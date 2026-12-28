@@ -25,9 +25,16 @@ export default function SourcePicker({ client = apiClient, harness, kind, card =
         setSearch('')
         const upload = harness?.startsWith('upload:')
         if (upload) {
-            const items = (sources || []).map(normalizeCatalogItem)
+            if (!Array.isArray(sources)) {
+                setLoading(true)
+                setCatalog([])
+                setMissing(false)
+                return
+            }
+            const items = sources.map(normalizeCatalogItem)
+            setLoading(false)
             setCatalog(items)
-            setMissing(!!current && !items.some((item) => item.key === current))
+            setMissing(!!current && !items.some((item) => item.key === current || item.aliasKeys?.includes(current)))
             return
         }
         if (!harness) return

@@ -2,7 +2,14 @@ import { MigrationInterface, QueryRunner, TableColumn } from 'typeorm'
 
 export class AddDashUploadColumns1801800000001 implements MigrationInterface {
     async up(runner: QueryRunner) {
-        await runner.addColumn('dash_upload', new TableColumn({ name: 'columns', type: 'text', isNullable: true }))
+        await runner.addColumn(
+            'dash_upload',
+            new TableColumn({
+                name: 'columns',
+                type: ['mysql', 'mariadb'].includes(runner.connection.options.type) ? 'longtext' : 'text',
+                isNullable: true
+            })
+        )
         // Read one bounded file at a time; preserve the original content and hash.
         const identities = await runner.manager
             .createQueryBuilder()

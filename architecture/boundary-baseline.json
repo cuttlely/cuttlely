@@ -3505,16 +3505,6 @@
             "reason": "The tested-source picker reads the eligible source catalog through the shared authenticated UI client."
         },
         {
-            "from": "packages/ui/src/api/dashflows.js",
-            "to": "packages/ui/src/api/client.js",
-            "reason": "The Dashflows API helper sends card validation and source catalog requests through the shared authenticated UI client."
-        },
-        {
-            "from": "packages/ui/src/api/dashflows.test.js",
-            "to": "packages/ui/src/api/client.js",
-            "reason": "The Dashflows API helper tests check requests made through the shared authenticated UI client."
-        },
-        {
             "from": "packages/ui/src/views/dashflows/index.configuration.test.js",
             "to": "packages/ui/src/api/client.js",
             "reason": "The card configuration tests exercise the shared authenticated UI client used by the Dashflows editors."

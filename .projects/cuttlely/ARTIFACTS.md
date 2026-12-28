@@ -2,7 +2,7 @@
 
 -   [Dashflows](../../docs/how-to/dashflows.md) describes the searchable tested-source picker, schema-aware field and parameter controls, exact-number JSON checks and Advanced nested-row settings.
 -   `packages/harness/dashflow-card-contract.mjs` is the shared card field contract. `packages/server/src/services/dashflows/sourceResolution.ts` and `sourceMetadata.ts` resolve current eligible sources. `packages/server/src/database/migrations/AddDashUploadColumns.ts` stores private-upload column metadata.
--   The editors use `packages/ui/src/views/dashflows/SourcePicker.jsx`, `FieldSelect.jsx`, `ParamControls.jsx`, `AdvancedCardData.jsx`, `paramControls.js` and `useStagedData.js`. The Dashflows API helper is `packages/ui/src/api/dashflows.js`.
+-   The editors use `packages/ui/src/views/dashflows/SourcePicker.jsx`, `FieldSelect.jsx`, `ParamControls.jsx`, `AdvancedCardData.jsx`, `paramControls.js` and `useStagedData.js`.
 -   Focused tests: `packages/harness/dashflows.test.mjs`, the server Dashflows suites, and the UI Dashflows suites including `SourcePicker.test.js`, `FieldSelect.test.js`, `ParamControls.test.js`, `VisualStudioStaging.test.js` and `index.configuration.test.js`.
 
 ## Harness canvas Schedule

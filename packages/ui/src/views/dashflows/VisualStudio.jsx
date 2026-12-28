@@ -201,7 +201,8 @@ export default function VisualStudio(props) {
     const handleQueriesLoaded = useCallback((targetHarness, items) => {
         setPaletteQueries((prev) => ({ ...prev, [targetHarness]: items }))
     }, [])
-    const paletteAllowed = editing && !published && !publicLink && !preview && !draft.harness?.startsWith('upload:')
+    const inspectorSourcesAllowed = editing && !published && !publicLink && !preview
+    const paletteAllowed = inspectorSourcesAllowed && !draft.harness?.startsWith('upload:')
     const [brief, showBrief] = useState(false)
     const [evidence, inspect] = useState(null)
     const [filters, filter] = useState({})
@@ -641,13 +642,24 @@ export default function VisualStudio(props) {
         const onKey = (e) => {
             if (e.defaultPrevented) return
             if (typeof e.target?.closest === 'function' && e.target.closest('.vs-rail-resize,[role="separator"]')) return
+            if (typeof e.target?.closest === 'function' && e.target.closest('input,select,textarea,[contenteditable],button')) {
+                if (e.key === 'Escape' && e.target.closest('.vs-panel')) {
+                    const hasStaged = selected.some(
+                        (id) => staging.stagedData.has(id) || staging.checks.has(id) || !!sourceNotices[id]?.length
+                    )
+                    if (hasStaged) {
+                        for (const id of selected) staging.discard(id, false, true)
+                        setSourceNotices((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => !selected.includes(id))))
+                    }
+                }
+                return
+            }
             if (e.key === 'Escape') {
                 for (const id of selected) staging.discard(id, false, true)
                 setSourceNotices((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => !selected.includes(id))))
                 reset()
                 return
             }
-            if (e.target.closest('input,select,textarea,[contenteditable],button')) return
             if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
                 e.preventDefault()
                 undo(!e.shiftKey)
@@ -841,7 +853,7 @@ export default function VisualStudio(props) {
     )
     useEffect(() => {
         if (
-            !paletteAllowed ||
+            !inspectorSourcesAllowed ||
             panel !== 'inspect' ||
             !active?.source ||
             !draft.harness ||
@@ -861,7 +873,7 @@ export default function VisualStudio(props) {
         return () => {
             cancelled = true
         }
-    }, [paletteAllowed, panel, active, draft.harness, activeSourceMeta, client])
+    }, [inspectorSourcesAllowed, panel, active, draft.harness, activeSourceMeta, client])
     const testedColumns = activeSourceMeta?.columns || []
     const inspectorFields =
         dataCard?.aggregateSql || dataCard?.lookup || dataCard?.comparison

@@ -14,16 +14,67 @@ export function exactParamsFromJson(text) {
 export const paramLabel = (spec) => spec.label || spec.name.replaceAll('_', ' ')
 export const safeField = (value) =>
     typeof value === 'string' && !!value.trim() && value.length <= 160 && !['__proto__', 'prototype', 'constructor'].includes(value)
+function expandDecimalNumber(value) {
+    const raw = String(value)
+    const m = /^([+-]?)(\d*(?:\.\d*)?)(?:[eE]([+-]?\d+))?$/.exec(raw)
+    if (!m) return raw
+    const exponent = Number(m[3] || 0)
+    if (!Number.isSafeInteger(exponent) || Math.abs(exponent) > 10000) return raw
+    const [integer, fraction = ''] = m[2].split('.')
+    const digits = integer + fraction
+    const point = integer.length + exponent
+    let out =
+        point <= 0
+            ? '0.' + '0'.repeat(-point) + digits
+            : point >= digits.length
+            ? digits + '0'.repeat(point - digits.length)
+            : digits.slice(0, point) + '.' + digits.slice(point)
+    out = out.replace(/^0+(?=\d)/, '')
+    const dot = out.indexOf('.')
+    if (dot >= 0) {
+        let end = out.length
+        while (end > dot + 1 && out[end - 1] === '0') end--
+        if (end === dot + 1) end = dot
+        out = out.slice(0, end)
+    }
+    return (m[1] === '-' && /[1-9]/.test(out) ? '-' : '') + out
+}
 export function canonicalDigits(value, integer = false) {
-    if (!/^-?\d+(\.\d+)?$/.test(String(value)) || (integer && String(value).includes('.'))) return String(value)
-    const [whole, fraction = ''] = String(value).split('.')
+    let raw = String(value)
+    if (typeof value === 'number') {
+        if (!Number.isFinite(value)) return raw
+        if (integer && !Number.isSafeInteger(value)) return raw
+        raw = expandDecimalNumber(value)
+    }
+    if (!/^-?\d+(\.\d+)?$/.test(raw) || (integer && raw.includes('.'))) return raw
+    const [whole, fraction = ''] = raw.split('.')
     const digits = BigInt(whole).toString()
     const decimal = fraction.replace(/0+$/, '')
     const sign = whole.startsWith('-') && digits === '0' && /[1-9]/.test(decimal) ? '-' : ''
     return sign + digits + (decimal ? '.' + decimal : '')
 }
+export function dateTimeLocalValue(raw) {
+    return String(raw).replace(/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})/, '$1T$2')
+}
+export function isDateTimeLocalRepresentable(raw) {
+    const text = String(raw)
+    return text === '' || /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?$/.test(text)
+}
+export function isParamRepresentable(spec, value) {
+    if (!spec) return false
+    if (paramProblem({ ...spec, min: undefined, max: undefined, required: false }, value)) return false
+    if (value === undefined || value === null || value === '') return true
+    if (spec.type === 'timestamp') return isDateTimeLocalRepresentable(dateTimeLocalValue(value))
+    if (spec.type === 'timestamptz') {
+        const s = String(value)
+        const zone = /(Z|[+-]\d{2}:\d{2})$/.exec(s)
+        const local = zone ? s.slice(0, -zone[0].length) : s
+        return isDateTimeLocalRepresentable(dateTimeLocalValue(local))
+    }
+    return true
+}
 function decimalCompare(a, b) {
-    const parts = [a, b].map((v) => String(v).split('.'))
+    const parts = [canonicalDigits(a), canonicalDigits(b)].map((v) => String(v).split('.'))
     const places = Math.max(...parts.map((p) => (p[1] || '').length))
     const [x, y] = parts.map(([whole, fraction = '']) => BigInt(whole + fraction.padEnd(places, '0')))
     return x < y ? -1 : x > y ? 1 : 0
@@ -35,12 +86,13 @@ export function paramProblem(spec, value) {
     if (spec.type === 'bool' && typeof value !== 'boolean') return 'Choose Yes or No.'
     if (spec.type === 'text' && typeof value !== 'string') return 'Enter text.'
     if (numeric) {
+        const normalized = typeof value === 'number' ? canonicalDigits(value, spec.type === 'int8') : s
         if (
-            !/^-?\d+(\.\d+)?$/.test(s) ||
-            (spec.type === 'int8' && (s.includes('.') || (typeof value === 'number' && !Number.isSafeInteger(value))))
+            !/^-?\d+(\.\d+)?$/.test(normalized) ||
+            (spec.type === 'int8' && (normalized.includes('.') || (typeof value === 'number' && !Number.isSafeInteger(value))))
         )
             return 'Enter an exact number.'
-        if (spec.type === 'int8' && (BigInt(s) < -9223372036854775808n || BigInt(s) > 9223372036854775807n))
+        if (spec.type === 'int8' && (BigInt(normalized) < -9223372036854775808n || BigInt(normalized) > 9223372036854775807n))
             return 'Enter a signed 64-bit integer.'
     }
     if (['date', 'timestamp', 'timestamptz'].includes(spec.type)) {
@@ -59,10 +111,11 @@ export function paramProblem(spec, value) {
                 return 'Enter a valid date and time, including the time zone when required.'
         }
     }
-    const equal = (choice) => (numeric ? canonicalDigits(choice) === canonicalDigits(value) : choice === value)
+    const equal = (choice) =>
+        numeric ? canonicalDigits(choice, spec.type === 'int8') === canonicalDigits(value, spec.type === 'int8') : choice === value
     if (spec.allowedValues?.length && !spec.allowedValues.some(equal)) return 'Choose a declared value.'
     try {
-        const compare = (bound) => (numeric ? decimalCompare(s, bound) : s < String(bound) ? -1 : s > String(bound) ? 1 : 0)
+        const compare = (bound) => (numeric ? decimalCompare(value, bound) : s < String(bound) ? -1 : s > String(bound) ? 1 : 0)
         if ((spec.min !== undefined && compare(spec.min) < 0) || (spec.max !== undefined && compare(spec.max) > 0))
             return 'Value is outside the allowed bounds.'
     } catch {
@@ -77,7 +130,7 @@ export function advancedOpen(card, specs = []) {
         card.selectionCountPath ||
         Object.entries(card.params || {}).some(([name, value]) => {
             const spec = specs.find((p) => p.name === name)
-            return !spec || !!paramProblem({ ...spec, min: undefined, max: undefined, required: false }, value)
+            return !isParamRepresentable(spec, value)
         })
     )
 }

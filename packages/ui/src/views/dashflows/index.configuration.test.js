@@ -249,3 +249,82 @@ it('stages a required source parameter in the rendered inspector before a single
         jest.useRealTimers()
     }
 })
+
+it('keeps Escape inside non-inspector inputs from resetting the studio or wiping a typed question', async () => {
+    const record = setup()
+    render(
+        <VisualStudio
+            client={client}
+            initial={record}
+            definition={record.definition}
+            sources={[{ name: 'synthetic' }]}
+            Card={() => null}
+            user='synthetic-author'
+            workspaceId='synthetic-workspace'
+            dashboards={[record]}
+        />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Inspect summary' }))
+    const promptInput = screen.getByLabelText('Ask Grasp')
+    fireEvent.change(promptInput, { target: { value: 'Show revenue by quarter' } })
+    fireEvent.keyDown(promptInput, { key: 'Escape' })
+    expect(promptInput.value).toBe('Show revenue by quarter')
+    expect(screen.getByText('Edit element')).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByText('Edit element')).toBeNull()
+})
+
+it('loads private-upload metadata in Visual Studio so SourcePicker and FieldSelect show upload columns', async () => {
+    const uploadSource = {
+        key: 'upload:synthetic',
+        hash: 'u1',
+        name: 'Quarterly upload',
+        displayName: 'Quarterly upload',
+        columns: [
+            { name: 'region', type: 'text' },
+            { name: 'amount', type: 'numeric' },
+            { name: 'margin', type: 'numeric' }
+        ],
+        params: []
+    }
+    const uploadCard = {
+        ...savedCard,
+        source: 'upload:synthetic',
+        hash: 'u1',
+        params: {},
+        drilldown: undefined
+    }
+    const uploadRecord = {
+        id: 'upload-dash',
+        revision: 1,
+        definition: {
+            title: 'Uploaded dashboard',
+            harness: 'upload:synthetic',
+            intervalSeconds: 0,
+            cards: [uploadCard]
+        },
+        snapshot: { refreshedAt: '2026-01-01', cards: [] }
+    }
+    client.get = jest.fn(async (url) => ({
+        data: url === '/dashflows/sources/upload%3Asynthetic' ? { harness: 'upload:synthetic', sources: [uploadSource] } : {}
+    }))
+    client.post = jest.fn(async () => ({ data: { problems: [], warnings: [], outputColumns: uploadSource.columns } }))
+    client.put = jest.fn(async (_url, { definition }) => ({ data: { ...uploadRecord, revision: 2, definition } }))
+    render(
+        <VisualStudio
+            client={client}
+            initial={uploadRecord}
+            definition={uploadRecord.definition}
+            sources={[]}
+            Card={() => null}
+            user='synthetic-author'
+            workspaceId='synthetic-workspace'
+            dashboards={[uploadRecord]}
+        />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Inspect summary' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Data' }))
+    await waitFor(() => expect(client.get).toHaveBeenCalledWith('/dashflows/sources/upload%3Asynthetic'))
+    await waitFor(() => expect(within(screen.getByLabelText('Value field')).getByRole('option', { name: /margin/i })).toBeTruthy())
+    expect(screen.queryByText('Current source is no longer available')).toBeNull()
+})

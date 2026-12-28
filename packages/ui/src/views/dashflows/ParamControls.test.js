@@ -123,3 +123,36 @@ it('keeps Advanced open after the last nested path is cleared', () => {
     rerender(<AdvancedCardData card={{ params: {} }} onChange={() => {}} />)
     expect(container.querySelector('details').open).toBe(true)
 })
+
+it('expands exponential numeric choices to plain decimal strings accepted by the server and matches them on reopen', () => {
+    const specs = [{ name: 'rate', type: 'numeric', allowedValues: [0.0000001, 1e21] }]
+    const { unmount } = render(<Form specs={specs} />)
+    const select = screen.getByLabelText(/rate \(numeric\)/)
+    expect(screen.getByRole('option', { name: '0.0000001' })).toBeTruthy()
+    expect(screen.getByRole('option', { name: '1000000000000000000000' })).toBeTruthy()
+    fireEvent.change(select, { target: { value: '0' } })
+    const saved = JSON.parse(screen.getByRole('status').textContent)
+    expect(saved.rate).toBe('0.0000001')
+    expect(saved.rate).toMatch(/^-?\d+(\.\d+)?$/)
+    unmount()
+    render(<Form specs={specs} initial={saved} />)
+    expect(screen.getByLabelText(/rate \(numeric\)/).value).toBe('0')
+})
+
+it('preserves microsecond PostgreSQL timestamp and timestamptz values visibly and opens Advanced', () => {
+    const specs = [
+        { name: 'local', type: 'timestamp' },
+        { name: 'instant', type: 'timestamptz' }
+    ]
+    const initial = { local: '2026-12-28T09:30:00.123456', instant: '2026-12-28T09:30:00.123456Z' }
+    const { container } = render(
+        <>
+            <Form specs={specs} initial={initial} />
+            <AdvancedCardData card={{ params: initial }} specs={specs} onChange={() => {}} />
+        </>
+    )
+    expect(screen.getByLabelText(/local \(timestamp\)/).value).toBe('2026-12-28T09:30:00.123456')
+    expect(screen.getByLabelText(/instant \(timestamptz\)/).value).toBe('2026-12-28T09:30:00.123456')
+    expect(screen.getByLabelText('instant time zone').value).toBe('Z')
+    expect(container.querySelector('details').open).toBe(true)
+})

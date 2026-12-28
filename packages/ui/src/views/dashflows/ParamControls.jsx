@@ -1,10 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import PropTypes from 'prop-types'
-import { canonicalDigits, paramControl, paramLabel, paramProblem } from './paramControls'
-
-function dateTimeLocalValue(raw) {
-    return String(raw).replace(/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})/, '$1T$2')
-}
+import { canonicalDigits, dateTimeLocalValue, isDateTimeLocalRepresentable, paramControl, paramLabel, paramProblem } from './paramControls'
 
 function DateTimeWithZone({ value, onChange, label, inputProps }) {
     const split = (raw) => {
@@ -27,9 +23,16 @@ function DateTimeWithZone({ value, onChange, label, inputProps }) {
         emitted.current = result || ''
         onChange(result)
     }
+    const nativeLocal = isDateTimeLocalRepresentable(parts.local)
     return (
         <div className='df-datetime'>
-            <input {...inputProps} type='datetime-local' step='any' value={parts.local} onChange={(e) => edit({ local: e.target.value })} />
+            <input
+                {...inputProps}
+                type={nativeLocal ? 'datetime-local' : 'text'}
+                step={nativeLocal ? 'any' : undefined}
+                value={parts.local}
+                onChange={(e) => edit({ local: e.target.value })}
+            />
             <input
                 type='text'
                 aria-label={label + ' time zone'}
@@ -51,6 +54,7 @@ function Parameter({ spec, value, onChange, problems }) {
     const id = useId()
     const [search, setSearch] = useState('')
     const control = spec.type === 'bool' ? 'boolean' : spec.control || paramControl(spec)
+    const numericSpec = ['int8', 'numeric'].includes(spec.type)
     const effective = value ?? spec.default ?? ''
     const [raw, setRaw] = useState(String(effective))
     useEffect(() => {
@@ -62,10 +66,14 @@ function Parameter({ spec, value, onChange, problems }) {
             .map((p) => p.message)
             .join(' ') || paramProblem(spec, effective)
     const choices = control === 'boolean' ? [true, false] : spec.allowedValues || []
+    const choiceLabel = (v) =>
+        control === 'boolean' ? (v ? 'Yes' : 'No') : numericSpec ? canonicalDigits(v, spec.type === 'int8') : String(v)
     const selected = choices.findIndex((v) =>
-        ['int8', 'numeric'].includes(spec.type) ? canonicalDigits(v) === canonicalDigits(effective) : v === effective
+        numericSpec ? canonicalDigits(v, spec.type === 'int8') === canonicalDigits(effective, spec.type === 'int8') : v === effective
     )
     const inputProps = { id, 'aria-invalid': !!error, 'aria-describedby': id + '-help' }
+    const localDateTime = control === 'datetime' && spec.type === 'timestamp' ? dateTimeLocalValue(effective) : ''
+    const nativeTimestamp = control === 'datetime' && spec.type === 'timestamp' && isDateTimeLocalRepresentable(localDateTime)
     return (
         <div className='df-param'>
             <label htmlFor={id}>
@@ -84,42 +92,36 @@ function Parameter({ spec, value, onChange, problems }) {
                     {...inputProps}
                     value={selected < 0 ? (effective === '' ? '' : 'saved') : String(selected)}
                     onChange={(e) => {
-                        const raw = e.target.value === '' ? undefined : choices[Number(e.target.value)]
-                        onChange(
-                            ['int8', 'numeric'].includes(spec.type) && raw !== undefined ? canonicalDigits(raw, spec.type === 'int8') : raw
-                        )
+                        const chosen = e.target.value === '' ? undefined : choices[Number(e.target.value)]
+                        onChange(numericSpec && chosen !== undefined ? canonicalDigits(chosen, spec.type === 'int8') : chosen)
                     }}
                 >
                     <option value=''>{spec.default !== undefined ? 'Use default' : 'Choose…'}</option>
                     {selected < 0 && effective !== '' && (
                         <option disabled value='saved'>
-                            {String(effective)}
+                            {numericSpec ? canonicalDigits(effective, spec.type === 'int8') : String(effective)}
                         </option>
                     )}
-                    {choices.map(
-                        (v, index) =>
-                            (!search || String(v).toLowerCase().includes(search.toLowerCase()) || index === selected) && (
+                    {choices.map((v, index) => {
+                        const label = choiceLabel(v)
+                        return (
+                            (!search || label.toLowerCase().includes(search.toLowerCase()) || index === selected) && (
                                 <option key={index} value={String(index)}>
-                                    {control === 'boolean' ? (v ? 'Yes' : 'No') : String(v)}
+                                    {label}
                                 </option>
                             )
-                    )}
+                        )
+                    })}
                 </select>
             ) : control === 'datetime' && spec.type === 'timestamptz' ? (
                 <DateTimeWithZone inputProps={inputProps} label={paramLabel(spec)} value={effective} onChange={onChange} />
             ) : (
                 <input
                     {...inputProps}
-                    type={control === 'date' ? 'date' : control === 'datetime' && spec.type === 'timestamp' ? 'datetime-local' : 'text'}
-                    step={control === 'datetime' ? 'any' : undefined}
+                    type={control === 'date' ? 'date' : nativeTimestamp ? 'datetime-local' : 'text'}
+                    step={nativeTimestamp ? 'any' : undefined}
                     inputMode={control === 'integer' ? 'numeric' : control === 'decimal' ? 'decimal' : undefined}
-                    value={
-                        ['integer', 'decimal'].includes(control)
-                            ? raw
-                            : control === 'datetime' && spec.type === 'timestamp'
-                            ? dateTimeLocalValue(effective)
-                            : String(effective)
-                    }
+                    value={['integer', 'decimal'].includes(control) ? raw : nativeTimestamp ? localDateTime : String(effective)}
                     onChange={(e) => {
                         setRaw(e.target.value)
                         onChange(
