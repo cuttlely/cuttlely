@@ -13,7 +13,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const requireFromHere = createRequire(import.meta.url)
-process.env.TS_NODE_COMPILER_OPTIONS = JSON.stringify({ module: 'commonjs', moduleResolution: 'node', esModuleInterop: true })
+process.env.TS_NODE_COMPILER_OPTIONS = JSON.stringify({
+    module: 'commonjs',
+    moduleResolution: 'node',
+    esModuleInterop: true,
+    experimentalDecorators: true,
+    emitDecoratorMetadata: true
+})
 requireFromHere('ts-node/register/transpile-only')
 
 const mode = process.argv[2]
@@ -122,7 +128,8 @@ stub('../harnesses', {
     __esModule: true,
     default: { getHarness: async () => record },
     contextFor: async () => ({ flowOptions: { appDataSource: {}, workspaceId: 'team-a' }, loadNode: async () => SourceNode }),
-    loadHarness: async (name) => (name === './dashflows.mjs' ? { dashStore: () => store, materializeCached, DashFlowError } : bridge)
+    loadHarness: async (name) =>
+        name === './dashflows.mjs' ? { dashStore: () => store, materializeCached, catalogAsync: async () => [], DashFlowError } : bridge
 })
 stub('../../identity/rbac', { resolveTeamAccess: async () => ({ owner: false, permissions: [] }) })
 stub('../../utils/logger', { __esModule: true, default: { warn() {}, info() {}, error() {} } })

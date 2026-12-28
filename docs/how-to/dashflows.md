@@ -228,7 +228,15 @@ If the time window is unclear, enter the period in **Your answer** and preview a
 
 ## Build with a wizard, a visual measure, or SQL
 
-On a harness dashboard, choose **Add card** → **Set up manually**. On a file dashboard choose **Add card with wizard**. Find a tested dataset by name or specialist, name the card, and select its scope and display. **Preview data** returns up to 20 rows and the total returned row count after validation. An editor with harness editing access can open the source SQL editor to test and publish a parameterized PostgreSQL query through the existing harness workflow.
+On a harness dashboard, choose **Add card** → **Set up manually**. On a file dashboard choose **Add card with wizard**. Use **Tested source** to search by title, specialist, purpose or field. The current source stays visible while you search. Name the card and choose its scope and display. **Preview data** returns up to 20 rows and the total returned row count after validation. An editor with harness editing access can open the source SQL editor to test and publish a parameterized PostgreSQL query through the existing harness workflow.
+
+Both the Classic dialog and Visual Studio’s **Data** tab use schema-aware controls. Value fields offer numeric columns; chart axes and series offer compatible tested columns, with preferred field types listed first. A saved binding outside the current catalog stays visible as **Not a tested column**, beside any validation problem. Choosing a different source keeps compatible fields and parameters whose declared types, choices and bounds still agree; a notice lists cleared settings. If the old source or its saved hash is unavailable, parameter values reset to the new source’s defaults.
+
+Parameters have Yes/No, declared-choice, date, date-time or text controls. Lists with more than eight choices can be searched. Integer and decimal inputs keep exact digit strings, including values such as `9223372036854775807` and `0.10000000000000000001`. **Advanced → Exact parameters (JSON)** accepts quoted exact numbers and refuses numeric literals whose spelling would change during JSON parsing. Advanced also contains **Complete aggregate flag path** and **Nested row array path**. It opens for existing nested paths, completeness paths or parameters the typed controls cannot represent. Nested fields remain editable by name and are checked when the dashboard refreshes. Clearing the nested path keeps the bindings visible for review against tested columns.
+
+The Classic dialog checks changes after a short pause and again on Apply. Problems block Apply; warnings do not. **Preview data** remains explicit. **Cancel**, Escape or closing the dialog discards its edits without reloading.
+
+Visual Studio stages Data-tab edits locally and checks them after a 400 ms pause. A successful check commits the patch as one undo step and starts normal autosave. Incomplete edits show **Not applied yet. Complete the marked fields.**, and the canvas retains the committed card with an **Unapplied changes** marker. **Discard changes** restores the committed settings; leaving Studio drops unapplied edits. A failed check offers **Try again**. Title, layout and Appearance edits can still save independently. After a save failure, the next draft edit resumes autosave; an unchanged failed draft needs an explicit retry.
 
 ### Reusable SQL datasets
 
@@ -400,6 +408,8 @@ For manual design, choose **Scatter plot** and bind two numeric axes, or **Pipel
 **Dashboard theme** in the canvas offers Light, Dark, High visibility and Office. Classic retains the original appearance. The dashboard saves the theme with its definition and includes it in its published snapshot.
 
 ## Saved queries palette tips
+
+When changing an existing card’s source, **Tested source** loads the eligible catalog once per harness and card kind, then searches locally. It lists the current source first, compatible sources next and other sources last. **Fits this card** describes field types: matching field types does not confirm the business meaning. Review the purpose, specialist, fields and parameters before choosing. An unavailable source and a changed saved hash have separate messages. Typing never selects a source: click a result or use the arrow keys and Enter. Escape closes the picker; Tab leaves without selecting. The picker uses metadata only and does not execute a source or call a model.
 
 -   **Untested queries:** Collapsed under **Show untested (N)**. Expand the section to see which queries still need verification, then test them from **Harness configuration → Test pinned queries** so they appear as ready in Dashflows.
 -   **Non-overlapping placement:** Clicking `+` on Saved queries tiles places each new card using its actual card dimensions in the next open slot without overlapping existing cards.

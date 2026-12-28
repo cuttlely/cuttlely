@@ -22,8 +22,6 @@ const TEXT_TYPES = new Set(['text', 'varchar', 'character varying', 'char', 'cha
 
 const DRILLDOWN_KINDS = new Set(['table', 'bar', 'donut', 'trend', 'stacked'])
 
-const PREFERRED_VALUE_NAME = /(total|count|amount|revenue|value)/i
-
 export function columnRole(column) {
     const type = String(column?.type || '')
         .trim()
@@ -72,7 +70,7 @@ export function buildQueryScope(title, params) {
 
 function pickPrimaryNumeric(numericCols) {
     if (!numericCols.length) return null
-    return numericCols.find((col) => PREFERRED_VALUE_NAME.test(col.name)) || numericCols[0]
+    return numericCols[0]
 }
 
 function sizeForKind(kind) {

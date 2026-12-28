@@ -361,3 +361,28 @@ describe('titleDifferentiatorMap', () => {
         expect(byHash.get('a:0:pq_2')).toBe('#ef01')
     })
 })
+
+it('uses the first numeric field in tested order without consulting field names', () => {
+    const result = inferCard(
+        {
+            name: 'pq_synthetic',
+            columns: [
+                { name: 'first_measure', type: 'numeric' },
+                { name: 'revenue_total', type: 'numeric' }
+            ]
+        },
+        { count: 1, rows: [{ first_measure: '1', revenue_total: '2' }] }
+    )
+    expect(result.valueField).toBe('first_measure')
+})
+
+it('retains column roles, parameter descriptors, compatibility and current markers', () => {
+    const item = {
+        key: 'synthetic:0:query',
+        columns: [{ name: 'amount', type: 'numeric', role: 'number' }],
+        params: [{ name: 'limit', type: 'int8', control: 'integer', help: 'Enter an exact integer.' }],
+        compatibility: { compatible: true, slots: { valueField: ['amount'] } },
+        current: true
+    }
+    expect(normalizeCatalogItem(item)).toMatchObject(item)
+})

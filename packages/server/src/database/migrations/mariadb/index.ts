@@ -2,6 +2,7 @@ import { AddQueryLabContracts1802100000000 } from '../AddQueryLabContracts'
 import { AddCliFlowRequest1802000000000 } from '../AddCliFlowRequest'
 import { AddFlowGenerations1801900000000 } from '../AddFlowGenerations'
 import { AddDashUpload1801800000000 } from '../AddDashUpload'
+import { AddDashUploadColumns1801800000001 } from '../AddDashUploadColumns'
 import { AddDashDatasetVersion1801600000000 } from '../AddDashDatasetVersion'
 import { AddServerTrafficHour1801700000000 } from '../AddServerTrafficHour'
 import { AccessKeys1801300000000 } from './1801300000000-AccessKeys'
@@ -189,6 +190,7 @@ export const mariadbMigrations = [
     AddImportVerify1801400000000,
     AddDashDatasetVersion1801600000000,
     AddDashUpload1801800000000,
+    AddDashUploadColumns1801800000001,
     AddFlowGenerations1801900000000,
     AddCliFlowRequest1802000000000,
     AddQueryLabContracts1802100000000,

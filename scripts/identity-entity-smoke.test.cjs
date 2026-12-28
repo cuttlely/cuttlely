@@ -472,6 +472,7 @@ describe('identity postgres schema', () => {
                     'AddDashDatasetVersion1801600000000',
                     'AddServerTrafficHour1801700000000',
                     'AddDashUpload1801800000000',
+                    'AddDashUploadColumns1801800000001',
                     'AddFlowGenerations1801900000000',
                     'AddCliFlowRequest1802000000000',
                     'AddQueryLabContracts1802100000000'
@@ -599,6 +600,7 @@ describe('identity mariadb schema', () => {
                     'AddDashDatasetVersion1801600000000',
                     'AddServerTrafficHour1801700000000',
                     'AddDashUpload1801800000000',
+                    'AddDashUploadColumns1801800000001',
                     'AddFlowGenerations1801900000000',
                     'AddCliFlowRequest1802000000000',
                     'AddQueryLabContracts1802100000000'
@@ -805,6 +807,7 @@ describe('identity mysql 8 schema', () => {
                     'AddDashDatasetVersion1801600000000',
                     'AddServerTrafficHour1801700000000',
                     'AddDashUpload1801800000000',
+                    'AddDashUploadColumns1801800000001',
                     'AddFlowGenerations1801900000000',
                     'AddCliFlowRequest1802000000000',
                     'AddQueryLabContracts1802100000000'
@@ -878,6 +881,7 @@ describe('identity sqlite upgrade', () => {
                     'AddDashDatasetVersion1801600000000',
                     'AddServerTrafficHour1801700000000',
                     'AddDashUpload1801800000000',
+                    'AddDashUploadColumns1801800000001',
                     'AddFlowGenerations1801900000000',
                     'AddCliFlowRequest1802000000000',
                     'AddQueryLabContracts1802100000000'

@@ -9,6 +9,7 @@ import path from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { pathToFileURL, fileURLToPath } from 'node:url'
 import { compilePinned } from './runtime/pinned-query.mjs'
+import { computeStamp, stampPayload, verifyStamp } from './runtime/pinned-stamp.mjs'
 import { freshDatabase, pgSkip, poolSource } from './test/dashflows-pg.mjs'
 
 const serverRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../server')
@@ -40,6 +41,25 @@ let bridgePayload = JSON.stringify({
 let reads = 0
 let driverFields = []
 let dashflows
+const testSigningKey = Buffer.alloc(32, 23)
+const nodeGuard = createRequire(import.meta.url)('./runtime/node-guard.cjs')
+function fixturePayload(entry, inputs, cred = '') {
+    const settings = nodeGuard.nodeGuardSettings(inputs)
+    return stampPayload({
+        workspaceId: 'team-a',
+        cred,
+        statementHash: compilePinned(entry).statementHash,
+        params: entry.params,
+        relations: settings.relations,
+        allowedFunctions: settings.stampFunctions,
+        testedColumns: entry.testedColumns
+    })
+}
+function signFixture() {
+    pin.testedStamp = computeStamp(testSigningKey, fixturePayload(pin, harnessRecord.specialists[0].modules[0].inputs))
+}
+signFixture()
+let restoreVerifier
 let serverModules
 const previousDashFlows = process.env.CUTTLELY_DASH_FLOWS
 const sqliteDirs = []
@@ -82,10 +102,19 @@ function loadRoute() {
     // This fixture uses a temporary dashboard store and has no application identity database.
     requireFromServer('./src/identity/production.ts').applicationSql = () => ({ type: 'sqlite', query: async () => [] })
     const harnesses = requireFromServer('./src/services/harnesses/index.ts')
+    const pinned = requireFromServer('./src/services/pinned-queries/index.ts')
+    const previousVerifier = pinned.pinnedSourceVerifier
+    pinned.pinnedSourceVerifier = async () => (entry, inputs, cred) =>
+        verifyStamp(testSigningKey, fixturePayload(entry, inputs, cred), entry.testedStamp)
+    restoreVerifier = () => {
+        pinned.pinnedSourceVerifier = previousVerifier
+    }
     harnesses.default.getHarness = async () => harnessRecord
     harnesses.contextFor = async () => ({})
     harnesses.setHarnessModuleLoader(async (file) => {
         if (file === './dashflows.mjs') return dashflows
+        if (file === 'pinned-names.mjs') return import('./pinned-names.mjs')
+        if (file === './dashflow-card-contract.mjs') return import('./dashflow-card-contract.mjs')
         if (file === 'bridge.mjs')
             return {
                 executeSpecialistTool: async (_h, _s, _name, _args, options) => {
@@ -170,6 +199,7 @@ describe('dashflows route', () => {
         // This fixture uses a temporary dashboard store and has no application identity database.
         requireFromServer('./src/identity/production.ts').applicationSql = () => ({ type: 'sqlite', query: async () => [] })
         const harnesses = requireFromServer('./src/services/harnesses/index.ts')
+        restoreVerifier?.()
         harnesses.setHarnessModuleLoader(null)
         dashflows?.setDashStore(undefined)
         await pg?.end()
@@ -205,6 +235,7 @@ describe('dashflows route', () => {
                 try {
                     driverFields = [...original, { name: 'total', type: 'numeric' }]
                     pin.testedColumns = []
+                    signFixture()
                     reads = 0
                     const cards = Array.from({ length: 12 }, (_, i) => card({ id: 'card-' + i }))
                     const preview = await call(base, 'POST', '/dashflows/proposal', {
@@ -260,6 +291,7 @@ describe('dashflows route', () => {
                     assert.equal((await call(base, 'POST', '/dashflows', { definition: definition() })).status, 409)
                 } finally {
                     pin.testedColumns = original
+                    signFixture()
                     bridgePayload = payload
                     server.close()
                 }

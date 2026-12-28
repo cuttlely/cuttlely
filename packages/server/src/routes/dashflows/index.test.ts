@@ -35,8 +35,17 @@ const store = {
     archive: jest.fn(),
     remove: jest.fn()
 }
+const mockValidateCard = jest.fn(async () => ({
+    ok: true,
+    problems: [],
+    warnings: [],
+    outputColumns: [],
+    nested: false,
+    compatibility: {}
+}))
 const mockValidateJson = jest.fn(async (body: unknown, _ws: string) => body)
 jest.mock('../../services/dashflows', () => ({
+    validateCard: (...args: unknown[]) => (mockValidateCard as Function)(...args),
     validateDashboardJson: (body: unknown, ws: string) => mockValidateJson(body, ws),
     runtime: async () => ({ dashStore: () => store, DashFlowError: mockDashFlowError, validAudience: () => true }),
     startDashboardRefresh: (id: string, workspace: string, preferCache: boolean) => startRefresh(id, workspace, preferCache),
@@ -454,7 +463,12 @@ it('gates GET /sources/:name/queries to signed-in editors with no-store header a
         duplicatesRemoved: 0,
         queries: []
     })
-    expect(mockListHarnessQueries).toHaveBeenCalledWith('sales', 'team-a', { q: 'revenue', readyOnly: 'true' })
+    expect(mockListHarnessQueries).toHaveBeenCalledWith('sales', 'team-a', {
+        q: 'revenue',
+        readyOnly: 'true',
+        kind: undefined,
+        current: undefined
+    })
 })
 
 it('keeps summary connections owner-only and requires interactive SQL authoring for guided previews', async () => {
@@ -471,4 +485,27 @@ it('keeps summary connections owner-only and requires interactive SQL authoring 
     setTeamPermissionLookup({ accessFor: async () => ({ owner: false, permissions: ['dashflows:author-sql', 'dashflows:design'] }) })
     expect((await request(app(editor)).post('/dashflows/database/catalog').send({})).status).toBe(403)
     expect((await request(app(editor)).post('/dashflows/datasets/demo/guide').send({ sql: 'SELECT 1' })).status).toBe(400)
+})
+
+it('requires an interactive editor for isolated validation and forwards card and workspace', async () => {
+    const body = { harness: 'synthetic-harness', card: { id: 'synthetic-card', drilldown: { cardId: 'detail' } } }
+    await request(app(viewer)).post('/dashflows/validate-card').send(body).expect(403)
+    await request(app({ ...editor, apiKeyId: 'key' }))
+        .post('/dashflows/validate-card')
+        .send(body)
+        .expect(403)
+    const result = await request(app(editor)).post('/dashflows/validate-card').send(body).expect(200)
+    expect(result.headers['cache-control']).toBe('no-store')
+    expect(result.body).toMatchObject({ ok: true })
+    expect(mockValidateCard).toHaveBeenCalledWith(body.harness, body.card, 'team-a', editor.id)
+})
+
+it('passes source picker kind and current to the catalog service', async () => {
+    await request(app(editor)).get('/dashflows/sources/synthetic/queries?kind=bar&current=analyst%3A0%3Atotals').expect(200)
+    expect(mockListHarnessQueries).toHaveBeenCalledWith('synthetic', 'team-a', {
+        q: undefined,
+        readyOnly: undefined,
+        kind: 'bar',
+        current: 'analyst:0:totals'
+    })
 })

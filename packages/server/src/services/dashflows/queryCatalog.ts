@@ -1,6 +1,6 @@
 import crypto from 'crypto'
-import harnessesService from '../harnesses'
-import { withDatasetVersions } from './datasets'
+import { resolveCardSources } from './sourceResolution'
+import { sourceMetadata } from './sourceMetadata'
 import { isUpload } from './uploadedData'
 import { runtime } from './index'
 
@@ -9,6 +9,7 @@ const MAX_SEARCH_LENGTH = 200
 export interface QueryCatalogColumn {
     name: string
     type: string
+    role?: string
 }
 
 export interface QueryCatalogParam {
@@ -19,6 +20,8 @@ export interface QueryCatalogParam {
     allowedValues?: unknown[]
     min?: number
     max?: number
+    control?: string
+    help?: string
 }
 
 export interface QueryCatalogItem {
@@ -38,6 +41,8 @@ export interface QueryCatalogItem {
     ready: boolean
     copies: number
     aliasKeys: string[]
+    compatibility?: any
+    current?: true
 }
 
 export interface QueryCatalogResponse {
@@ -47,11 +52,14 @@ export interface QueryCatalogResponse {
     untestedCount: number
     duplicatesRemoved: number
     queries: QueryCatalogItem[]
+    currentMissing?: true
 }
 
 export interface ListHarnessQueriesParams {
     q?: unknown
     readyOnly?: unknown
+    kind?: unknown
+    current?: unknown
 }
 
 export function namedColumns(item: any): QueryCatalogColumn[] {
@@ -243,7 +251,7 @@ export function sortCatalogItems(items: QueryCatalogItem[]): QueryCatalogItem[] 
 function parseQueryParams(
     raw: ListHarnessQueriesParams,
     fail: (status: number, message: string) => never
-): { q: string; readyOnly: boolean } {
+): { q: string; readyOnly: boolean; kind?: string; current?: string } {
     let q = ''
     if (raw.q !== undefined) {
         if (typeof raw.q !== 'string') {
@@ -266,7 +274,11 @@ function parseQueryParams(
         }
     }
 
-    return { q, readyOnly }
+    const kinds = ['metric', 'bar', 'donut', 'pipeline', 'trend', 'scatter', 'pivot', 'stacked', 'table']
+    if (raw.kind !== undefined && (typeof raw.kind !== 'string' || !kinds.includes(raw.kind))) fail(422, 'Choose a valid card kind.')
+    if (raw.current !== undefined && (typeof raw.current !== 'string' || raw.current.length > 300))
+        fail(422, 'Current source must be a string of 300 characters or fewer.')
+    return { q, readyOnly, kind: raw.kind as string | undefined, current: raw.current as string | undefined }
 }
 
 export async function listHarnessQueries(
@@ -283,28 +295,17 @@ export async function listHarnessQueries(
         fail(404, 'Team harness not found.')
     }
 
-    const { q, readyOnly } = parseQueryParams(queryParams, fail)
-
-    let team: any
-    try {
-        team = await harnessesService.getHarness(name, workspace)
-    } catch {
-        fail(404, 'Team harness not found.')
-    }
-    if (!team || (team.workspaceId !== undefined && team.workspaceId !== workspace) || team.orphaned) {
-        fail(404, 'Team harness not found.')
-    }
-
-    const record = await withDatasetVersions(team, workspace)
-    const rawCatalog: any[] = await mod.catalogAsync(record)
-    const bindingMap = bindingFingerprintMap(record)
+    const { q, readyOnly, kind, current } = parseQueryParams(queryParams, fail)
+    const resolved = await resolveCardSources(name, workspace, { mode: 'metadata', strictWorkspace: true })
+    const rawCatalog = resolved.items
+    const bindingMap = resolved.bindingFingerprints
     const annotatedCatalog = rawCatalog.map((item) => {
         const bindingHash = item?.bindingHash || bindingMap.get(`${item?.specialist ?? ''}:${item?.bindingIndex ?? ''}`) || ''
         return bindingHash ? { ...item, bindingHash } : item
     })
     const { items: deduped, duplicatesRemoved } = dedupeCatalog(annotatedCatalog)
 
-    const allItems: QueryCatalogItem[] = deduped.map(({ item, copies, aliasKeys, specialists }) => {
+    const mapped: QueryCatalogItem[] = deduped.map(({ item, copies, aliasKeys, specialists }) => {
         const cols = namedColumns(item)
         const ready = cols.length > 0
         const title = humanizeQueryTitle(item)
@@ -328,12 +329,17 @@ export async function listHarnessQueries(
         }
     })
 
+    const allItems: QueryCatalogItem[] = (await sourceMetadata(mapped, kind)).map((item) => ({
+        ...item,
+        ...(current !== undefined && (item.key === current || item.aliasKeys.includes(current)) ? { current: true as const } : {})
+    }))
     const total = allItems.length
     const readyCount = allItems.filter((item) => item.ready).length
     const untestedCount = total - readyCount
 
     const sorted = sortCatalogItems(allItems)
     const filtered = sorted.filter((item) => {
+        if (item.current) return true
         if (readyOnly && !item.ready) return false
         if (q && !matchesCatalogQuery(item, q)) return false
         return true
@@ -345,6 +351,7 @@ export async function listHarnessQueries(
         readyCount,
         untestedCount,
         duplicatesRemoved,
-        queries: filtered
+        queries: filtered,
+        ...(current !== undefined && !allItems.some((item) => item.current) ? { currentMissing: true as const } : {})
     }
 }

@@ -1,6 +1,22 @@
 import { clearQueryPreviewCache, previewHarnessQueries } from './queryPreviews'
 import harnessesService from '../harnesses'
 
+const mockBindingFingerprints = new Map([['analyst:0', 'binding-one']])
+const mockConnectionFingerprints = new Map([['analyst:0', 'connection-one']])
+jest.mock('./sourceResolution', () => ({
+    resolveCardSources: jest.fn(async (name: string, workspace: string) => {
+        const record = await harnessesService.getHarness(name, workspace)
+        if (!record || record.workspaceId !== workspace || record.orphaned) throw new MockDashFlowError('Team harness not found.', 404)
+        return {
+            kind: 'harness',
+            record,
+            items: await mockCatalogAsync(record),
+            bindingFingerprints: mockBindingFingerprints,
+            connectionFingerprints: mockConnectionFingerprints
+        }
+    })
+}))
+
 jest.mock('../harnesses', () => ({
     __esModule: true,
     default: {
@@ -61,6 +77,8 @@ describe('previewHarnessQueries', () => {
     beforeEach(() => {
         jest.clearAllMocks()
         clearQueryPreviewCache()
+        mockBindingFingerprints.set('analyst:0', 'binding-one')
+        mockConnectionFingerprints.set('analyst:0', 'connection-one')
         ;(harnessesService.getHarness as jest.Mock).mockResolvedValue({
             name: 'sales-pipeline',
             workspaceId: 'ws-a',
@@ -232,4 +250,32 @@ describe('previewHarnessQueries', () => {
         expect(result.queries[1].status).toBe('unavailable')
         expect(exec).not.toHaveBeenCalled()
     })
+})
+
+it('changes preview cache identity for either fingerprint and disables caching without both', async () => {
+    clearQueryPreviewCache()
+    const item = makeItem(1)
+    ;(harnessesService.getHarness as jest.Mock).mockResolvedValue({ workspaceId: 'ws-a' })
+    mockCatalogAsync.mockResolvedValue([item])
+    mockSourceFor.mockReturnValue({ pin: {} })
+    mockValidateSnapshot.mockImplementation((raw) => raw)
+    const read = jest.fn(async () => ({ rows: [{ amount: '1' }] }))
+    const run = () => previewHarnessQueries('synthetic-harness', {}, 'ws-a', 'author', { readerFactory: () => read })
+    mockBindingFingerprints.set('analyst:0', 'binding-a')
+    mockConnectionFingerprints.set('analyst:0', 'connection-a')
+    await run()
+    await run()
+    expect(read).toHaveBeenCalledTimes(1)
+    mockBindingFingerprints.set('analyst:0', 'binding-b')
+    await run()
+    expect(read).toHaveBeenCalledTimes(2)
+    mockConnectionFingerprints.set('analyst:0', 'connection-b')
+    await run()
+    expect(read).toHaveBeenCalledTimes(3)
+    for (const map of [mockBindingFingerprints, mockConnectionFingerprints]) {
+        map.clear()
+        await run()
+        await run()
+    }
+    expect(read).toHaveBeenCalledTimes(7)
 })

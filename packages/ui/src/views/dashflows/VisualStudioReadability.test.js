@@ -1,6 +1,6 @@
 /** @jest-environment <rootDir>/src/__mocks__/jsdomCanvasEnvironment.js */
 import { createElement } from 'react'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 jest.mock('@/api/client', () => ({ __esModule: true, default: { get: jest.fn(), post: jest.fn(), put: jest.fn() } }))
 jest.mock('@/ui-component/markdown/MemoizedReactMarkdown', () => ({ MemoizedReactMarkdown: ({ children }) => children }))
 import VisualStudio from './VisualStudio'
@@ -219,7 +219,7 @@ describe('VisualStudio PR 1 upgrades (Meeting brief visibility, Pages menu, Auto
         expect(screen.getByRole('button', { name: /^Edit dashboard$/i })).toBeTruthy()
     })
 
-    it('prunes priorityColumns when unchecking a visible table column in the Data tab', () => {
+    it('prunes priorityColumns after validating a staged visible table column change', async () => {
         const record = {
             id: 'dash-prio',
             definition: {
@@ -254,14 +254,18 @@ describe('VisualStudio PR 1 upgrades (Meeting brief visibility, Pages menu, Auto
                 ]
             }
         }
-        render(createElement(VisualStudio, { ...baseProps, initial: record, published: false }))
+        const client = {
+            get: jest.fn(async () => ({ data: { queries: [], sources: [] } })),
+            post: jest.fn(async () => ({ data: { problems: [], warnings: [] } })),
+            put: jest.fn(async (_url, { definition }) => ({ data: { ...record, definition, revision: 2 } }))
+        }
+        render(createElement(VisualStudio, { ...baseProps, client, initial: record, published: false }))
         fireEvent.click(screen.getByTestId('rf-node-tbl-1'))
         fireEvent.click(screen.getByRole('button', { name: /^Data$/i }))
-        const statusCheckbox = screen.getByLabelText('Status')
-        expect(statusCheckbox.checked).toBe(true)
-        fireEvent.click(statusCheckbox)
+        fireEvent.click(screen.getByRole('button', { name: 'Remove column status' }))
         const nodeEl = screen.getByTestId('rf-node-tbl-1')
-        expect(JSON.parse(nodeEl.getAttribute('data-columns'))).toEqual(['account_name', 'notes'])
+        expect(JSON.parse(nodeEl.getAttribute('data-columns'))).toEqual(['account_name', 'status', 'notes'])
+        await waitFor(() => expect(JSON.parse(nodeEl.getAttribute('data-columns'))).toEqual(['account_name', 'notes']))
         expect(JSON.parse(nodeEl.getAttribute('data-priority-columns'))).toEqual(['account_name'])
     })
 })

@@ -1,6 +1,5 @@
-import harnessesService from '../harnesses'
 import { designReader } from './discovery'
-import { withDatasetVersions } from './datasets'
+import { resolveCardSources } from './sourceResolution'
 import { isUpload } from './uploadedData'
 import { runtime } from './index'
 
@@ -261,18 +260,14 @@ export async function previewHarnessQueries(
         fail(404, 'Team harness not found.')
     }
     const { keys: requestedKeys, params: suppliedParams } = parseBody(body, fail)
-    let team: any
-    try {
-        team = await harnessesService.getHarness(name, workspace)
-    } catch {
-        fail(404, 'Team harness not found.')
-    }
-    if (!team || (team.workspaceId !== undefined && team.workspaceId !== workspace) || team.orphaned) {
-        fail(404, 'Team harness not found.')
-    }
-
-    const record = await withDatasetVersions(team, workspace)
-    const catalog: any[] = await mod.catalogAsync(record)
+    const resolved = await resolveCardSources(name, workspace, { mode: 'execute', strictWorkspace: true })
+    if (resolved.kind !== 'harness') fail(404, 'Team harness not found.')
+    const {
+        record,
+        items: catalog,
+        bindingFingerprints,
+        connectionFingerprints
+    } = resolved as Extract<typeof resolved, { kind: 'harness' }>
     const byKey = new Map<string, { item: any; index: number }>()
     catalog.forEach((item, index) => byKey.set(item.key, { item, index }))
 
@@ -296,7 +291,7 @@ export async function previewHarnessQueries(
         }
     }
 
-    const read = (options.readerFactory ?? designReader)(mod, record)
+    let read: ReturnType<typeof designReader> | undefined
     const requestSemaphore = new Semaphore(PER_REQUEST_CONCURRENCY)
     const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
     const signal = options.signal
@@ -340,8 +335,22 @@ export async function previewHarnessQueries(
                 }
             }
 
-            const cacheKey = JSON.stringify([workspace, name, item.key, item.hash, canonicalParams(effective)])
-            const cached = getCached(cacheKey)
+            const bindingKey = `${item.specialist}:${item.bindingIndex}`
+            const bindingFingerprint = bindingFingerprints.get(bindingKey)
+            const connectionFingerprint = connectionFingerprints.get(bindingKey)
+            const cacheKey =
+                bindingFingerprint && connectionFingerprint
+                    ? JSON.stringify([
+                          workspace,
+                          name,
+                          item.key,
+                          item.hash,
+                          bindingFingerprint,
+                          connectionFingerprint,
+                          canonicalParams(effective)
+                      ])
+                    : null
+            const cached = cacheKey ? getCached(cacheKey) : undefined
             if (cached) {
                 return { ...base, status: 'ready', preview: cached }
             }
@@ -369,7 +378,9 @@ export async function previewHarnessQueries(
                 await processPreviewSemaphore.acquire(signal)
                 gotProc = true
 
-                const readPromise = Promise.resolve().then(() => read(item, effective))
+                const readPromise = Promise.resolve().then(() =>
+                    (read ??= (options.readerFactory ?? designReader)(mod, record))(item, effective)
+                )
                 let raw: any
                 try {
                     raw = await withTimeout(readPromise, timeoutMs)
@@ -401,7 +412,7 @@ export async function previewHarnessQueries(
                     truncated: allRows.length > rows.length,
                     observation: validated?.source?.observation || new Date().toISOString()
                 }
-                setCached(cacheKey, preview)
+                if (cacheKey) setCached(cacheKey, preview)
                 return { ...base, status: 'ready', preview }
             } catch (err: any) {
                 if (err?.message === 'PREVIEW_TIMEOUT') {

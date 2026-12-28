@@ -49,29 +49,41 @@ export function parseFileData(input: FileData): FileData {
     return { columns, rows }
 }
 
+export function fileSourceItem(file: { id: string; hash: string; title: string; columns: Field[] }) {
+    return {
+        key: 'upload:' + file.id,
+        hash: file.hash,
+        columns: file.columns,
+        params: [],
+        name: file.title,
+        displayName: file.title,
+        specialist: 'Private upload',
+        purpose: 'Imported records',
+        version: 1
+    }
+}
+
+export function validFileColumns(columns: unknown): columns is Field[] {
+    if (!Array.isArray(columns) || !columns.length || columns.length > 40) return false
+    const names = new Set<string>()
+    return columns.every((c) => {
+        if (!c || !safeField(c.name) || names.has(c.name) || !['numeric', 'text', 'date'].includes(c.type)) return false
+        names.add(c.name)
+        return true
+    })
+}
+
 export function fileSource(file: { id: string; hash: string; title: string; importedAt: string; content: string }) {
     if (fileHash(file.content) !== file.hash) throw new Error('File verification failed.')
     const parsed: FileData = JSON.parse(file.content)
-    const key = 'upload:' + file.id
     return {
-        item: {
-            key,
-            hash: file.hash,
-            columns: parsed.columns,
-            params: [],
-            name: file.title,
-            displayName: file.title,
-            specialist: 'Private upload',
-            purpose: 'Imported records',
-            version: 1
-        },
+        item: fileSourceItem({ ...file, columns: parsed.columns }),
         importedAt: file.importedAt,
         rows: parsed.rows.map((row) => Object.fromEntries(parsed.columns.map((c, i) => [c.name, row[i]])))
     }
 }
 
-export function checkFileDefinition(def: any, source: ReturnType<typeof fileSource>, mod: any) {
-    const { item } = source
+export function fileDefinitionProblem(def: any, item: ReturnType<typeof fileSourceItem>) {
     if (
         def.visibility !== 'personal' ||
         def.harness !== item.key ||
@@ -92,7 +104,14 @@ export function checkFileDefinition(def: any, source: ReturnType<typeof fileSour
                 Object.keys(c.params).length
         )
     )
-        throw new Error('Use one private uploaded dataset and on-demand refresh only.')
+        return 'Use one private uploaded dataset and on-demand refresh only.'
+    return null
+}
+
+export function checkFileDefinition(def: any, source: ReturnType<typeof fileSource>, mod: any) {
+    const { item } = source
+    const problem = fileDefinitionProblem(def, item)
+    if (problem) throw new Error(problem)
     const problems = mod.validateBindings(def, [item])
     if (problems.length) throw new Error('Choose fields from this file for every card.')
 }

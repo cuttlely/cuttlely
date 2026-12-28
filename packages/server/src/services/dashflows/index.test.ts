@@ -32,7 +32,7 @@ jest.mock('../harnesses', () => ({
     contextFor: jest.fn(async () => ({ flowOptions: { workspaceId: 'team-a' } })),
     loadHarness: async (name: string) =>
         name === './dashflows.mjs'
-            ? { dashStore: () => store, materializeCached: materialize, DashFlowError }
+            ? { dashStore: () => store, materializeCached: materialize, catalogAsync: async () => [], DashFlowError }
             : { executeSpecialistTool: execute }
 }))
 jest.mock('../../identity/rbac', () => ({ resolveTeamAccess: (...args: unknown[]) => access(...args) }))
@@ -199,7 +199,7 @@ it('passes the interrupted generation boundary to validated cache recovery', asy
     await refreshDashboard('dashboard', 'team-a', {
         store,
         claim: resumed,
-        mod: { materializeCached: materialize, DashFlowError }
+        mod: { materializeCached: materialize, catalogAsync: async () => [], DashFlowError }
     })
     expect((materialize.mock.calls[0] as unknown[])[6]).toBe(resumed.resumeSince)
 })
@@ -257,6 +257,7 @@ const refreshThroughBridge = (mode: string, scenario: string) => {
     const child = path.join(__dirname, 'index.cancel-bridge.child.mjs')
     const result = spawnSync(process.execPath, [child, mode, scenario], { encoding: 'utf8', env: process.env })
     if (result.status !== 0) throw new Error(`child exited ${result.status}\nstdout:\n${result.stdout}\nstderr:\n${result.stderr}`)
+    if (result.error) throw result.error
     const outcome = JSON.parse(result.stdout.trim().split('\n').pop() as string)
     expect(outcome.mode).toBe(mode)
     expect(outcome.scenario).toBe(scenario)

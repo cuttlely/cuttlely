@@ -250,3 +250,11 @@ it('opens a stored report as sortable rows and searches beyond the first hundred
     expect(container.textContent).toContain('3 of 265 rows')
     expect(container.textContent).toContain('$950k')
 })
+
+it('uses only matching source keys or aliases with the saved hash for parameter reconciliation', () => {
+    const { previousCatalogSource } = require('./paramControls')
+    const item = { key: 'canonical', aliasKeys: ['saved-copy'], hash: 'tested', params: [{ name: 'region', type: 'text' }] }
+    expect(previousCatalogSource([item], { source: 'saved-copy', hash: 'tested' })).toBe(item)
+    expect(previousCatalogSource([item], { source: 'canonical', hash: 'older' })).toBeNull()
+    expect(previousCatalogSource([item], { source: 'unavailable', hash: 'tested' })).toBeNull()
+})

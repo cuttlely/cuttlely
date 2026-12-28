@@ -1119,6 +1119,13 @@
                     "nullable": false,
                     "default": null,
                     "pk": 0
+                },
+                {
+                    "name": "columns",
+                    "type": "TEXT",
+                    "nullable": true,
+                    "default": null,
+                    "pk": 0
                 }
             ],
             "foreignKeys": [],
@@ -6702,6 +6709,12 @@
                     "type": "text",
                     "nullable": false,
                     "default": null
+                },
+                {
+                    "name": "columns",
+                    "type": "text",
+                    "nullable": true,
+                    "default": null
                 }
             ],
             "foreignKeys": [],
@@ -12121,6 +12134,14 @@
                     "name": "content",
                     "type": "longtext",
                     "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_general_ci"
+                },
+                {
+                    "name": "columns",
+                    "type": "longtext",
+                    "nullable": true,
                     "default": null,
                     "extra": "",
                     "collation": "utf8mb4_general_ci"
@@ -18528,6 +18549,14 @@
                     "name": "content",
                     "type": "longtext",
                     "nullable": false,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "columns",
+                    "type": "longtext",
+                    "nullable": true,
                     "default": null,
                     "extra": "",
                     "collation": "utf8mb4_0900_ai_ci"
