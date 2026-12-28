@@ -33,6 +33,16 @@ const descriptor = {
     allowedValues: ['EMEA', 'APAC', 'ALL'],
     affectedCardIds: ['a']
 }
+const range = {
+    id: 'dates',
+    label: 'Dates',
+    scope: 'dashboard',
+    affectedCardIds: ['a'],
+    kind: 'date-range',
+    type: 'date',
+    defaultValue: { start: '2026-01-01', end: '2026-12-31' },
+    range: { start: {}, end: {} }
+}
 const card = (id) => ({
     id,
     title: 'Synthetic ' + id.toUpperCase(),
@@ -51,12 +61,12 @@ const snapshotCard = (id, region = 'EMEA') => ({
     fetchedAt: '2026-12-20T00:00:00Z',
     source: { scope: region === 'EMEA' ? card(id).scope : 'Saved query · Synthetic · Region: ' + region, params: {} }
 })
-function setup(visual) {
+function setup(visual, descriptors = [descriptor]) {
     const record = {
         id: 'synthetic',
         publicationId: 'publication',
         published: true,
-        filterDescriptors: [descriptor],
+        filterDescriptors: descriptors,
         definition: {
             title: 'Synthetic dashboard',
             harness: 'synthetic',
@@ -111,6 +121,50 @@ beforeEach(() => {
 })
 afterEach(() => jest.restoreAllMocks())
 describe.each([false, true])('displayed card actions (visual=%s)', (visual) => {
+    test('an unapplied range and Cancel preserve previous labels, dimming and disabled export during a value request', async () => {
+        const { waiting, article, reply } = setup(visual, [descriptor, range])
+        await screen.findByRole('heading', { name: 'Synthetic A' })
+        fireEvent.change(screen.getByLabelText(/Region \(text\)/), { target: { value: '1' } })
+        await waitFor(() => expect(waiting).toHaveLength(1))
+        fireEvent.change(screen.getByLabelText(/From \(date\)/), { target: { value: '' } })
+        const assertUpdating = () => {
+            expect(article('a').textContent).toContain('Showing previous selection: Region: EMEA')
+            expect(article('a').textContent).toContain('Updating for Region: APAC')
+            expect(article('a').textContent).not.toContain('Not set')
+            expect(article('a').classList.contains('df-filter-loading')).toBe(true)
+            expect(within(article('a')).getByRole('button', { name: 'Export card CSV' }).disabled).toBe(true)
+        }
+        assertUpdating()
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+        assertUpdating()
+        expect(screen.getByLabelText(/From \(date\)/).value).toBe('2026-01-01')
+        expect(screen.getByLabelText(/Region \(text\)/).value).toBe('1')
+        expect(client.post).toHaveBeenCalledTimes(1)
+        expect(client.post.mock.calls[0][2].signal.aborted).toBe(false)
+        await reply(0, 'APAC')
+        expect(article('a').textContent).not.toContain('Showing previous selection')
+        expect(article('a').textContent).toContain('Region: APAC')
+        expect(article('a').classList.contains('df-filter-loading')).toBe(false)
+    })
+    test('a second manual Apply closes the evidence panel for the previous result', async () => {
+        const { waiting, article, reply } = setup(visual, [range])
+        await screen.findByRole('heading', { name: 'Synthetic A' })
+        fireEvent.change(screen.getByLabelText(/From \(date\)/), { target: { value: '2026-10-01' } })
+        fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+        await waitFor(() => expect(waiting).toHaveLength(1))
+        await reply(0, 'first')
+        fireEvent.click(within(article('a')).getByRole('button', { name: /Inspect evidence/ }))
+        expect(document.querySelector('.df-evidence-panel')).toBeTruthy()
+        fireEvent.change(screen.getByLabelText(/From \(date\)/), { target: { value: '2026-11-01' } })
+        fireEvent.click(screen.getByRole('button', { name: 'Apply', hidden: true }))
+        await waitFor(() => expect(waiting).toHaveLength(2))
+        await reply(1, 'second')
+        await waitFor(() => expect(document.querySelector('.df-evidence-panel')).toBeNull())
+        expect(waiting[1].body.generation).toBeGreaterThan(waiting[0].body.generation)
+        fireEvent.click(within(article('a')).getByRole('button', { name: /Inspect evidence/ }))
+        expect(document.querySelector('.df-evidence-panel').textContent).toContain('Region: second')
+        expect(document.querySelector('.df-evidence-panel').textContent).not.toContain('Region: first')
+    })
     test('export, filtered evidence, prior labels, reset and publication replacement follow the displayed generation', async () => {
         const { waiting, article, reply } = setup(visual)
         await screen.findByRole('heading', { name: 'Synthetic A' })

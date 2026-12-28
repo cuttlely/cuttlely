@@ -14,6 +14,16 @@ const region = {
     affectedCardIds: ['a', 'b']
 }
 const local = { ...region, id: 'local', scope: 'card', affectedCardIds: ['a'], paramName: 'area', overrides: { value: 'region' } }
+const range = {
+    id: 'dates',
+    label: 'Dates',
+    scope: 'dashboard',
+    affectedCardIds: ['a'],
+    kind: 'date-range',
+    type: 'date',
+    defaultValue: { start: '2026-01-01', end: '2026-12-31' },
+    range: { start: {}, end: {} }
+}
 function Viewer({ descriptors, client }) {
     const controller = useFilteredView({ client, id: 'synthetic', publicationId: 'publication', snapshot: 'snapshot', descriptors })
     return (
@@ -152,4 +162,65 @@ test('Escape inside a filter input does not reach studio keyboard handlers', () 
     fireEvent.keyDown(container.querySelector('select'), { key: 'Escape' })
     expect(parent).not.toHaveBeenCalled()
     window.removeEventListener('keydown', parent)
+})
+
+test.each([
+    ['Cancel', '2026-10-01'],
+    ['Cancel', ''],
+    ['Escape', '2026-10-01'],
+    ['Escape', '']
+])('%s discards a range edit (%s) and retains the last applied EMEA selection without a request', async (action, startValue) => {
+    jest.useFakeTimers()
+    const parent = jest.fn()
+    window.addEventListener('keydown', parent)
+    try {
+        const c = client()
+        c.post.mockImplementation(async (_url, body) => ({ data: { generation: body.generation, publication: 'publication', cards: [] } }))
+        render(<Viewer client={c} descriptors={[region, range]} />)
+        expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull()
+        const selection = screen.getByLabelText(/Region \(text\)/)
+        fireEvent.change(selection, { target: { value: '1' } })
+        await act(async () => jest.advanceTimersByTime(400))
+        expect(c.post).toHaveBeenCalledTimes(1)
+        expect(c.post.mock.calls[0][1].selections).toEqual({ region: 'EMEA' })
+        expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull()
+        const start = screen.getByLabelText(/From \(date\)/)
+        fireEvent.change(start, { target: { value: startValue } })
+        expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy()
+        if (!startValue) expect(screen.getByRole('button', { name: 'Apply' }).disabled).toBe(true)
+        if (action === 'Cancel') fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+        else fireEvent.keyDown(start, { key: 'Escape' })
+        expect(start.value).toBe('2026-01-01')
+        expect(selection.value).toBe('1')
+        expect(screen.getByText('Region: EMEA')).toBeTruthy()
+        expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull()
+        await act(async () => jest.advanceTimersByTime(1000))
+        expect(c.post).toHaveBeenCalledTimes(1)
+        expect(c.get).not.toHaveBeenCalled()
+        expect(parent).not.toHaveBeenCalled()
+    } finally {
+        window.removeEventListener('keydown', parent)
+        jest.useRealTimers()
+    }
+})
+
+test('Escape in a dependent select discards an unapplied selection', () => {
+    const child = {
+        ...region,
+        id: 'city',
+        label: 'City',
+        dependsOn: 'region',
+        defaultValue: 'Paris',
+        allowedValues: ['Paris', 'Tokyo'],
+        choicesByParent: { ALL: ['Paris', 'Tokyo'], EMEA: ['Paris'], APAC: ['Tokyo'] }
+    }
+    const c = client()
+    render(<Viewer client={c} descriptors={[region, child]} />)
+    const city = screen.getByLabelText(/City \(text\)/)
+    fireEvent.change(city, { target: { value: '1' } })
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy()
+    fireEvent.keyDown(city, { key: 'Escape' })
+    expect(city.value).toBe('0')
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull()
+    expect(c.post).not.toHaveBeenCalled()
 })

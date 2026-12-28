@@ -426,3 +426,50 @@ it('Classic sharing sends opted-in filters and freshness and supports cancelling
         )
     )
 })
+
+it('Classic sharing removes deleted filter IDs from the checklist and the publication request', async () => {
+    const record = setup()
+    record.published = true
+    record.definition.filters = [
+        { id: 'region', label: 'Region', scope: 'dashboard', control: 'value', targets: [{ cardId: 'summary', param: 'region' }] }
+    ]
+    record.publicationInteractive = { filters: ['region', 'deleted-filter'], freshnessSeconds: 3600 }
+    classic()
+    fireEvent.click(await screen.findByRole('button', { name: 'Publish & share' }))
+    const dialog = within(screen.getByRole('dialog'))
+    expect(dialog.getByLabelText('Let readers change filters').checked).toBe(true)
+    expect(dialog.getByLabelText('Region').checked).toBe(true)
+    expect(dialog.queryByLabelText('deleted-filter')).toBeNull()
+    expect(dialog.getAllByRole('checkbox')).toHaveLength(2)
+    fireEvent.click(dialog.getByRole('button', { name: 'Publish snapshot & copy link' }))
+    await waitFor(() =>
+        expect(client.post).toHaveBeenCalledWith(
+            '/dashflows/synthetic/publish',
+            expect.objectContaining({ interactive: { filters: ['region'], freshnessSeconds: 3600 } })
+        )
+    )
+})
+
+it('Classic sharing can opt out after every selected filter is deleted without reloading', async () => {
+    const record = setup()
+    record.published = true
+    record.definition.filters = []
+    record.publicationInteractive = { filters: ['deleted-filter'], freshnessSeconds: 300 }
+    classic()
+    fireEvent.click(await screen.findByRole('button', { name: 'Publish & share' }))
+    const dialog = within(screen.getByRole('dialog'))
+    const optIn = dialog.getByLabelText('Let readers change filters')
+    const publish = dialog.getByRole('button', { name: 'Publish snapshot & copy link' })
+    expect(optIn.checked).toBe(true)
+    expect(optIn.disabled).toBe(false)
+    expect(publish.disabled).toBe(true)
+    expect(dialog.queryByLabelText('deleted-filter')).toBeNull()
+    const reads = client.get.mock.calls.length
+    fireEvent.click(optIn)
+    expect(optIn.checked).toBe(false)
+    expect(publish.disabled).toBe(false)
+    fireEvent.click(publish)
+    await waitFor(() => expect(client.post).toHaveBeenCalledWith('/dashflows/synthetic/publish', { revision: 1, public: false }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(client.get).toHaveBeenCalledTimes(reads)
+})

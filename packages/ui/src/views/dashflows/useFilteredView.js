@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import isEqual from 'lodash/isEqual'
 import {
     activeCardIds,
     dependentChoices,
@@ -164,7 +165,6 @@ export default function useFilteredView({
         const next = {
             ...current.current,
             ...setFilterValue(descriptors, current.current, d, value, follow),
-            pending: [],
             problems: [],
             error: ''
         }
@@ -173,6 +173,7 @@ export default function useFilteredView({
             update(next)
             return
         }
+        next.pending = []
         const requestValue = {
             ...next,
             selections: { ...(next.appliedSelections || {}) },
@@ -200,11 +201,28 @@ export default function useFilteredView({
         cancel()
         update({ ...empty(descriptors), resetKey: current.current.resetKey + 1 })
     }
+    function discard() {
+        const value = current.current
+        update({
+            ...value,
+            selections: { ...value.appliedSelections },
+            cardOverrides: Object.fromEntries(
+                Object.entries(value.appliedCardOverrides).map(([cardId, entries]) => [cardId, { ...entries }])
+            ),
+            cleared: {},
+            problems: []
+        })
+    }
     return {
         state,
         change,
         reset,
-        apply: () => void execute(),
+        discard,
+        hasUnapplied: !isEqual(state.selections, state.appliedSelections) || !isEqual(state.cardOverrides, state.appliedCardOverrides),
+        apply: () => {
+            counter.current++
+            void execute()
+        },
         refresh: () => {
             counter.current++
             void execute(true, false)

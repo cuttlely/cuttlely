@@ -46,7 +46,7 @@ router.use(async (_req, res, next) => {
     try {
         const mod = await runtime(),
             json = res.json.bind(res)
-        res.json = (body) => json(mod.externalDashflowPayload(body))
+        res.json = (body) => json(typeof mod.externalDashflowPayload === 'function' ? mod.externalDashflowPayload(body) : body)
         next()
     } catch (error) {
         next(error)

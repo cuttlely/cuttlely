@@ -14,6 +14,15 @@ import {
     labelText
 } from './filterSelections'
 
+function handleEscape(e, controller) {
+    if (e.key !== 'Escape') return
+    e.stopPropagation()
+    if (controller.hasUnapplied && e.target.matches('input, select, textarea')) {
+        e.preventDefault()
+        controller.discard()
+    }
+}
+
 export function FilterControl({ descriptor: d, controller, cards = [] }) {
     const { state, change } = controller
     const descriptors = state.descriptors
@@ -48,9 +57,7 @@ export function FilterControl({ descriptor: d, controller, cards = [] }) {
         <fieldset
             className='df-interactive-control nodrag nowheel'
             disabled={controller.disabled}
-            onKeyDownCapture={(e) => {
-                if (e.key === 'Escape') e.stopPropagation()
-            }}
+            onKeyDownCapture={(e) => handleEscape(e, controller)}
         >
             <legend>
                 {d.label}
@@ -116,9 +123,7 @@ export default function FilterBar({ controller, cards = [], cardId, onReload }) 
         <section
             className={'df-interactive-filters nodrag nowheel' + (cardId ? '' : ' df-filter-bar')}
             aria-label={cardId ? 'Card filters' : 'Filters · updates data'}
-            onKeyDownCapture={(e) => {
-                if (e.key === 'Escape') e.stopPropagation()
-            }}
+            onKeyDownCapture={(e) => handleEscape(e, controller)}
         >
             {!cardId && (
                 <>
@@ -133,6 +138,11 @@ export default function FilterBar({ controller, cards = [], cardId, onReload }) 
             </div>
             {!cardId && (
                 <>
+                    {controller.hasUnapplied && (
+                        <button type='button' onClick={controller.discard}>
+                            Cancel
+                        </button>
+                    )}
                     <button type='button' onClick={controller.reset} disabled={controller.disabled}>
                         Reset filters
                     </button>

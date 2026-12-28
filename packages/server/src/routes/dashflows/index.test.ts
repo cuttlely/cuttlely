@@ -132,6 +132,27 @@ afterAll(() => {
     if (previousDashFlows === undefined) delete process.env.CUTTLELY_DASH_FLOWS
     else process.env.CUTTLELY_DASH_FLOWS = previousDashFlows
 })
+it.each([true, false])('serializes a Dashflow response with an optional payload helper (available=%s)', async (available) => {
+    const mod = jest.requireMock('../../services/dashflows')
+    const runtime = await mod.runtime()
+    const payload = jest.fn((body: object) => ({ ...body, mapped: true }))
+    const mocked = jest.spyOn(mod, 'runtime').mockResolvedValueOnce({
+        ...runtime,
+        externalDashflowPayload: available ? payload : undefined
+    })
+    const json = jest.fn()
+    const res = { json }
+    const next = jest.fn()
+    try {
+        await (router as any).stack[0].handle({}, res, next)
+        expect(next).toHaveBeenCalledWith()
+        res.json({ refreshing: false })
+        expect(json).toHaveBeenCalledWith(available ? { refreshing: false, mapped: true } : { refreshing: false })
+        expect(payload).toHaveBeenCalledTimes(available ? 1 : 0)
+    } finally {
+        mocked.mockRestore()
+    }
+})
 it('refuses every Dashflows route when explicitly disabled', async () => {
     process.env.CUTTLELY_DASH_FLOWS = 'false'
     for (const response of [

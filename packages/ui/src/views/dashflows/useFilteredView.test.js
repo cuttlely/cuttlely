@@ -14,6 +14,16 @@ const region = {
 }
 const local = { ...region, id: 'local', scope: 'card', affectedCardIds: ['a'], paramName: 'region', overrides: { value: 'region' } }
 const descriptors = [region, local]
+const range = {
+    id: 'dates',
+    label: 'Dates',
+    scope: 'dashboard',
+    affectedCardIds: ['a'],
+    kind: 'date-range',
+    type: 'date',
+    defaultValue: { start: '2026-01-01', end: '2026-12-31' },
+    range: { start: {}, end: {} }
+}
 const tick = async () => act(async () => jest.advanceTimersByTime(400))
 const row = (id, value, status = 'ok') => ({
     cardId: id,
@@ -22,13 +32,13 @@ const row = (id, value, status = 'ok') => ({
     result: { cardId: id, rows: [{ region: value }], source: { scope: 'Region: ' + value } },
     queriedAt: '2026-01-01T00:00:00Z'
 })
-function setup() {
+function setup(list = descriptors) {
     const waiting = []
     const client = {
         post: jest.fn((_url, body, options) => new Promise((resolve, reject) => waiting.push({ body, options, resolve, reject })))
     }
     const hook = renderHook(
-        (props) => useFilteredView({ client, id: 'synthetic', publicationId: 'pub1', snapshot: 'snap1', descriptors, ...props }),
+        (props) => useFilteredView({ client, id: 'synthetic', publicationId: 'pub1', snapshot: 'snap1', descriptors: list, ...props }),
         { initialProps: {} }
     )
     const reply = async (index, value, extra = {}) =>
@@ -230,4 +240,114 @@ test('editing a range does not drop a scheduled value request', async () => {
     await tick()
     expect(client.post).toHaveBeenCalledTimes(1)
     expect(client.post.mock.calls[0][1].selections).toEqual({ region: 'EMEA' })
+})
+
+test.each([false, true])('an unapplied range preserves loading and labels while a value request is pending (sent=%s)', async (sent) => {
+    const { result, client, waiting, reply } = setup([region, range])
+    act(() => result.current.change(region, 'EMEA'))
+    if (sent) await tick()
+    const { pending, pendingLabels, failed } = result.current.state
+    act(() => result.current.change(range, { start: '2026-10-01', end: null }))
+    expect(result.current.state.pending).toEqual(pending)
+    expect(result.current.state.pendingLabels).toEqual(pendingLabels)
+    expect(result.current.state.failed).toEqual(failed)
+    expect(cardView({ id: 'a' }, result.current.state)).toMatchObject({
+        state: 'loading',
+        labels: expect.arrayContaining([expect.objectContaining({ display: 'ALL' })]),
+        pendingLabels: expect.arrayContaining([expect.objectContaining({ display: 'EMEA' })])
+    })
+    if (!sent) await tick()
+    expect(client.post).toHaveBeenCalledTimes(1)
+    expect(waiting[0].options.signal.aborted).toBe(false)
+    expect(waiting[0].body.selections).toEqual({ region: 'EMEA' })
+    await reply(0, 'EMEA')
+    expect(result.current.state.pending).toEqual([])
+    expect(result.current.state.selections.dates).toEqual({ start: '2026-10-01', end: null })
+    expect(result.current.state.cards.a.result.rows).toEqual([{ region: 'EMEA' }])
+})
+
+test('each manual Apply advances both the request and displayed generation, including returning to defaults', async () => {
+    const { result, waiting, reply, client } = setup([range])
+    act(() => result.current.change(range, { start: '2026-10-01', end: '2026-12-31' }))
+    act(() => result.current.apply())
+    await reply(0, 'first')
+    const first = result.current.state.appliedGeneration
+    expect(first).toBe(waiting[0].body.generation)
+    act(() => result.current.change(range, { start: '2026-11-01', end: '2026-12-31' }))
+    act(() => result.current.apply())
+    expect(waiting[1].body.generation).toBeGreaterThan(waiting[0].body.generation)
+    await reply(1, 'second')
+    expect(result.current.state.appliedGeneration).toBeGreaterThan(first)
+    expect(result.current.state.appliedGeneration).toBe(waiting[1].body.generation)
+    expect(result.current.state.cards.a.result.rows).toEqual([{ region: 'second' }])
+    const second = result.current.state.appliedGeneration
+    act(() => result.current.change(range, range.defaultValue))
+    act(() => result.current.apply())
+    expect(result.current.state.appliedGeneration).toBeGreaterThan(second)
+    expect(result.current.state.cards).toEqual({})
+    expect(client.post).toHaveBeenCalledTimes(2)
+})
+
+test('discard restores applied selections and card overrides without dropping an in-flight result', async () => {
+    const localRange = { ...range, id: 'local-dates', scope: 'card', paramName: 'period' }
+    const { result, waiting, reply, client } = setup([region, range, localRange])
+    act(() => result.current.change(localRange, { start: '2026-09-01', end: '2026-12-31' }))
+    act(() => result.current.apply())
+    await reply(0, 'ALL')
+    act(() => result.current.change(region, 'EMEA'))
+    await tick()
+    act(() => result.current.change(range, { start: '2026-10-01', end: null }))
+    act(() => result.current.change(localRange, { start: '2026-11-01', end: null }))
+    const { pending, pendingLabels, failed, appliedGeneration } = result.current.state
+    expect(result.current.hasUnapplied).toBe(true)
+    act(() => result.current.discard())
+    expect(result.current.hasUnapplied).toBe(false)
+    expect(result.current.state).toMatchObject({
+        selections: { region: 'EMEA' },
+        cardOverrides: { a: { period: { start: '2026-09-01', end: '2026-12-31' } } },
+        pending,
+        pendingLabels,
+        failed,
+        appliedGeneration
+    })
+    expect(client.post).toHaveBeenCalledTimes(2)
+    expect(waiting[1].options.signal.aborted).toBe(false)
+    await reply(1, 'EMEA')
+    expect(result.current.state.cards.a.result.rows).toEqual([{ region: 'EMEA' }])
+})
+
+test('manual edits and discard retain a failed update and its prior-result labels', async () => {
+    const { result, waiting, reply, client } = setup([region, range])
+    act(() => result.current.change(region, 'EMEA'))
+    await tick()
+    await reply(0, 'EMEA')
+    act(() => result.current.change(region, 'APAC'))
+    await tick()
+    await act(async () => waiting[1].reject(Error('Synthetic failure')))
+    const { pendingLabels, failed } = result.current.state
+    act(() => result.current.change(range, { start: '2026-10-01', end: null }))
+    expect(result.current.state.pendingLabels).toEqual(pendingLabels)
+    expect(result.current.state.failed).toEqual(failed)
+    act(() => result.current.discard())
+    expect(cardView({ id: 'a' }, result.current.state)).toMatchObject({
+        state: 'failed',
+        labels: expect.arrayContaining([expect.objectContaining({ display: 'EMEA' })]),
+        pendingLabels: expect.arrayContaining([expect.objectContaining({ display: 'APAC' })])
+    })
+    expect(client.post).toHaveBeenCalledTimes(2)
+})
+
+test('successive manual requests ignore a superseded response and publish the current generation', async () => {
+    const { result, waiting, reply } = setup([range])
+    act(() => result.current.change(range, { start: '2026-10-01', end: '2026-12-31' }))
+    act(() => result.current.apply())
+    act(() => result.current.change(range, { start: '2026-11-01', end: '2026-12-31' }))
+    act(() => result.current.apply())
+    expect(waiting[0].options.signal.aborted).toBe(true)
+    expect(waiting[1].body.generation).toBeGreaterThan(waiting[0].body.generation)
+    await reply(0, 'first')
+    expect(result.current.state.cards).toEqual({})
+    await reply(1, 'second')
+    expect(result.current.state.appliedGeneration).toBe(waiting[1].body.generation)
+    expect(result.current.state.cards.a.result.rows).toEqual([{ region: 'second' }])
 })
