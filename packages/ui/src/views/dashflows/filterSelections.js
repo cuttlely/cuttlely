@@ -196,7 +196,8 @@ export function cardView(card, state) {
         labels:
             kind === 'unavailable' || kind === 'default'
                 ? []
-                : row?.effective || selectionLabels(card.id, state.descriptors || [], { selections: {}, cardOverrides: {} }),
+                : (row?.result && row.effective) ||
+                  selectionLabels(card.id, state.descriptors || [], { selections: {}, cardOverrides: {} }),
         pendingLabels: state.pendingLabels?.[card.id] || [],
         queriedAt: row?.queriedAt,
         sourceDataAt: row?.sourceDataAt

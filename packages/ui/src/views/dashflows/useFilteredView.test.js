@@ -351,3 +351,27 @@ test('successive manual requests ignore a superseded response and publish the cu
     expect(result.current.state.appliedGeneration).toBe(waiting[1].body.generation)
     expect(result.current.state.cards.a.result.rows).toEqual([{ region: 'second' }])
 })
+
+test.each([false, true])('an invalid value draft preserves a submitted request (sent=%s)', async (sent) => {
+    const free = { ...region, allowedValues: undefined }
+    const { result, client, waiting, reply } = setup([free])
+    act(() => result.current.change(free, 'APAC'))
+    if (sent) await tick()
+    const { pending, pendingLabels } = result.current.state
+    act(() => result.current.change(free, null))
+    expect(result.current.state.pending).toEqual(pending)
+    expect(result.current.state.pendingLabels).toEqual(pendingLabels)
+    expect(result.current.state.appliedSelections).toEqual({ region: 'APAC' })
+    expect(result.current.valid).toBe(false)
+    expect(result.current.hasUnapplied).toBe(true)
+    if (!sent) await tick()
+    expect(client.post).toHaveBeenCalledTimes(1)
+    expect(waiting[0].options.signal.aborted).toBe(false)
+    expect(waiting[0].body.selections).toEqual({ region: 'APAC' })
+    await reply(0, 'APAC')
+    expect(result.current.state.cards.a.result.rows).toEqual([{ region: 'APAC' }])
+    expect(result.current.state.selections).toEqual({ region: null })
+    act(() => result.current.discard())
+    expect(result.current.state.selections).toEqual({ region: 'APAC' })
+    expect(client.post).toHaveBeenCalledTimes(1)
+})

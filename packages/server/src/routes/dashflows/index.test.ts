@@ -1,4 +1,5 @@
 import express, { Request } from 'express'
+import fs from 'node:fs'
 import { EventEmitter } from 'node:events'
 import http from 'node:http'
 import path from 'node:path'
@@ -819,4 +820,140 @@ it.each(['view', 'draft-view'])('interactive HTTP %s keeps a complete POST activ
         server.closeAllConnections()
         if (server.listening) await new Promise<void>((resolve) => server.close(() => resolve()))
     }
+})
+
+function descriptorFixture(kind: string) {
+    const dependent = kind === 'dependent'
+    const makePin = (id: string, start?: string, end?: string) => ({
+        id,
+        name: 'pq_' + id,
+        version: 1,
+        testedStamp: 'synthetic',
+        sql: dependent
+            ? 'SELECT region, country FROM synthetic_places WHERE region = :region AND country = :country LIMIT 100'
+            : `SELECT day, amount FROM synthetic_days WHERE day::date >= :${start} AND day::date <= :${end} LIMIT 100`,
+        params: dependent
+            ? [
+                  { name: 'region', type: 'text', default: 'EMEA', allowedValues: ['EMEA', 'AMER'] },
+                  { name: 'country', type: 'text', default: 'France', allowedValues: ['France', 'Canada'] }
+              ]
+            : [
+                  { name: start, type: 'date', default: '2026-01-01' },
+                  { name: end, type: 'date', default: '2026-12-31' }
+              ],
+        testedColumns: dependent
+            ? [
+                  { name: 'region', type: 'text' },
+                  { name: 'country', type: 'text' }
+              ]
+            : [
+                  { name: 'day', type: 'date' },
+                  { name: 'amount', type: 'numeric' }
+              ]
+    })
+    const record = {
+        name: 'synthetic',
+        specialists: [
+            {
+                name: 'analyst',
+                modules: [
+                    {
+                        nodeName: 'postgreSQLMCP',
+                        inputs: {
+                            pinnedQueries: dependent
+                                ? [makePin('places')]
+                                : [makePin('days_a', 'start_date', 'end_date'), makePin('days_b', 'from_day', 'to_day')]
+                        }
+                    }
+                ]
+            }
+        ]
+    }
+    const items = nativeDash.catalog(record)
+    const cards = items.map((item: any, index: number) => ({
+        id: index ? 'b' : 'a',
+        title: 'Synthetic card',
+        kind: 'table',
+        source: item.key,
+        hash: item.hash,
+        params: {},
+        scope: 'Synthetic scope',
+        columns: item.columns.map((c: any) => c.name),
+        x: 0,
+        y: 0
+    }))
+    const filters = dependent
+        ? [
+              { id: 'region', label: 'Region', scope: 'dashboard', control: 'value', targets: [{ cardId: 'a', param: 'region' }] },
+              {
+                  id: 'country',
+                  label: 'Country',
+                  scope: 'dashboard',
+                  control: 'value',
+                  dependsOn: 'region',
+                  targets: [{ cardId: 'a', param: 'country' }]
+              }
+          ]
+        : [
+              {
+                  id: 's',
+                  label: 'Start',
+                  scope: 'dashboard',
+                  control: 'value',
+                  targets: [
+                      { cardId: 'a', param: 'start_date' },
+                      { cardId: 'b', param: 'from_day' }
+                  ]
+              },
+              {
+                  id: 'e',
+                  label: 'End',
+                  scope: 'dashboard',
+                  control: 'value',
+                  targets: [
+                      { cardId: 'a', param: 'end_date' },
+                      { cardId: 'b', param: 'to_day' }
+                  ]
+              },
+              {
+                  id: 'r',
+                  label: 'Local range',
+                  scope: 'card',
+                  control: 'date-range',
+                  targets: [{ cardId: 'a', param: 'start_date', endParam: 'end_date' }]
+              }
+          ]
+    const definition = nativeDash.validateDefinition({
+        title: 'Synthetic descriptors',
+        harness: record.name,
+        intervalSeconds: 0,
+        cards,
+        filters
+    })
+    // The relation is known only to the server; the viewer gets serialized descriptors.
+    const relations = () => ({ EMEA: ['France'], AMER: ['Canada'] })
+    const filterDescriptors = nativeDash.resolveFilterDescriptors(
+        definition,
+        filters.map((f) => f.id),
+        items,
+        relations
+    )
+    return { definition, filterDescriptors }
+}
+
+it.each(['dependent', 'split-range'])('published %s descriptors match the descriptor-only viewer fixture', async (kind) => {
+    const { definition, filterDescriptors } = descriptorFixture(kind)
+    const fixture = JSON.parse(
+        fs.readFileSync(path.resolve(__dirname, '../../../../ui/src/views/dashflows/__fixtures__', kind + '-descriptors.json'), 'utf8')
+    )
+    published.mockReturnValueOnce({
+        definition,
+        filterDescriptors,
+        publicationId: 'synthetic-publication',
+        snapshot: { id: 'synthetic-snapshot' }
+    } as any)
+    const response = await request(app(viewer)).get('/dashflows/demo/published').expect(200)
+    expect(response.body.filterDescriptors).toEqual(fixture)
+    expect(JSON.stringify(response.body.filterDescriptors)).not.toMatch(/analyst:|pq_|statementHash|source/)
+    expect(startRefresh).not.toHaveBeenCalled()
 })

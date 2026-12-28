@@ -157,11 +157,6 @@ export default function useFilteredView({
     function change(d, value, follow = false) {
         if (current.current.terminal) return
         const manual = requiresApply(d, descriptors)
-        // A range or dependent edit stays unapplied, so it must not drop a scheduled or in-flight value request.
-        if (!manual) {
-            counter.current++
-            cancel()
-        }
         const next = {
             ...current.current,
             ...setFilterValue(descriptors, current.current, d, value, follow),
@@ -173,7 +168,6 @@ export default function useFilteredView({
             update(next)
             return
         }
-        next.pending = []
         const requestValue = {
             ...next,
             selections: { ...(next.appliedSelections || {}) },
@@ -188,6 +182,9 @@ export default function useFilteredView({
             update(next)
             return
         }
+        // Only a valid submission supersedes the previous request; invalid text stays a draft.
+        counter.current++
+        cancel()
         const cards = [...new Set([...activeCardIds(descriptors, requestValue), ...Object.keys(next.cards)])]
         next.pending = cards
         next.pendingLabels = Object.fromEntries(cards.map((id) => [id, selectionLabels(id, descriptors, requestValue)]))

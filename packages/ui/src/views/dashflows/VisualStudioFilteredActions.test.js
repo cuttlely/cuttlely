@@ -74,7 +74,10 @@ function setup(visual, descriptors = [descriptor]) {
             ...(visual ? { layout: 'canvas' } : {}),
             cards: [card('a'), card('b')]
         },
-        snapshot: { id: 'snapshot', cards: [snapshotCard('a'), snapshotCard('b')] }
+        snapshot: {
+            id: 'snapshot',
+            cards: [snapshotCard('a', String(descriptors.find((d) => d.id === 'region')?.defaultValue || 'EMEA')), snapshotCard('b')]
+        }
     }
     const waiting = []
     client.get = jest.fn(async (url) => ({ data: url.endsWith('/export') ? new Blob(['region,total\nEMEA,12']) : record }))
@@ -119,8 +122,85 @@ beforeEach(() => {
     URL.revokeObjectURL = jest.fn()
     jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
 })
-afterEach(() => jest.restoreAllMocks())
+afterEach(() => {
+    jest.restoreAllMocks()
+    jest.useRealTimers()
+})
 describe.each([false, true])('displayed card actions (visual=%s)', (visual) => {
+    test('unavailable then loading and failed keeps published labels on cards and evidence', async () => {
+        const { waiting, article, reply } = setup(visual)
+        await screen.findByRole('heading', { name: 'Synthetic A' })
+        fireEvent.change(screen.getByLabelText(/Region \(text\)/), { target: { value: '2' } })
+        await waitFor(() => expect(waiting).toHaveLength(1))
+        await reply(0, 'ALL', 'unavailable')
+        expect(within(article('a')).getByRole('cell', { name: 'EMEA' })).toBeTruthy()
+        fireEvent.click(within(article('a')).getByRole('button', { name: /Inspect evidence/ }))
+        fireEvent.change(screen.getByLabelText(/Region \(text\)/), { target: { value: '1' } })
+        const assertDisplayed = (prefix) => {
+            for (const element of [article('a'), document.querySelector('.df-evidence-panel')]) {
+                expect(element.textContent).toContain(prefix + 'Region: EMEA')
+                expect(element.textContent).not.toContain(prefix + 'Region: ALL')
+                expect(within(element).getByRole('cell', { name: 'EMEA', hidden: true })).toBeTruthy()
+            }
+        }
+        assertDisplayed('Showing previous selection: ')
+        await waitFor(() => expect(waiting).toHaveLength(2))
+        await act(async () => waiting[1].reject(Error('Synthetic failure')))
+        assertDisplayed('Previous selection: ')
+        expect(article('a').textContent).toContain('Could not update for Region: APAC')
+    })
+    test('a first selection rejected by republish keeps only published default chips', async () => {
+        const { waiting, article } = setup(visual)
+        await screen.findByRole('heading', { name: 'Synthetic A' })
+        fireEvent.change(screen.getByLabelText(/Region \(text\)/), { target: { value: '1' } })
+        await waitFor(() => expect(waiting).toHaveLength(1))
+        await act(async () =>
+            waiting[0].reject({ response: { status: 409, data: { message: 'This dashboard was republished. Reload it.' } } })
+        )
+        expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy()
+        expect(article('a').textContent).toContain('Region: EMEA · default')
+        expect(article('a').textContent).not.toContain('Region: APAC')
+        expect(article('a').textContent).toContain('Published ')
+        expect(within(article('a')).getByRole('cell', { name: 'EMEA' })).toBeTruthy()
+        fireEvent.click(within(article('a')).getByRole('button', { name: /Inspect evidence/ }))
+        const evidence = document.querySelector('.df-evidence-panel')
+        expect(evidence.textContent).not.toContain('APAC')
+        expect(within(evidence).getByRole('cell', { name: 'EMEA', hidden: true })).toBeTruthy()
+    })
+    test.each(['text', 'numeric'].flatMap((type) => [false, true].map((sent) => [type, sent])))(
+        'clearing a free %s input preserves its submitted request (sent=%s)',
+        async (type, sent) => {
+            const free = { ...descriptor, type, allowedValues: undefined, defaultValue: type === 'text' ? 'EMEA' : '12' }
+            const submitted = type === 'text' ? 'APAC' : '24'
+            const { waiting, article, reply } = setup(visual, [free, range])
+            await screen.findByRole('heading', { name: 'Synthetic A' })
+            jest.useFakeTimers()
+            const input = screen.getByLabelText(new RegExp('Region \\(' + type + '\\)'))
+            fireEvent.change(input, { target: { value: submitted } })
+            if (sent) await act(async () => jest.advanceTimersByTime(400))
+            fireEvent.change(input, { target: { value: '' } })
+            expect(screen.getByRole('button', { name: 'Apply' }).disabled).toBe(true)
+            expect(screen.getByText('Choose a value.')).toBeTruthy()
+            expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy()
+            expect(article('a').textContent).toContain('Showing previous selection: Region: ' + free.defaultValue)
+            expect(article('a').textContent).toContain('Updating for Region: ' + submitted)
+            if (!sent) await act(async () => jest.advanceTimersByTime(400))
+            expect(waiting).toHaveLength(1)
+            expect(waiting[0].body.selections).toEqual({ region: submitted })
+            expect(client.post.mock.calls[0][2].signal.aborted).toBe(false)
+            await reply(0, submitted)
+            expect(article('a').textContent).toContain('Region: ' + submitted + ' · dashboard')
+            expect(within(article('a')).getByRole('cell', { name: submitted })).toBeTruthy()
+            expect(input.value).toBe('')
+            fireEvent.click(within(article('a')).getByRole('button', { name: /Inspect evidence/ }))
+            const evidence = document.querySelector('.df-evidence-panel')
+            expect(evidence.textContent).toContain('Region: ' + submitted + ' · dashboard')
+            expect(within(evidence).getByRole('cell', { name: submitted, hidden: true })).toBeTruthy()
+            fireEvent.click(screen.getByRole('button', { name: 'Cancel', hidden: true }))
+            expect(input.value).toBe(submitted)
+            expect(client.post).toHaveBeenCalledTimes(1)
+        }
+    )
     test('an unapplied range and Cancel preserve previous labels, dimming and disabled export during a value request', async () => {
         const { waiting, article, reply } = setup(visual, [descriptor, range])
         await screen.findByRole('heading', { name: 'Synthetic A' })

@@ -422,3 +422,33 @@ describe('password-protected public dashboards', () => {
         expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0)
     })
 })
+
+it('public CSV export ignores selection query parameters and exports the published snapshot', async () => {
+    const view = {
+        workspace: 'team-a',
+        owner: 'owner',
+        publication: {
+            definition: {
+                harness: 'synthetic',
+                allowPublicCsvExport: true,
+                cards: [{ id: 'a', title: 'Regions', kind: 'table', columns: ['region', 'total'] }]
+            },
+            snapshot: { id: 'snapshot', cards: [{ cardId: 'a', rows: [{ region: 'EMEA', total: '12' }], source: {} }] }
+        }
+    }
+    store.publicView.mockReturnValueOnce(view).mockReturnValueOnce(view)
+    const plain = await request(server).get('/public/token/cards/a/export').query({ snapshot: 'snapshot' }).expect(200)
+    const selected = await request(server)
+        .get('/public/token/cards/a/export')
+        .query({
+            snapshot: 'snapshot',
+            selections: JSON.stringify({ region: 'APAC' }),
+            cardOverrides: JSON.stringify({ a: { region: 'ALL' } }),
+            region: 'AMER'
+        })
+        .expect(200)
+    expect(selected.status).toBe(plain.status)
+    expect(selected.text).toBe(plain.text)
+    expect(plain.text).toBe('"region","total"\r\n"EMEA","12"')
+    expect(start).not.toHaveBeenCalled()
+})

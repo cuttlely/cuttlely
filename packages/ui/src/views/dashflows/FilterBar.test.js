@@ -3,6 +3,8 @@ import { fireEvent, render, screen, within, act } from '@testing-library/react'
 import PropTypes from 'prop-types'
 import FilterBar from './FilterBar'
 import useFilteredView from './useFilteredView'
+import dependentDescriptors from './__fixtures__/dependent-descriptors.json'
+import splitRangeDescriptors from './__fixtures__/split-range-descriptors.json'
 const region = {
     id: 'region',
     label: 'Region',
@@ -112,6 +114,7 @@ test('range controls use separate displayed-day constraints and Apply refuses an
     expect(screen.getByRole('button', { name: 'Apply' }).disabled).toBe(true)
     expect(c.post).not.toHaveBeenCalled()
 })
+
 test('per-slot mixed shapes and time zones show following labels without invented values', () => {
     const d = {
         ...local,
@@ -154,6 +157,72 @@ test('dependent options honor per-card parent overrides, clear invalid children 
     fireEvent.click(screen.getAllByRole('button', { name: 'Apply' })[0])
     expect(c.post).toHaveBeenCalledTimes(1)
     jest.useRealTimers()
+})
+
+test('split-range serialized descriptors follow each slot, submit overrides and restore dashboard values', async () => {
+    jest.useFakeTimers()
+    try {
+        const c = client()
+        render(<Viewer client={c} descriptors={splitRangeDescriptors} />)
+        const card = screen.getByRole('region', { name: 'Card filters' })
+        const assertFollowing = () => {
+            expect(within(card).getByText('From: following Start')).toBeTruthy()
+            expect(within(card).getByText('Through: following End')).toBeTruthy()
+            expect(within(card).getByLabelText(/From \(date\)/).value).toBe('')
+            expect(within(card).getByLabelText(/Through \(date\)/).value).toBe('')
+        }
+        assertFollowing()
+        expect(screen.getByText('Start: 2026-01-01')).toBeTruthy()
+        expect(screen.getByText('End: 2026-12-31')).toBeTruthy()
+        fireEvent.change(screen.getByLabelText(/Start \(date\)/), { target: { value: '2026-10-01' } })
+        await act(async () => jest.advanceTimersByTime(400))
+        expect(c.post).toHaveBeenCalledTimes(1)
+        expect(c.post.mock.calls[0][1]).toMatchObject({ selections: { s: '2026-10-01' }, cardOverrides: {}, cards: ['a', 'b'] })
+        fireEvent.change(within(card).getByLabelText(/From \(date\)/), { target: { value: '2026-11-01' } })
+        fireEvent.change(within(card).getByLabelText(/Through \(date\)/), { target: { value: '2026-11-30' } })
+        fireEvent.click(within(card).getByRole('button', { name: 'Apply' }))
+        expect(c.post).toHaveBeenCalledTimes(2)
+        expect(c.post.mock.calls[1][1]).toMatchObject({
+            selections: { s: '2026-10-01' },
+            cardOverrides: { a: { start_date: { start: '2026-11-01', end: '2026-11-30' } } }
+        })
+        expect(within(card).getByText('Overrides Start and End')).toBeTruthy()
+        fireEvent.click(within(card).getByRole('button', { name: 'Use dashboard value' }))
+        fireEvent.click(within(card).getByRole('button', { name: 'Apply' }))
+        expect(c.post).toHaveBeenCalledTimes(3)
+        expect(c.post.mock.calls[2][1].cardOverrides).toEqual({})
+        expect(c.post.mock.calls[2][1].selections).toEqual({ s: '2026-10-01' })
+        expect(c.post.mock.calls[2][1].generation).toBeGreaterThan(c.post.mock.calls[1][1].generation)
+        assertFollowing()
+        expect(c.get).not.toHaveBeenCalled()
+    } finally {
+        jest.useRealTimers()
+    }
+})
+test('dependent serialized descriptors clear invalid choices and submit only the declared pair on Apply', () => {
+    jest.useFakeTimers()
+    try {
+        const c = client()
+        render(<Viewer client={c} descriptors={dependentDescriptors} />)
+        const country = screen.getByLabelText(/Country \(text\)/)
+        expect(within(country).getByRole('option', { name: 'France' })).toBeTruthy()
+        expect(within(country).queryByRole('option', { name: 'Canada' })).toBeNull()
+        fireEvent.change(screen.getByLabelText(/Region \(text\)/), { target: { value: '1' } })
+        expect(screen.getByText(/Cleared: not available for AMER/)).toBeTruthy()
+        expect(screen.getAllByRole('button', { name: 'Apply' }).every((b) => b.disabled)).toBe(true)
+        expect(within(country).queryByRole('option', { name: 'France' })).toBeNull()
+        expect(within(country).getByRole('option', { name: 'Canada' })).toBeTruthy()
+        act(() => jest.advanceTimersByTime(1000))
+        expect(c.post).not.toHaveBeenCalled()
+        fireEvent.change(country, { target: { value: '0' } })
+        expect(screen.getAllByRole('button', { name: 'Apply' }).every((b) => !b.disabled)).toBe(true)
+        fireEvent.click(screen.getAllByRole('button', { name: 'Apply' })[0])
+        expect(c.post).toHaveBeenCalledTimes(1)
+        expect(c.post.mock.calls[0][1].selections).toEqual({ region: 'AMER', country: 'Canada' })
+        expect(c.get).not.toHaveBeenCalled()
+    } finally {
+        jest.useRealTimers()
+    }
 })
 test('Escape inside a filter input does not reach studio keyboard handlers', () => {
     const parent = jest.fn()

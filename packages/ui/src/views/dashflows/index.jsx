@@ -894,8 +894,8 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
             defaultFilterLabels:
                 cardView(card, viewState).state === 'default' && record?.filterDescriptors
                     ? selectionLabels(card.id, record.filterDescriptors, {
-                          selections: viewState.appliedSelections || {},
-                          cardOverrides: viewState.appliedCardOverrides || {}
+                          selections: {},
+                          cardOverrides: {}
                       })
                     : undefined,
             filterControls:
