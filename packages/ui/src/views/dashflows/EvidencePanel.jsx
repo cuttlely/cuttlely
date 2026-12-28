@@ -1,3 +1,4 @@
+import { labelText } from './filterSelections'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Button, TextField, MenuItem } from '@mui/material'
 import PropTypes from 'prop-types'
@@ -44,6 +45,8 @@ RecordValue.propTypes = {
 
 export default function EvidencePanel({ evidence, harness, canRun, publicToken, dashboard, definition, detailSnapshots, onClose }) {
     const { snapshot: stored } = evidence
+    const view = evidence.view || { state: 'default', labels: [] }
+    const filtered = ['ok', 'cached', 'empty'].includes(view.state) || (['loading', 'failed'].includes(view.state) && !!view.queriedAt)
     const card = useMemo(() => withUnits(evidence.card, stored), [evidence.card, stored])
     const report = useMemo(() => reportTable(card, stored), [card, stored])
     const snapshot = report ? { ...stored, rows: report.rows } : stored
@@ -147,7 +150,18 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
                 </div>
                 <Button onClick={onClose}>Close</Button>
             </div>
-            <p>{card.scope}</p>
+            <p>{stored.source?.scope || card.scope}</p>
+            {(view.labels || []).map((entry, i) => (
+                <span className='df-tag' key={i}>
+                    {entry.label}: {entry.display} · {entry.origin}
+                </span>
+            ))}
+            {view.state === 'loading' && <p>Showing previous selection: {labelText(view.labels)}</p>}
+            {view.state === 'failed' && (
+                <p>
+                    Previous selection: {labelText(view.labels)} · could not update for {labelText(view.pendingLabels)}
+                </p>
+            )}
             {card.aggregateSql && (
                 <details>
                     <summary>Calculation and inputs</summary>
@@ -166,11 +180,13 @@ export default function EvidencePanel({ evidence, harness, canRun, publicToken, 
                         </strong>
                     </>
                 )}
-                <span>Stored snapshot</span>
+                <span>{filtered ? (view.state === 'cached' ? 'Cached · queried' : 'Queried') : 'Stored snapshot'}</span>
                 <strong>
-                    {Number.isFinite(Date.parse(snapshot.fetchedAt)) ? new Date(snapshot.fetchedAt).toLocaleString() : 'Unavailable'}
+                    {Number.isFinite(Date.parse(filtered ? view.queriedAt : snapshot.fetchedAt))
+                        ? new Date(filtered ? view.queriedAt : snapshot.fetchedAt).toLocaleString()
+                        : 'Unavailable'}
                 </strong>
-                <span>Exploring does not run a query</span>
+                <span>{filtered ? 'Filtered view · not saved' : 'Exploring does not run a query'}</span>
             </div>
             {(card.kind !== 'table' || drilldownActive) && (
                 <>

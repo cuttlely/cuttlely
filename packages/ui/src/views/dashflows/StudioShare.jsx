@@ -1,3 +1,4 @@
+import InteractivePublish from './InteractivePublish'
 import { useEffect, useState } from 'react'
 import PropTypes from 'prop-types'
 import { endpoint, explain } from './useStudioDraft'
@@ -20,7 +21,7 @@ function commonFields(record) {
         (k) => /^[a-z][a-z0-9_]{0,79}$/i.test(k) && rows.every((row) => typeof row[k] === 'string' && row[k].trim())
     )
 }
-export default function StudioShare({ client, record, setRecord, adoptPublished, canShare, ready, onClose }) {
+export default function StudioShare({ client, record, setRecord, adoptPublished, canShare, ready, onClose, onRefresh }) {
     const fixed = record.definition.audience
     const previous = fixed || record.publicationAudience
     const [mode, setMode] = useState(previous ? 'selected' : record.publicToken && canShare ? 'public' : 'team')
@@ -31,6 +32,7 @@ export default function StudioShare({ client, record, setRecord, adoptPublished,
     const [password, setPassword] = useState('')
     const [removePassword, setRemovePassword] = useState(false)
     const [allowPublicCsvExport, setAllowPublicCsvExport] = useState(Boolean(record.definition?.allowPublicCsvExport))
+    const [interactive, setInteractive] = useState(record.publicationInteractive || null)
     const [error, fail] = useState('')
     const [working, setWorking] = useState(false)
     const [notice, setNotice] = useState('')
@@ -89,6 +91,7 @@ export default function StudioShare({ client, record, setRecord, adoptPublished,
                     audience,
                     replaceAudience: true
                 }
+                if (interactive && mode !== 'public') payload.interactive = interactive
                 if (mode === 'public') {
                     payload.allowPublicCsvExport = allowPublicCsvExport
                     if (removePassword) payload.password = null
@@ -105,6 +108,7 @@ export default function StudioShare({ client, record, setRecord, adoptPublished,
                         publicToken: data.publicToken,
                         passwordProtected: Boolean(data.passwordProtected),
                         publicationAudience: fixed || audience,
+                        publicationInteractive: data.definition?.interactive || null,
                         ...(data.definition ? { definition: data.definition } : {}),
                         ...(data.revision !== undefined ? { revision: data.revision } : {})
                     })
@@ -120,7 +124,16 @@ export default function StudioShare({ client, record, setRecord, adoptPublished,
         }
     }
     return (
-        <section className='vs-panel' aria-label='Publish dashboard'>
+        <section
+            className='vs-panel'
+            aria-label='Publish dashboard'
+            onKeyDownCapture={(e) => {
+                if (e.key === 'Escape') {
+                    e.stopPropagation()
+                    onClose()
+                }
+            }}
+        >
             <header>
                 Publish snapshot
                 <button onClick={onClose} aria-label='Close sharing'>
@@ -200,7 +213,7 @@ export default function StudioShare({ client, record, setRecord, adoptPublished,
                         </label>
                     </>
                 )}
-                {mode === 'team' && <p>Everyone with dashboard viewing access in this workspace can inspect the frozen data.</p>}
+                {mode === 'team' && <p>Everyone with dashboard viewing access in this workspace starts with the published snapshot.</p>}
                 {selected && (
                     <>
                         <label>
@@ -273,6 +286,13 @@ export default function StudioShare({ client, record, setRecord, adoptPublished,
                     </>
                 )}
             </fieldset>
+            <InteractivePublish
+                filters={record.definition.filters}
+                value={interactive}
+                onChange={setInteractive}
+                disabled={mode === 'public' || working}
+            />
+            {record.published && <p>{record.publicationInteractive ? 'Interactive publication' : 'Frozen publication'}</p>}
             {selected && active && (
                 <>
                     <label>
@@ -302,12 +322,27 @@ export default function StudioShare({ client, record, setRecord, adoptPublished,
             )}
             {needColumns && <p>Choose visible table columns in the card’s Data tab first.</p>}
             {!ready && <p>Finish saving and refreshing before publishing.</p>}
-            {error && <p role='alert'>{error}</p>}
+            {error && (
+                <p role='alert'>
+                    {error}
+                    {interactive && /refresh/i.test(error) && onRefresh && (
+                        <button
+                            onClick={() => {
+                                onClose()
+                                onRefresh()
+                            }}
+                        >
+                            Refresh
+                        </button>
+                    )}
+                </p>
+            )}
             <button
                 className='vs-primary'
                 disabled={
                     working ||
                     !ready ||
+                    (!!interactive && mode !== 'public' && !interactive.filters.length) ||
                     needColumns ||
                     passwordInvalid ||
                     (selected &&
@@ -317,6 +352,7 @@ export default function StudioShare({ client, record, setRecord, adoptPublished,
             >
                 {working ? 'Working…' : 'Publish snapshot'}
             </button>
+            <button onClick={onClose}>Cancel</button>
             {notice && <p role='status'>{notice}</p>}
             {record.published && (
                 <>
@@ -333,11 +369,12 @@ export default function StudioShare({ client, record, setRecord, adoptPublished,
     )
 }
 StudioShare.propTypes = {
-    client: PropTypes.func.isRequired,
+    client: PropTypes.oneOfType([PropTypes.func, PropTypes.object]).isRequired,
     record: PropTypes.object.isRequired,
     setRecord: PropTypes.func,
     adoptPublished: PropTypes.func,
     canShare: PropTypes.bool,
     ready: PropTypes.bool,
+    onRefresh: PropTypes.func,
     onClose: PropTypes.func
 }

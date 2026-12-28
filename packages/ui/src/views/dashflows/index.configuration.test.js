@@ -404,3 +404,25 @@ it('names the missing title in the Classic Add card dialog instead of the generi
     fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
 })
+
+it('Classic sharing sends opted-in filters and freshness and supports cancelling without a write', async () => {
+    const record = setup()
+    record.definition.filters = [
+        { id: 'region', label: 'Region', scope: 'dashboard', control: 'value', targets: [{ cardId: 'summary', param: 'region' }] }
+    ]
+    classic()
+    fireEvent.click(await screen.findByRole('button', { name: 'Publish & share' }))
+    fireEvent.click(screen.getByLabelText('Let readers change filters'))
+    fireEvent.change(screen.getByLabelText('Reuse queried data for'), { target: { value: '21600' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(client.post).not.toHaveBeenCalledWith('/dashflows/synthetic/publish', expect.anything())
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    fireEvent.click(screen.getByRole('button', { name: 'Publish & share' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Publish snapshot & copy link' }))
+    await waitFor(() =>
+        expect(client.post).toHaveBeenCalledWith(
+            '/dashflows/synthetic/publish',
+            expect.objectContaining({ interactive: { filters: ['region'], freshnessSeconds: 21600 } })
+        )
+    )
+})

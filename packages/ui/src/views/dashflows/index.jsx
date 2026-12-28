@@ -1,3 +1,8 @@
+import FilterBar, { FilterResultStatus } from './FilterBar'
+import FilterEditor from './FilterEditor'
+import InteractivePublish from './InteractivePublish'
+import useFilteredView from './useFilteredView'
+import { cardView, resolveCardSnapshot, pruneFilters, selectionLabels, labelText, EXPORT_SNAPSHOT_HELP } from './filterSelections'
 import SourcePicker from './SourcePicker'
 import ParamControls from './ParamControls'
 import FieldSelect, { TableFields } from './FieldSelect'
@@ -91,6 +96,7 @@ export { default as SourceTable } from './SourceTable'
 import Chart from './Charts'
 import GroupedChart from './GroupedChart'
 
+const noFilterDescriptors = []
 const blank = { title: 'Untitled dashboard', theme: 'cuttlely', harness: '', intervalSeconds: 0, cards: [] }
 const cell = (v) => (v === null || v === undefined ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v))
 const date = (v) => (v ? new Date(v).toLocaleString() : 'Not refreshed')
@@ -150,7 +156,10 @@ const cardTypes = {
 
 export function DashboardCard({ data }) {
     const { snapshot, inspect, remove, edit } = data
-    const card = useMemo(() => withUnits(data.card, snapshot), [data.card, snapshot])
+    const card = useMemo(
+        () => withUnits({ ...data.card, scope: snapshot?.source?.scope ?? data.card.scope }, snapshot),
+        [data.card, snapshot]
+    )
     const element = useRef(null)
     useEffect(() => {
         if (data.sample && !element.current?.closest('.react-flow')) element.current?.scrollIntoView?.({ block: 'center' })
@@ -165,7 +174,9 @@ export function DashboardCard({ data }) {
         <>
             <article
                 ref={element}
-                className={`df-card df-card-${card.kind}${custom ? ' df-custom-card' : ''}`}
+                className={`df-card df-card-${card.kind}${custom ? ' df-custom-card' : ''}${
+                    data.view?.state === 'loading' ? ' df-filter-loading' : ''
+                }`}
                 data-size={card.size}
                 style={custom ? { '--df-card-w': dimensions.width + 'px', '--df-card-h': dimensions.height + 'px' } : undefined}
             >
@@ -200,7 +211,15 @@ export function DashboardCard({ data }) {
                     )}
                 </div>
                 <h3>{card.title}</h3>
-                {card.scope && <p className='df-scope'>{card.scope}</p>}
+                {(snapshot?.source?.scope || card.scope) && <p className='df-scope'>{snapshot?.source?.scope || card.scope}</p>}
+                {data.filterControls}
+                {data.defaultFilterLabels?.map((entry, i) => (
+                    <span className='df-tag' key={i}>
+                        {entry.label}: {entry.display} · {entry.origin}
+                    </span>
+                ))}
+                {data.defaultFilterLabels?.length > 0 && <small>Published {date(snapshot?.fetchedAt)}</small>}
+                {data.view && <FilterResultStatus view={data.view} retry={data.retryFilters} />}
                 {card.comparison && rows.length === 2 && snapshot?.source?.periodChange != null && (
                     <p>Change from earlier period · {displayValue(snapshot.source.periodChange, card.valueField, card)}</p>
                 )}
@@ -218,7 +237,9 @@ export function DashboardCard({ data }) {
                 ) : !snapshot ? (
                     <div className='df-await'>Ready for its first refresh</div>
                 ) : rows.length === 0 ? (
-                    <div className='df-await'>No rows in this scope</div>
+                    <div className='df-await'>
+                        {data.view?.state === 'empty' ? 'No rows for ' + labelText(data.view.labels) : 'No rows in this scope'}
+                    </div>
                 ) : card.view && views[card.view]?.[0] === card.kind && card.kind !== 'table' ? (
                     <BusinessView card={card} rows={rows} inspect={(i) => inspect(card, snapshot, i)} />
                 ) : card.kind === 'metric' ? (
@@ -266,7 +287,21 @@ export function DashboardCard({ data }) {
                 {snapshot?.source?.observation?.last && (
                     <small className='df-observed'>Source data through {date(snapshot.source.observation.last)}</small>
                 )}
-                {data.exportRows && snapshot && <Button onClick={data.exportRows}>Export card CSV</Button>}
+                {(data.exportRows || data.exportDisabled) && snapshot && (
+                    <Button
+                        onClick={data.exportRows || undefined}
+                        disabled={data.exportDisabled}
+                        title={data.exportDisabled ? EXPORT_SNAPSHOT_HELP : undefined}
+                        aria-describedby={data.exportDisabled ? 'df-export-help-' + card.id : undefined}
+                    >
+                        Export card CSV
+                    </Button>
+                )}
+                {data.exportDisabled && (
+                    <span hidden id={'df-export-help-' + card.id}>
+                        {EXPORT_SNAPSHOT_HELP}
+                    </span>
+                )}
                 {!data.displayOnly && (!data.sample || snapshot) && (
                     <button className='df-evidence nodrag' disabled={!snapshot} onClick={() => inspect(card, snapshot)}>
                         <IconShieldCheck size={16} /> {snapshot ? 'Inspect evidence' : 'Source not yet checked'}{' '}
@@ -479,6 +514,23 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
     const [evidence, setEvidence] = useState(null)
     const [flow, setFlow] = useState(null)
     const [publishDialog, setPublishDialog] = useState(false)
+    const [filterEditorOpen, setFilterEditorOpen] = useState(false)
+    const [publishInteractive, setPublishInteractive] = useState(null)
+    const filteredView = useFilteredView({
+        client,
+        id: record?.id,
+        publicationId: record?.publicationId,
+        snapshot: record?.snapshot?.id,
+        descriptors: !publicLink && published ? record?.filterDescriptors || noFilterDescriptors : noFilterDescriptors,
+        enabled: published && !publicLink
+    })
+    const viewState = filteredView.state
+    useEffect(() => {
+        setEvidence(null)
+    }, [viewState.appliedGeneration, viewState.resetKey, viewState.terminal])
+    useEffect(() => {
+        setEvidence((prev) => (prev ? { ...prev, view: cardView(prev.card, viewState) } : null))
+    }, [viewState])
     const [deleteDialog, setDeleteDialog] = useState(false)
     const [deleteError, setDeleteError] = useState('')
     const [publishPublic, setPublishPublic] = useState(false)
@@ -727,44 +779,62 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
         setNotice('')
         if (drafts.backup && !dirty) drafts.clear()
         drafts.remember()
-        setDefinition((d) => ({ ...d, ...patch }))
+        setDefinition((d) => pruneFilters({ ...d, ...patch }, d))
         setDirty(true)
     }
     const remove = (cardId) => change({ cards: definition.cards.filter((c) => c.id !== cardId) })
-    const inspect = useCallback((card, snapshot, row) => {
-        // An aggregated bar passes its first source row plus every contributing row, so the evidence explains the total.
-        if (row && typeof row === 'object' && Array.isArray(row.indexes)) {
-            setEvidence({
-                card,
-                snapshot,
-                row: row.index,
-                aggregate: { indexes: row.indexes, summed: Boolean(row.summed), value: row.value }
-            })
-            return
-        }
-        setEvidence({ card, snapshot, row })
-    }, [])
+    const inspect = useCallback(
+        (card, snapshot, row) => {
+            card = { ...card, scope: snapshot.source?.scope ?? card.scope }
+            const view = cardView(card, viewState)
+            // An aggregated bar passes its first source row plus every contributing row, so the evidence explains the total.
+            if (row && typeof row === 'object' && Array.isArray(row.indexes)) {
+                setEvidence({
+                    card,
+                    snapshot,
+                    view,
+                    row: row.index,
+                    aggregate: { indexes: row.indexes, summed: Boolean(row.summed), value: row.value }
+                })
+                return
+            }
+            setEvidence({ card, snapshot, row, view })
+        },
+        [viewState]
+    )
     const displayedSnapshot = selectPipelineView(record?.snapshot, viewKey)
     const detailSnapshots = useMemo(() => {
         if (!evidence) return null
         const map = {}
         for (const card of definition.cards) {
             if (card.kind !== 'table') continue
-            const stored = displayedSnapshot?.cards.find((item) => item.cardId === card.id)
+            const stored = resolveCardSnapshot(
+                card,
+                displayedSnapshot?.cards.find((item) => item.cardId === card.id),
+                viewState
+            )
             const filtered = filterCardSnapshot(card, stored, filters[card.filterField])
             if (filtered) map[card.id] = filtered
         }
         return map
-    }, [evidence, definition.cards, displayedSnapshot, filters])
+    }, [evidence, definition.cards, displayedSnapshot, filters, viewState])
     const displayedCards = pageCards.map((card) => {
-        const stored = displayedSnapshot?.cards.find((item) => item.cardId === card.id)
+        const stored = resolveCardSnapshot(
+            card,
+            displayedSnapshot?.cards.find((item) => item.cardId === card.id),
+            viewState
+        )
         return viewKey && stored ? { ...card, scope: stored.source.scope } : card
     })
     const choices = new Map()
     for (const card of displayedCards) {
         if (!card.filterField) continue
         const options = choices.get(card.filterField) || new Set()
-        const snap = displayedSnapshot?.cards.find((item) => item.cardId === card.id)
+        const snap = resolveCardSnapshot(
+            card,
+            displayedSnapshot?.cards.find((item) => item.cardId === card.id),
+            viewState
+        )
         for (const row of snap?.rows || []) {
             const val = row[card.filterField]
             if (val != null && typeof val !== 'object' && String(val)) options.add(String(val))
@@ -812,12 +882,32 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
             sample: editable && !viewKey && !filters[card.filterField] ? samples.get(card) : undefined,
             snapshot: filterCardSnapshot(
                 card,
-                displayedSnapshot?.cards.find((s) => s.cardId === card.id),
+                resolveCardSnapshot(
+                    card,
+                    displayedSnapshot?.cards.find((s) => s.cardId === card.id),
+                    viewState
+                ),
                 filters[card.filterField]
             ),
+            view: cardView(card, viewState),
+            defaultFilterLabels:
+                cardView(card, viewState).state === 'default' && record?.filterDescriptors
+                    ? selectionLabels(card.id, record.filterDescriptors, viewState)
+                    : undefined,
+            filterControls:
+                published && !publicLink && record?.filterDescriptors ? (
+                    <FilterBar controller={filteredView} cards={definition.cards} cardId={card.id} />
+                ) : null,
+            retryFilters: filteredView.retry,
+            exportDisabled:
+                cardView(card, viewState).state !== 'default' &&
+                ((published && !publicLink && hasPermission('dashflows:export')) ||
+                    (publicLink && record?.definition?.allowPublicCsvExport === true)),
             exportRows:
-                (published && !publicLink && hasPermission('dashflows:export')) ||
-                (publicLink && publicToken && record?.definition?.allowPublicCsvExport === true)
+                cardView(card, viewState).state !== 'default'
+                    ? null
+                    : (published && !publicLink && hasPermission('dashflows:export')) ||
+                      (publicLink && publicToken && record?.definition?.allowPublicCsvExport === true)
                     ? () => run(() => exportCard(card))
                     : null,
             explore:
@@ -1412,7 +1502,9 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                     <h1>{definition.title}</h1>
                     <p>
                         {published
-                            ? 'Published snapshot'
+                            ? record?.publicationId
+                                ? 'Interactive publication'
+                                : 'Published snapshot'
                             : definition.archived
                             ? 'Archived dashboard'
                             : dirty
@@ -1423,6 +1515,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                 </div>
                 {!launch && (
                     <div className='df-actions'>
+                        {editable && !fileBoard && <Button onClick={() => setFilterEditorOpen(true)}>Dashboard filters</Button>}
                         {editable && (
                             <Button
                                 startIcon={<IconPlus size={17} />}
@@ -1650,6 +1743,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                     {notice}
                 </Alert>
             )}
+            {published && !publicLink && <FilterBar controller={filteredView} cards={definition.cards} onReload={() => changeRoute(0)} />}
             {!published && (
                 <RefreshStatus
                     dirty={dirty || saving}
@@ -1702,7 +1796,10 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                 className={`df-toolbar ${!building && id ? 'df-toolbar-collapsed' : ''}`}
             >
                 {published ? (
-                    <span className='df-tag'>Team access · published {date(record?.publishedAt)}</span>
+                    <span className='df-tag'>
+                        Team access · published {date(record?.publishedAt)} ·{' '}
+                        {record?.publicationInteractive || record?.publicationId ? 'Interactive' : 'Frozen'}
+                    </span>
                 ) : (
                     <>
                         <TextField
@@ -2916,6 +3013,21 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                     </Button>
                 </DialogActions>
             </Dialog>
+            <Dialog open={filterEditorOpen} onClose={() => setFilterEditorOpen(false)} fullWidth maxWidth='md'>
+                <DialogContent>
+                    <FilterEditor
+                        client={client}
+                        record={record}
+                        definition={definition}
+                        dirty={dirty}
+                        saving={saving || busy}
+                        onChange={(next) => change(next)}
+                        onSaved={adopt}
+                        onClose={() => setFilterEditorOpen(false)}
+                        Card={DashboardCard}
+                    />
+                </DialogContent>
+            </Dialog>
             <Dialog open={publishDialog} onClose={() => setPublishDialog(false)} fullWidth>
                 <DialogTitle>Share a view people can trust.</DialogTitle>
                 <DialogContent>
@@ -2936,6 +3048,27 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                         <MenuItem value='team'>Signed-in team only</MenuItem>
                         {canShare && !definition.audience && <MenuItem value='public'>Anyone with the public link</MenuItem>}
                     </TextField>
+                    <InteractivePublish
+                        filters={definition.filters}
+                        value={publishInteractive}
+                        onChange={setPublishInteractive}
+                        disabled={publishPublic || busy}
+                    />
+                    {error && (
+                        <Alert severity='error'>
+                            {error}
+                            {publishInteractive && /refresh/i.test(error) && (
+                                <Button
+                                    onClick={() => {
+                                        setPublishDialog(false)
+                                        void run(() => refresh())
+                                    }}
+                                >
+                                    Refresh
+                                </Button>
+                            )}
+                        </Alert>
+                    )}
                     {publishPublic && (
                         <>
                             <Alert severity='warning'>
@@ -2998,7 +3131,11 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                         }
                         InputProps={{ readOnly: true }}
                     />
-                    <p>This is a snapshot, not a live query. Anyone opening the link reads stored data.</p>
+                    <p>
+                        {publishInteractive && !publishPublic
+                            ? 'Readers start with this snapshot and can query the permitted filters.'
+                            : 'Readers open the stored snapshot.'}
+                    </p>
                 </DialogContent>
                 <DialogActions>
                     {record?.published && (
@@ -3026,6 +3163,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                             record?.refreshing ||
                             dirty ||
                             !record?.snapshot ||
+                            (!!publishInteractive && !publishPublic && !publishInteractive.filters.length) ||
                             (!!record?.publicationAudience && !definition.audience) ||
                             (publishPublic &&
                                 !removePublishPassword &&
@@ -3038,6 +3176,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                                     revision: record.revision,
                                     public: publishPublic
                                 }
+                                if (publishInteractive && !publishPublic) payload.interactive = publishInteractive
                                 if (publishPublic) {
                                     if (removePublishPassword) payload.password = null
                                     else if (publishPassword.length > 0) payload.password = publishPassword
@@ -3047,6 +3186,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                                 setRecord({
                                     ...record,
                                     published: true,
+                                    publicationInteractive: data.definition?.interactive || null,
                                     publicMode: data.publicMode,
                                     publicToken: data.publicToken,
                                     passwordProtected: Boolean(data.passwordProtected)
