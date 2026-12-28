@@ -36,6 +36,22 @@
                     "inference_profile_geos": ["us", "eu", "jp", "global"]
                 },
                 {
+                    "label": "anthropic.claude-opus-5-6",
+                    "name": "anthropic.claude-opus-5-6",
+                    "description": "Claude Opus 5.6 - Multimodal",
+                    "input_cost": 4e-6,
+                    "output_cost": 2e-5,
+                    "inference_profile_geos": ["us", "global"]
+                },
+                {
+                    "label": "anthropic.claude-sonnet-5-6",
+                    "name": "anthropic.claude-sonnet-5-6",
+                    "description": "Claude Sonnet 5.6 - Multimodal",
+                    "input_cost": 2e-6,
+                    "output_cost": 1e-5,
+                    "inference_profile_geos": ["us", "in", "global"]
+                },
+                {
                     "label": "anthropic.claude-fable-5-2",
                     "name": "anthropic.claude-fable-5-2",
                     "description": "Claude Fable 5.2 - Standard global rates",
@@ -842,6 +858,20 @@
             "name": "chatAnthropic",
             "models": [
                 {
+                    "label": "claude-opus-5-6",
+                    "name": "claude-opus-5-6",
+                    "description": "Claude Opus 5.6",
+                    "input_cost": 4e-6,
+                    "output_cost": 2e-5
+                },
+                {
+                    "label": "claude-sonnet-5-6",
+                    "name": "claude-sonnet-5-6",
+                    "description": "Claude Sonnet 5.6",
+                    "input_cost": 2e-6,
+                    "output_cost": 1e-5
+                },
+                {
                     "label": "claude-fable-5-2",
                     "name": "claude-fable-5-2",
                     "description": "Claude Fable 5.2",
@@ -1232,6 +1262,20 @@
                     "name": "gemini-3-flash-preview",
                     "input_cost": 5e-7,
                     "output_cost": 3e-6
+                },
+                {
+                    "label": "claude-opus-5-6",
+                    "name": "claude-opus-5-6",
+                    "description": "Standard global rates",
+                    "input_cost": 4e-6,
+                    "output_cost": 2e-5
+                },
+                {
+                    "label": "claude-sonnet-5-6",
+                    "name": "claude-sonnet-5-6",
+                    "description": "Standard global rates",
+                    "input_cost": 2e-6,
+                    "output_cost": 1e-5
                 },
                 {
                     "label": "claude-fable-5-2",
@@ -2025,6 +2069,18 @@
                     "output_cost": 7.5e-6
                 },
                 {
+                    "label": "anthropic/claude-opus-5.6",
+                    "name": "anthropic/claude-opus-5.6",
+                    "input_cost": 4e-6,
+                    "output_cost": 2e-5
+                },
+                {
+                    "label": "anthropic/claude-sonnet-5.6",
+                    "name": "anthropic/claude-sonnet-5.6",
+                    "input_cost": 2e-6,
+                    "output_cost": 1e-5
+                },
+                {
                     "label": "anthropic/claude-fable-5.2",
                     "name": "anthropic/claude-fable-5.2",
                     "input_cost": 8e-6,
@@ -2106,13 +2162,13 @@
                     "label": "deepseek/deepseek-v4.1-flash",
                     "name": "deepseek/deepseek-v4.1-flash",
                     "input_cost": 5e-8,
-                    "output_cost": 4.8e-7
+                    "output_cost": 2.4e-7
                 },
                 {
                     "label": "deepseek/deepseek-v4-pro-0813",
                     "name": "deepseek/deepseek-v4-pro-0813",
-                    "input_cost": 5.5e-7,
-                    "output_cost": 2e-6
+                    "input_cost": 1.32e-6,
+                    "output_cost": 3.96e-6
                 },
                 {
                     "label": "mistralai/mistral-large-4-0",
@@ -2141,14 +2197,14 @@
                 {
                     "label": "moonshotai/kimi-k3",
                     "name": "moonshotai/kimi-k3",
-                    "input_cost": 1.5e-6,
-                    "output_cost": 7.5e-6
+                    "input_cost": 1.92e-7,
+                    "output_cost": 0.0000159
                 },
                 {
                     "label": "z-ai/glm-5.3",
                     "name": "z-ai/glm-5.3",
-                    "input_cost": 6.97e-8,
-                    "output_cost": 1.4e-6
+                    "input_cost": 4.5e-7,
+                    "output_cost": 2e-6
                 },
                 {
                     "label": "minimax/minimax-m3",
@@ -2426,6 +2482,18 @@
         {
             "name": "chatCometAPI",
             "models": [
+                {
+                    "label": "claude-opus-5-6",
+                    "name": "claude-opus-5-6",
+                    "input_cost": 3.2e-6,
+                    "output_cost": 1.6e-5
+                },
+                {
+                    "label": "claude-sonnet-5-6",
+                    "name": "claude-sonnet-5-6",
+                    "input_cost": 1.6e-6,
+                    "output_cost": 8e-6
+                },
                 {
                     "label": "gpt-6.2-astra",
                     "name": "gpt-6.2-astra",

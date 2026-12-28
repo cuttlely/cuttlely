@@ -16,6 +16,9 @@ import { getBaseClasses } from '../../../src/utils'
 import { supportsSamplingParams } from '../../../src/anthropicUtils'
 import { parseOptionalNumber } from '../../../src/numberInput'
 
+// Older Claude models support online inference in the provider's default us-east5 region.
+const REGIONAL_CLAUDE_MODELS = /^claude-(?:opus-4(?:-[156])?|sonnet-4(?:-[56])?|haiku-4-5)(?:@|$)/
+
 class ChatVertexAI extends LcChatVertexAI implements IVisionChatModal {
     configuredModel: string
     configuredMaxToken: number
@@ -257,6 +260,7 @@ class GoogleVertexAI_ChatModels implements INode {
         if (cache) obj.cache = cache
         if (samplingSupported && topK) obj.topK = parseFloat(topK)
         if (region) obj.location = region
+        else if (resolvedModelName?.startsWith('claude-') && !REGIONAL_CLAUDE_MODELS.test(resolvedModelName)) obj.location = 'global'
         if (thinkingLevel) {
             obj.thinkingConfig = {
                 thinkingLevel: thinkingLevel,
