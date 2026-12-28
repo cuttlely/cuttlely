@@ -159,6 +159,27 @@ async function initAt(url: string, inputs: Record<string, unknown>, credential =
 }
 
 describe('PostgreSQL MCP pinned queries', () => {
+    it('interactive cancellation reaches the runner before connecting and returns its marked envelope', async () => {
+        process.env.CUTTLELY_PINNED_QUERIES = 'true'
+        process.env.CUTTLELY_POSTGRES_URL = 'postgres://postgres@127.0.0.1:1/synthetic_cancel'
+        const { entry } = await stamped({
+            id: 'synthetic-cancel',
+            name: 'pq_cancel',
+            version: 1,
+            sql: 'SELECT 1 AS amount LIMIT 10',
+            params: [],
+            testedColumns: [{ name: 'amount', type: 'int4' }]
+        })
+        const controller = new AbortController()
+        controller.abort(Object.assign(new Error('Synthetic execution cancelled.'), { cuttlelyOutcome: 'expected' }))
+        const tools = await node().init(data({ mcpActions: [], pinnedQueries: [entry] }), '', {
+            ...options(),
+            dashflowSignal: controller.signal
+        })
+        const text = await tools.find((tool: any) => tool.name === 'pq_cancel').invoke({})
+        expect(typeof text).toBe('string')
+        expect(JSON.parse(text)).toMatchObject({ error: 'Synthetic execution cancelled.', cuttlelyOutcome: 'expected' })
+    })
     it('ZZ-TEST-reads the guard settings exactly as the pinned query test route does', async () => {
         const sink = await listenSink()
         const urlTools = jest.spyOn(PostgreSQLMCP.prototype, 'urlTools').mockResolvedValue([])
@@ -858,6 +879,162 @@ describeFixture('PostgreSQL MCP pinned queries against a fixture database', () =
         ])
         await admin.query(`DROP DATABASE ${database}`)
         await admin.end()
+    })
+
+    it('interactive range proofs preserve final-day rows with source-specific end values', async () => {
+        process.env.CUTTLELY_PINNED_QUERIES = 'true'
+        const db = new Client({ connectionString: url })
+        await db.connect()
+        const filters: any = await importEsm(pathToFileURL(path.join(root, 'packages/harness/dashflow-filters.mjs')).href)
+        const compiler: any = pq
+        try {
+            await db.query('CREATE TABLE public.interactive_days (id integer, occurred_at timestamp, at_z timestamptz)')
+            await db.query(
+                "INSERT INTO public.interactive_days VALUES (1, '2026-12-30 09:00:00', '2026-12-30T22:30:00Z'), (2, '2026-12-31 12:00:00', '2026-12-30T23:00:00Z'), (3, '2026-12-31 23:30:00', '2026-12-31T22:30:00Z'), (4, '2027-01-01 00:00:00', '2026-12-31T23:00:00Z')"
+            )
+            await db.query("SET TimeZone = 'UTC'")
+            const days = { start: '2026-12-01', end: '2026-12-31' }
+            for (const [index, condition] of [
+                'occurred_at BETWEEN :start AND :end',
+                'occurred_at::timestamp >= :start AND occurred_at::timestamp < :end',
+                'occurred_at::date BETWEEN :start AND :end'
+            ].entries()) {
+                const params = [
+                    { name: 'start', type: 'date' },
+                    { name: 'end', type: 'date' }
+                ]
+                const entry = {
+                    id: `synthetic-range-${index}`,
+                    name: `pq_range_${index}`,
+                    version: 1,
+                    sql: `SELECT id FROM public.interactive_days WHERE ${condition} ORDER BY id LIMIT 100`,
+                    params,
+                    testedColumns: [{ name: 'id', type: 'int4' }]
+                }
+                const comparisons = compiler.paramComparisons(entry)
+                const specs = params.map((p) => ({ ...p, comparison: comparisons.get(p.name) }))
+                if (index === 0) {
+                    expect(filters.rangeSemanticsProblem(...specs)).toContain('not proven to hold whole days')
+                    const compiled = compiler.compilePinned(entry, days)
+                    expect((await db.query(compiled.runText, compiled.binds)).rows.map((r: any) => r.id)).toEqual([1])
+                    continue
+                }
+                const converted = filters.rangeParamValues(...specs, days)
+                expect(converted.end).toBe(index === 1 ? '2027-01-01' : '2026-12-31')
+                const signed = await stamped(entry, { relations: ['public.interactive_days'] })
+                const tools = await initAt(url, {
+                    mcpActions: [],
+                    analystRelations: ['public.interactive_days'],
+                    pinnedQueries: [signed.entry]
+                })
+                const body = JSON.parse(await tools.find((tool: any) => tool.name === entry.name).invoke(converted))
+                expect(body.rows.map((r: any) => r.id)).toEqual([1, 2, 3])
+            }
+            for (const [column, type, accepted] of [
+                ['at_z::timestamptz', 'timestamptz', true],
+                ['occurred_at::timestamp', 'timestamptz', false],
+                ['at_z::timestamptz', 'timestamp', false],
+                ['at_z::timestamptz', 'date', false]
+            ] as const) {
+                const entry = {
+                    sql: `SELECT id FROM public.interactive_days WHERE ${column} >= :start AND ${column} < :end ORDER BY id LIMIT 100`,
+                    params: [
+                        { name: 'start', type },
+                        { name: 'end', type }
+                    ]
+                }
+                const comparisons = compiler.paramComparisons(entry)
+                const specs = entry.params.map((p) => ({ ...p, comparison: comparisons.get(p.name) }))
+                if (!accepted) {
+                    expect(filters.rangeSemanticsProblem(...specs)).toBeTruthy()
+                    continue
+                }
+                const converted = filters.rangeParamValues(...specs, { start: '2026-12-31', end: '2026-12-31' }, 'Europe/Berlin')
+                const compiled = compiler.compilePinned(entry, converted)
+                for (const zone of ['UTC', 'Asia/Tokyo']) {
+                    await db.query("SELECT set_config('TimeZone', $1, false)", [zone])
+                    expect((await db.query(compiled.runText, compiled.binds)).rows.map((r: any) => r.id)).toEqual([2, 3])
+                }
+            }
+            const cast = {
+                sql: 'SELECT id FROM public.interactive_days WHERE at_z >= :start::date AND at_z < :end::date LIMIT 100',
+                params: [
+                    { name: 'start', type: 'timestamptz' },
+                    { name: 'end', type: 'timestamptz' }
+                ]
+            }
+            expect(compiler.paramComparisons(cast).get('end').bound).toBe('unsupported')
+            await db.query("SET TimeZone = 'UTC'")
+            const control = compiler.compilePinned(cast, { start: '2026-12-31T00:00:00+01:00', end: '2027-01-01T00:00:00+01:00' })
+            expect((await db.query(control.runText, control.binds)).rows.some((r: any) => r.id === 3)).toBe(false)
+        } finally {
+            await db.query('DROP TABLE IF EXISTS public.interactive_days')
+            await db.end()
+        }
+    })
+
+    it('interactive signal cancels a lock-blocked statement while the lock remains held', async () => {
+        process.env.CUTTLELY_PINNED_QUERIES = 'true'
+        process.env.CUTTLELY_POSTGRES_URL = url
+        const lock = new Client({ connectionString: url }),
+            observer = new Client({ connectionString: url })
+        await lock.connect()
+        await observer.connect()
+        const controller = new AbortController()
+        let running: Promise<any> | undefined
+        try {
+            await lock.query('CREATE TABLE public.interactive_cancel (id integer)')
+            const signed = await stamped(
+                {
+                    id: 'synthetic-blocked',
+                    name: 'pq_blocked',
+                    version: 1,
+                    sql: 'SELECT id FROM public.interactive_cancel LIMIT 1',
+                    params: [],
+                    testedColumns: [{ name: 'id', type: 'int4' }]
+                },
+                { relations: ['public.interactive_cancel'] }
+            )
+            const tools = await node().init(
+                data({
+                    mcpActions: [],
+                    analystRelations: ['public.interactive_cancel'],
+                    analystStatementTimeoutMs: 30000,
+                    pinnedQueries: [signed.entry]
+                }),
+                '',
+                { ...options(), dashflowSignal: controller.signal }
+            )
+            await lock.query('BEGIN; LOCK TABLE public.interactive_cancel IN ACCESS EXCLUSIVE MODE')
+            running = tools.find((tool: any) => tool.name === 'pq_blocked').invoke({})
+            let waiting: number[] = []
+            const deadline = Date.now() + 5000
+            while (!waiting.length && Date.now() < deadline) {
+                waiting = (
+                    await observer.query(
+                        "SELECT pid FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid() AND wait_event_type='Lock' AND query LIKE '%interactive_cancel%' "
+                    )
+                ).rows.map((r) => r.pid)
+                if (!waiting.length) await new Promise((resolve) => setTimeout(resolve, 20))
+            }
+            expect(waiting.length).toBeGreaterThan(0)
+            const start = Date.now()
+            controller.abort()
+            const body = JSON.parse(await running)
+            expect(body.cuttlelyOutcome).toBe('expected')
+            expect(body.error).toBeTruthy()
+            expect(Date.now() - start).toBeLessThan(5000)
+            expect(
+                (await observer.query("SELECT pid FROM pg_stat_activity WHERE pid=ANY($1::integer[]) AND state='active'", [waiting])).rows
+            ).toEqual([])
+        } finally {
+            controller.abort()
+            await lock.query('ROLLBACK')
+            await running?.catch(() => {})
+            await lock.query('DROP TABLE IF EXISTS public.interactive_cancel')
+            await lock.end()
+            await observer.end()
+        }
     })
 
     it('1.3 query flow is unchanged', async () => {

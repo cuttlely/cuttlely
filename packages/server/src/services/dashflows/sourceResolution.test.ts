@@ -3,7 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { eligibleRecord, effectiveConnectionFingerprint, resolveCardSources } from './sourceResolution'
 import * as resolution from './sourceResolution'
-import { sources, validateCard, saveDashboard, previewCard, refreshDashboard } from '.'
+import { sources, validateCard, saveDashboard, saveDashboardDefinition, checkedDashboard, previewCard, refreshDashboard } from '.'
 import { listHarnessQueries, bindingFingerprintMap } from './queryCatalog'
 import { clearQueryPreviewCache, previewHarnessQueries } from './queryPreviews'
 import { setPinnedQueryDeps } from '../pinned-queries'
@@ -646,4 +646,66 @@ it('validates catalog kind and current, keeps an aliased current source visible 
     }
     record.workspaceId = 'other'
     await expect(validateCard(record.name, unavailable, workspace)).rejects.toMatchObject({ statusCode: 404 })
+})
+
+it('validates filter-only edits against complete legacy metadata without discovering columns', async () => {
+    const b = record.specialists[0].modules[0]
+    const p = b.inputs.pinnedQueries[0]
+    p.sql = 'SELECT region, amount FROM example.summary WHERE region = :region LIMIT 100'
+    p.params = [{ name: 'region', type: 'text', default: 'EMEA', allowedValues: ['EMEA', 'AMER'] }]
+    p.testedColumns = []
+    sign(b)
+    const previous = dash.validateDefinition(definition())
+    const filters = [
+        { id: 'region', label: 'Region', control: 'value', scope: 'dashboard', targets: [{ cardId: 'card', param: 'region' }] }
+    ]
+    const next = { ...previous, filters }
+    await checkedDashboard(next, workspace, previous)
+    expect(discover.mock.calls[0][2].cards).toEqual([])
+    expect(reader).not.toHaveBeenCalled()
+    await expect(
+        checkedDashboard({ ...next, filters: [{ ...filters[0], targets: [{ cardId: 'card', param: 'absent' }] }] }, workspace, previous)
+    ).rejects.toMatchObject({ statusCode: 422, problems: [expect.objectContaining({ code: 'filter_param_undeclared' })] })
+    expect(reader).not.toHaveBeenCalled()
+})
+
+it('params-only saves preserve every binding and validate new arguments without any reader call', async () => {
+    const b = record.specialists[0].modules[0],
+        p = b.inputs.pinnedQueries[0]
+    p.sql = 'SELECT region, amount FROM example.summary WHERE region = :region LIMIT 100'
+    p.params = [{ name: 'region', type: 'text', default: 'EMEA', allowedValues: ['EMEA', 'AMER'] }]
+    p.testedColumns = []
+    sign(b)
+    const previous = dash.validateDefinition({
+        ...definition(),
+        filters: [{ id: 'region', label: 'Region', control: 'value', scope: 'dashboard', targets: [{ cardId: 'card', param: 'region' }] }]
+    })
+    store.get.mockResolvedValue({ definition: previous, revision: 1 })
+    const next = { ...previous, cards: previous.cards.map((c: any) => ({ ...c, params: { region: 'AMER' } })) }
+    await saveDashboardDefinition({ params: { id: 'board' }, user: { id: 'author' } } as any, workspace, next, 1, { paramsOnly: true })
+    expect((discover.mock.calls[0] as unknown[])[5]).toEqual({ skipColumnDiscovery: true })
+    expect(discover.mock.calls[0][2].cards).toEqual([])
+    expect(saved).toHaveBeenCalledWith('board', workspace, 'author', next, 1)
+    expect(reader).not.toHaveBeenCalled()
+    getHarness.mockClear()
+    for (const patch of [
+        { source: 'other' },
+        { valueField: 'other' },
+        {
+            lookup: {
+                source: 'other',
+                hash: 'a'.repeat(64),
+                params: {},
+                leftKey: 'region',
+                rightKey: 'region',
+                field: 'amount',
+                alias: 'other'
+            }
+        }
+    ]) {
+        await expect(
+            checkedDashboard({ ...next, cards: [{ ...next.cards[0], ...patch }] }, workspace, previous, false, { paramsOnly: true })
+        ).rejects.toMatchObject({ statusCode: 422 })
+    }
+    expect(getHarness).not.toHaveBeenCalled()
 })

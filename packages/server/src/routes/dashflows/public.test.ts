@@ -58,6 +58,7 @@ const displayPublicationSpy = jest.fn((pub: any, opts?: { fullTableRows?: boolea
 jest.mock('../../services/dashflows', () => ({
     runtime: async () => ({
         dashStore: () => store,
+        externalDashflowPayload: (body: unknown) => body,
         displayPublication: displayPublicationSpy,
         verifyDashflowPassword: verifyPw
     })

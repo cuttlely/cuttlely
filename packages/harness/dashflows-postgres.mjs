@@ -16,6 +16,11 @@ import {
     ensureSqliteDashSchema,
     setDashStore,
     publicationLayout,
+    projectFrozenPublicationLayout,
+    snapshotConnectionIdentity,
+    validateInteractiveOption,
+    viewFenceMatches,
+    viewCacheKey,
     validateDefinition
 } from './dashflows.mjs'
 
@@ -133,7 +138,13 @@ function postgresDashStore(source, preserveSchedule = false) {
             published: Boolean(pub),
             publicToken: pub?.publicToken || null,
             passwordProtected: Boolean(pub?.passwordHash),
-            ...(pub ? { publicationAudience: pub.definition?.audience, publicMode: pub.publicMode } : {}),
+            ...(pub
+                ? {
+                      publicationAudience: pub.definition?.audience,
+                      publicationInteractive: pub.definition?.interactive,
+                      publicMode: pub.publicMode
+                  }
+                : {}),
             error: row.error,
             nextRefresh: row.next_refresh || null,
             refreshing: row.lease_until > Date.now(),
@@ -158,6 +169,48 @@ function postgresDashStore(source, preserveSchedule = false) {
     return {
         backend: 'postgres',
         close() {},
+        async interactiveView(id, workspace) {
+            const row = await rowFor(query, id, workspace)
+            if (!row.published) fail('This dashboard is not published.', 404)
+            return { owner: row.owner, publication: sanitizePublication({ id, ...JSON.parse(row.published) }) }
+        },
+        async snapshotConnections(id, workspace) {
+            const row = await rowFor(query, id, workspace)
+            return snapshotConnectionIdentity(row.snapshot ? JSON.parse(row.snapshot) : null)
+        },
+        async viewCache(id, workspace) {
+            await rowFor(query, id, workspace)
+            return {
+                async get(key) {
+                    const [row] = await query(
+                        `SELECT value FROM ${S}.dash_flow_query_cache WHERE dashboard=$1 AND workspace=$2 AND cache_key=$3 AND expires>$4`,
+                        [id, workspace, viewCacheKey(key), Date.now()]
+                    )
+                    return row ? JSON.parse(row.value) : null
+                },
+                put(key, value, fence, { signal } = {}) {
+                    return write(lockKey(id, workspace), async (q) => {
+                        const [row] = await q(`SELECT * FROM ${S}.dash_flow WHERE id=$1 AND workspace=$2`, [id, workspace])
+                        if (!viewFenceMatches(row, fence)) return 'stale'
+                        if (signal?.aborted) return 'omitted'
+                        const seconds = typeof fence === 'string' ? JSON.parse(row.published).definition.interactive?.freshnessSeconds : 300
+                        if (!seconds) return 'omitted'
+                        const json = JSON.stringify(value)
+                        if (Buffer.byteLength(json) > 2 * 1024 * 1024) return 'omitted'
+                        await q(
+                            `INSERT INTO ${S}.dash_flow_query_cache(dashboard,workspace,cache_key,value,expires) VALUES($1,$2,$3,$4,$5) ON CONFLICT(dashboard,workspace,cache_key) DO UPDATE SET value=EXCLUDED.value,expires=EXCLUDED.expires`,
+                            [id, workspace, viewCacheKey(key), json, Date.parse(value.executedAt) + seconds * 1000]
+                        )
+                        await q(
+                            `DELETE FROM ${S}.dash_flow_query_cache WHERE dashboard=$1 AND workspace=$2 AND cache_key LIKE 'view:%' AND (expires<=$3 OR cache_key NOT IN (SELECT cache_key FROM ${S}.dash_flow_query_cache WHERE dashboard=$1 AND workspace=$2 AND cache_key LIKE 'view:%' ORDER BY expires DESC,cache_key LIMIT 256))`,
+                            [id, workspace, Date.now()]
+                        )
+                        if (signal?.aborted) fail('Dashboard view aborted.', 422)
+                        return 'stored'
+                    })
+                }
+            }
+        },
         async createProject(manager, workspace, author, input) {
             const { tx, store } = projectTransaction(manager, workspace)
             const definition = validateDefinition(input)
@@ -228,8 +281,8 @@ function postgresDashStore(source, preserveSchedule = false) {
                         )
                         await q(`DELETE FROM ${S}.dash_flow_query_cache WHERE expires<=$1`, [Date.now()])
                         await q(
-                            `DELETE FROM ${S}.dash_flow_query_cache WHERE dashboard=$1 AND workspace=$2 AND cache_key NOT IN
-                            (SELECT cache_key FROM ${S}.dash_flow_query_cache WHERE dashboard=$1 AND workspace=$2 ORDER BY expires DESC LIMIT ${DASHFLOW_LIMITS.maxQueryCacheEntries})`,
+                            `DELETE FROM ${S}.dash_flow_query_cache WHERE dashboard=$1 AND workspace=$2 AND cache_key NOT LIKE 'view:%' AND cache_key NOT IN
+                            (SELECT cache_key FROM ${S}.dash_flow_query_cache WHERE dashboard=$1 AND workspace=$2 AND cache_key NOT LIKE 'view:%' ORDER BY expires DESC LIMIT ${DASHFLOW_LIMITS.maxQueryCacheEntries})`,
                             [id, workspace]
                         )
                     })
@@ -287,6 +340,10 @@ function postgresDashStore(source, preserveSchedule = false) {
                     `UPDATE ${S}.dash_flow SET definition=$1, revision=revision+1, published=NULL,snapshot=NULL,next_refresh=0,error=NULL WHERE id=$2 AND workspace=$3`,
                     [saveRevision(row, definition), id, workspace]
                 )
+                await q(`DELETE FROM ${S}.dash_flow_query_cache WHERE dashboard=$1 AND workspace=$2 AND cache_key LIKE 'view:%'`, [
+                    id,
+                    workspace
+                ])
                 return decode(q, await rowFor(q, id, workspace))
             })
         },
@@ -449,6 +506,11 @@ function postgresDashStore(source, preserveSchedule = false) {
                     definition.audience = options.audience
                 }
                 const snapshot = JSON.parse(row.snapshot)
+                if (options.expectedSnapshot !== undefined && snapshot.id !== options.expectedSnapshot)
+                    fail('Refresh the saved draft before publishing.', 409)
+                const interactive =
+                    options.interactive === undefined ? undefined : validateInteractiveOption(options.interactive, definition, makePublic)
+                if (interactive && !Array.isArray(options.filterDescriptors)) fail('Resolve filter descriptors before publishing.', 422)
                 if (definition.audience && (makePublic || !scopeReady(definition, snapshot)))
                     fail('This audience requires a signed-in publication with a verified scope on every flat result row.', 403)
                 if (
@@ -472,7 +534,10 @@ function postgresDashStore(source, preserveSchedule = false) {
                 const { passwordHash, unlockVersion } = resolvePublicationPassword(makePublic, passwordInput, existingPub, fail)
                 const hasPassword = Boolean(passwordHash)
                 const publication = {
-                    definition: publicationLayout(definition),
+                    definition: interactive
+                        ? { ...publicationLayout(definition), interactive }
+                        : projectFrozenPublicationLayout(definition),
+                    ...(interactive ? { filterDescriptors: options.filterDescriptors, publicationId: randomUUID() } : {}),
                     ...(makePublic && !hasPassword ? { publicMode: 'display' } : {}),
                     snapshot,
                     publicToken: makePublic === true ? existingPub?.publicToken || randomUUID() : null,
@@ -501,15 +566,25 @@ function postgresDashStore(source, preserveSchedule = false) {
                         [JSON.stringify(publication), id, workspace]
                     )
                 }
+                await q(`DELETE FROM ${S}.dash_flow_query_cache WHERE dashboard=$1 AND workspace=$2 AND cache_key LIKE 'view:%'`, [
+                    id,
+                    workspace
+                ])
                 return { ...sanitizePublication(publication), revision: row.revision }
             })
         },
-        async unpublish(id, workspace) {
-            await rowFor(query, id, workspace)
-            await query(
-                `UPDATE ${S}.dash_flow SET published=NULL,publication_generation=publication_generation+1,project_receipt=NULL WHERE id=$1 AND workspace=$2`,
-                [id, workspace]
-            )
+        unpublish(id, workspace) {
+            return write(lockKey(id, workspace), async (q) => {
+                await rowFor(q, id, workspace)
+                await q(
+                    `UPDATE ${S}.dash_flow SET published=NULL,publication_generation=publication_generation+1,project_receipt=NULL WHERE id=$1 AND workspace=$2`,
+                    [id, workspace]
+                )
+                await q(`DELETE FROM ${S}.dash_flow_query_cache WHERE dashboard=$1 AND workspace=$2 AND cache_key LIKE 'view:%'`, [
+                    id,
+                    workspace
+                ])
+            })
         },
         assertActive: (id, workspace, claim) => assertActive(id, workspace, claim),
         async heartbeat(id, workspace, claim) {
