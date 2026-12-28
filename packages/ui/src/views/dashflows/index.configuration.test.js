@@ -328,3 +328,79 @@ it('loads private-upload metadata in Visual Studio so SourcePicker and FieldSele
     await waitFor(() => expect(within(screen.getByLabelText('Value field')).getByRole('option', { name: /margin/i })).toBeTruthy())
     expect(screen.queryByText('Current source is no longer available')).toBeNull()
 })
+it('names the missing title in the Classic Add card dialog instead of the generic shape error', async () => {
+    const uploadSource = {
+        key: 'upload:synthetic',
+        hash: 'u1',
+        name: 'Quarterly upload',
+        displayName: 'Quarterly upload',
+        columns: [
+            { name: 'region', type: 'text' },
+            { name: 'amount', type: 'numeric' }
+        ],
+        params: []
+    }
+    const uploadRecord = {
+        id: 'upload-dash',
+        revision: 1,
+        definition: {
+            title: 'Uploaded dashboard',
+            harness: 'upload:synthetic',
+            intervalSeconds: 0,
+            cards: [{ ...savedCard, source: 'upload:synthetic', hash: 'u1', params: {}, drilldown: undefined }]
+        },
+        snapshot: { refreshedAt: '2026-01-01', cards: [] }
+    }
+    client.get = jest.fn(async (url) => ({
+        data:
+            url === '/dashflows'
+                ? [uploadRecord]
+                : url === '/dashflows/sources'
+                ? []
+                : url.startsWith('/dashflows/sources/')
+                ? { harness: 'upload:synthetic', sources: [uploadSource] }
+                : uploadRecord
+    }))
+    // Mirror the server: an empty title fails the shape check with a message that never mentions the title.
+    client.post = jest.fn(async (url, body) => {
+        if (url !== '/dashflows/validate-card') return { data: {} }
+        if (!String(body.card.title || '').trim()) {
+            const failure = new Error('Request failed')
+            failure.response = { data: { message: 'Each card needs a tested source, scope and valid canvas position.' } }
+            throw failure
+        }
+        return { data: { problems: [], warnings: [], outputColumns: uploadSource.columns } }
+    })
+    client.put = jest.fn()
+    render(
+        <Provider
+            store={createStore(() => ({
+                auth: { isAuthenticated: true, user: { id: 'synthetic-author', activeWorkspaceId: 'synthetic-workspace' } }
+            }))}
+        >
+            <MemoryRouter initialEntries={['/dashflows/upload-dash']}>
+                <Routes>
+                    <Route path='/dashflows/:id' element={<DashFlowsEnabled />} />
+                </Routes>
+            </MemoryRouter>
+        </Provider>
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit canvas' }))
+    const bar = await screen.findByRole('button', { name: /Bar chart/ })
+    await waitFor(() => expect(bar.disabled).toBe(false))
+    fireEvent.click(bar)
+    const dialog = within(await screen.findByRole('dialog'))
+    expect(dialog.getByLabelText('Card title').value).toBe('')
+    await dialog.findByText('Enter a card title.')
+    await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 600))
+    })
+    expect(dialog.queryByText('Each card needs a tested source, scope and valid canvas position.')).toBeNull()
+    expect(dialog.getByRole('button', { name: 'Add to canvas' }).disabled).toBe(true)
+    expect(client.post.mock.calls.filter(([url]) => url === '/dashflows/validate-card')).toHaveLength(0)
+    fireEvent.change(dialog.getByLabelText('Card title'), { target: { value: 'Quarterly totals' } })
+    await waitFor(() => expect(dialog.getByRole('button', { name: 'Add to canvas' }).disabled).toBe(false))
+    expect(dialog.queryByText('Enter a card title.')).toBeNull()
+    fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+})

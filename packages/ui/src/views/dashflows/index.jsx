@@ -421,6 +421,15 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
         const timer = setTimeout(async () => {
             try {
                 if (exactProblem) throw Error(exactProblem)
+                // An untitled or unscoped card fails the server's shape check with a message that names neither
+                // field, so name the missing field here instead of showing that message on a freshly opened form.
+                const missing = []
+                if (!String(editor.title || '').trim()) missing.push({ field: 'title', message: 'Enter a card title.' })
+                if (!String(editor.scope || '').trim()) missing.push({ field: 'scope', message: 'Enter a card scope.' })
+                if (missing.length) {
+                    if (alive && sequence === checkSequence.current) setCardCheck({ problems: missing, warnings: [] })
+                    return
+                }
                 const { data } = await client.post('/dashflows/validate-card', {
                     harness: definition.harness,
                     card: checkedEditorCard(editor)

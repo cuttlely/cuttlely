@@ -217,7 +217,7 @@ export default function SourcePicker({ client = apiClient, harness, kind, card =
                     {!loading && !error && !items.length && (
                         <p>No eligible sources. Test and publish a PostgreSQL query in this harness first.</p>
                     )}
-                    {!loading && items.length > 0 && !visible.length && (
+                    {!loading && items.length > 0 && !items.some((item) => matchesQuery(item, search)) && (
                         <p>
                             No matching sources.{' '}
                             <button

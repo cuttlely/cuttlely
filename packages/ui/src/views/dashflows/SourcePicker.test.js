@@ -121,3 +121,18 @@ it('lets Escape reach the surrounding editor once the picker is closed', async (
         window.removeEventListener('keydown', exit)
     }
 })
+it('shows No matching sources and Clear search when an existing card source stays visible under a non-matching search', async () => {
+    const { input, choose } = await mount({ card: { source: 'z', hash: 'h' } })
+    fireEvent.change(input, { target: { value: 'no-such-synthetic-term' } })
+    const options = screen.getAllByRole('option')
+    expect(options).toHaveLength(1)
+    expect(options[0].textContent).toContain('Zulu')
+    expect(options[0].textContent).toContain('Current')
+    expect(screen.getByText(/No matching sources/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }))
+    expect(input.value).toBe('')
+    expect(document.activeElement).toBe(input)
+    expect(screen.getAllByRole('option')).toHaveLength(3)
+    expect(screen.queryByText(/No matching sources/)).toBeNull()
+    expect(choose).not.toHaveBeenCalled()
+})
