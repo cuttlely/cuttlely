@@ -1489,6 +1489,11 @@
             "reason": "Grasp Dashflows integrates audited team routes, versioned SQL datasets, the existing harness model and the shared authenticated UI client."
         },
         {
+            "from": "packages/server/src/services/dashflows/filteredView.ts",
+            "to": "packages/server/src/errors/appError/index.ts",
+            "reason": "Interactive Dashflow filtered views use the shared AppError refusal contract."
+        },
+        {
             "from": "packages/server/src/services/dashflows/index.ts",
             "to": "packages/server/src/errors/appError/index.ts",
             "reason": "Dashflows reuses the existing authenticated API client, report renderer, authorization hook, server errors and logger."
@@ -1507,6 +1512,26 @@
             "from": "packages/server/src/services/dashflows/proposal.ts",
             "to": "packages/server/src/services/credentials/index.ts",
             "reason": "Grasp Dashflows integrates audited team routes, versioned SQL datasets, the existing harness model and the shared authenticated UI client."
+        },
+        {
+            "from": "packages/server/src/services/dashflows/sourceResolution.test.ts",
+            "to": "packages/server/src/services/pinned-queries/index.ts",
+            "reason": "Source resolution tests install the existing pinned-query dependency seam to check current source eligibility."
+        },
+        {
+            "from": "packages/server/src/services/dashflows/sourceResolution.ts",
+            "to": "packages/server/src/errors/appError/index.ts",
+            "reason": "Dashboard source resolution preserves the existing workspace and private upload HTTP refusal contract."
+        },
+        {
+            "from": "packages/server/src/services/dashflows/sourceResolution.ts",
+            "to": "packages/server/src/services/pinned-queries/index.ts",
+            "reason": "Dashboard source admission reuses current credential grants and the runtime binding stamp verifier without executing SQL."
+        },
+        {
+            "from": "packages/server/src/services/dashflows/sourceResolution.ts",
+            "to": "packages/server/src/utils/getRunningExpressApp.ts",
+            "reason": "Dashboard source admission reads current credential revisions through the existing application data source and harness credential revision helper."
         },
         {
             "from": "packages/server/src/services/dataset/index.test.ts",
@@ -3470,6 +3495,11 @@
             "reason": "Grasp Dashflows integrates audited team routes, versioned SQL datasets, the existing harness model and the shared authenticated UI client."
         },
         {
+            "from": "packages/ui/src/views/dashflows/index.configuration.test.js",
+            "to": "packages/ui/src/api/client.js",
+            "reason": "The card configuration tests exercise the shared authenticated UI client used by the Dashflows editors."
+        },
+        {
             "from": "packages/ui/src/views/dashflows/index.jsx",
             "to": "packages/ui/src/api/client.js",
             "reason": "Dashflows reuses the existing authenticated API client, report renderer, authorization hook, server errors and logger."
@@ -3495,19 +3525,19 @@
             "reason": "Grasp Dashflows integrates audited team routes, versioned SQL datasets, the existing harness model and the shared authenticated UI client."
         },
         {
-            "from": "packages/ui/src/views/dashflows/VisualStudio.jsx",
-            "to": "packages/ui/src/utils/usePrompt.js",
-            "reason": "Dashflow editors ask before router navigation, such as browser Back, drops unsaved dashboard edits; the guard reuses the canvas navigation prompt module."
-        },
-        {
             "from": "packages/ui/src/views/dashflows/SourcePicker.jsx",
             "to": "packages/ui/src/api/client.js",
             "reason": "The tested-source picker reads the eligible source catalog through the shared authenticated UI client."
         },
         {
-            "from": "packages/ui/src/views/dashflows/index.configuration.test.js",
+            "from": "packages/ui/src/views/dashflows/VisualStudio.jsx",
+            "to": "packages/ui/src/utils/usePrompt.js",
+            "reason": "Dashflow editors ask before router navigation, such as browser Back, drops unsaved dashboard edits; the guard reuses the canvas navigation prompt module."
+        },
+        {
+            "from": "packages/ui/src/views/dashflows/VisualStudioFilteredActions.test.js",
             "to": "packages/ui/src/api/client.js",
-            "reason": "The card configuration tests exercise the shared authenticated UI client used by the Dashflows editors."
+            "reason": "The filtered-action tests exercise the shared authenticated UI client used by the Dashflows editors."
         },
         {
             "from": "packages/ui/src/views/etl/index.jsx",
@@ -3895,26 +3925,6 @@
             "from": "scripts/storage-copy-application.test.cjs",
             "to": "packages/components/dist/nodes/memory/",
             "reason": "The PostgreSQL file adapter implements the application storage contract, the upload middleware delegates to the active provider, and the primary-copy verifier exercises the shipped schemas and memory nodes."
-        },
-        {
-            "from": "packages/server/src/services/dashflows/sourceResolution.ts",
-            "to": "packages/server/src/errors/appError/index.ts",
-            "reason": "Dashboard source resolution preserves the existing workspace and private upload HTTP refusal contract."
-        },
-        {
-            "from": "packages/server/src/services/dashflows/sourceResolution.ts",
-            "to": "packages/server/src/services/pinned-queries/index.ts",
-            "reason": "Dashboard source admission reuses current credential grants and the runtime binding stamp verifier without executing SQL."
-        },
-        {
-            "from": "packages/server/src/services/dashflows/sourceResolution.test.ts",
-            "to": "packages/server/src/services/pinned-queries/index.ts",
-            "reason": "Source resolution tests install the existing pinned-query dependency seam to check current source eligibility."
-        },
-        {
-            "from": "packages/server/src/services/dashflows/sourceResolution.ts",
-            "to": "packages/server/src/utils/getRunningExpressApp.ts",
-            "reason": "Dashboard source admission reads current credential revisions through the existing application data source and harness credential revision helper."
         }
     ],
     "r4Edges": [

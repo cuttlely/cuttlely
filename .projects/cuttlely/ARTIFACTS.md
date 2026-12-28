@@ -1,3 +1,10 @@
+## Interactive Dashflow filters
+
+-   [Dashflows](../../docs/how-to/dashflows.md#let-readers-change-filters) describes publication opt-in, temporary selections, inclusive displayed days, default saves, freshness, export and public-link limits for [#663](https://github.com/cuttlely/cuttlely/issues/663).
+-   `packages/harness/dashflow-filters.mjs` defines server filter contracts. `packages/server/src/services/dashflows/filteredView.ts` implements publication and draft views plus revision-checked default saves.
+-   The UI shares `FilterBar.jsx`, `FilterEditor.jsx`, `InteractivePublish.jsx`, `useFilteredView.js` and `filterSelections.js` in `packages/ui/src/views/dashflows/`.
+-   Focused regressions include `filterSelections.test.js`, `useFilteredView.test.js`, `FilterBar.test.js`, `FilterEditor.test.js`, `VisualStudioFilteredActions.test.js`, `StudioShare.test.js`, `dashboardTransfer.test.js` and `dashflowBrowserBack.test.js` in that directory. They use synthetic fixtures.
+
 ## Dashflow parameter controls
 
 -   [Dashflows](../../docs/how-to/dashflows.md) describes the searchable tested-source picker, schema-aware field and parameter controls, exact-number JSON checks and Advanced nested-row settings.
@@ -38,7 +45,7 @@
 
 -   `packages/ui/src/views/dashflows/index.test.js` exercises a structured report in the sample, table and evidence drawer, including sorting before paging and searching across all stored rows. `presentation.test.js` covers rejected packets and column projections.
 -   `packages/harness/dashflows.test.mjs` checks that a card skips unrelated SQL, rechecks its current source and lets pending work run during large catalog scans. `packages/ui/src/views/dashflows/requestLimits.js` sets the editor wait for source checks separately from server SQL deadlines.
--   `packages/harness/dashflows-route.mjs` exercises a twelve-card draft on SQLite and PostgreSQL. It counts source calls for layout edits, stale revisions, refresh locks and a changed query parameter. `packages/harness/dashflows.test.mjs` checks that presentation edits preserve the snapshot and that publication stays frozen.
+-   `packages/harness/dashflows-route.mjs` exercises a twelve-card draft on SQLite and PostgreSQL. It counts source calls for layout edits, stale revisions, refresh locks and a changed query parameter. `packages/harness/dashflows.test.mjs` checks that presentation edits preserve the snapshot and that publication stays frozen by default, with interactive publications requiring explicit opt-in.
 -   `packages/ui/src/views/dashflows/draftSave.test.js` covers lost replies, a single guarded retry for separate presentation edits and conflicts. `scripts/live-e2e/dashflows-ui.mjs` exercises progress, lost replies, edits in another tab, recovery as a personal copy after reload and account health button contrast with synthetic data.
 
 ## GRASP sales sample and self-host setup

@@ -102,12 +102,50 @@ function cardDesign(card) {
     }
     return result
 }
+function filterDesign(filter) {
+    if (
+        !filter ||
+        typeof filter !== 'object' ||
+        Array.isArray(filter) ||
+        typeof filter.id !== 'string' ||
+        typeof filter.label !== 'string' ||
+        !['dashboard', 'card'].includes(filter.scope) ||
+        !['value', 'date-range'].includes(filter.control) ||
+        !Array.isArray(filter.targets) ||
+        !filter.targets.length
+    )
+        throw new Error(invalid)
+    const result = pick(filter, ['id', 'label', 'scope', 'control', 'timeZone', 'dependsOn'])
+    result.targets = filter.targets.map((target) => {
+        if (
+            !target ||
+            typeof target.cardId !== 'string' ||
+            typeof target.param !== 'string' ||
+            (target.endParam !== undefined && typeof target.endParam !== 'string')
+        )
+            throw new Error(invalid)
+        return pick(target, ['cardId', 'param', 'endParam'])
+    })
+    if (filter.options !== undefined) {
+        if (!Array.isArray(filter.options) || filter.options.some((v) => v === null)) throw new Error(invalid)
+        result.options = filter.options.map(scalar)
+    }
+    if (filter.timeZone !== undefined && typeof filter.timeZone !== 'string') throw new Error(invalid)
+    if (filter.dependsOn !== undefined && typeof filter.dependsOn !== 'string') throw new Error(invalid)
+    return result
+}
 export function portableDefinition(value) {
     const result = {
         ...pick(value, ['title', 'theme', 'harness', 'layout', 'accent', 'briefStyle']),
         visibility: 'personal',
         intervalSeconds: 0,
         cards: value.cards.map(cardDesign)
+    }
+    if (value.filters !== undefined) {
+        if (!Array.isArray(value.filters) || value.filters.length > 12) throw new Error(invalid)
+        result.filters = value.filters.map(filterDesign)
+        if (result.filters.some((f) => f.targets.some((t) => !result.cards.some((c) => c.id === t.cardId))))
+            throw new Error('Remove filter targets that point to cards missing from this design.')
     }
     if (value.links) {
         if (!Array.isArray(value.links) || value.links.length > 8) throw new Error(invalid)
@@ -130,6 +168,7 @@ export function portableDefinition(value) {
 export function portableBindings(value) {
     const native = portableDefinition(value)
     if (
+        native.filters?.length ||
         native.layout ||
         native.blocks ||
         native.accent ||

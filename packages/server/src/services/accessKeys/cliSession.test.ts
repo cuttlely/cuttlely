@@ -73,7 +73,10 @@ jest.mock('../harnesses/apiAccess', () => ({ referencedHarnessNames: (raw: strin
 jest.mock('../harnesses', () => ({ __esModule: true, default: { getHarness: async () => ({ chatflowId: harness.id }) } }))
 jest.mock('../dashflows/enabled', () => ({ dashFlowsEnabled: () => true }))
 jest.mock('../dashflows', () => ({
-    runtime: async () => ({ dashStore: () => ({ list: () => mockRows.boards, get: () => mockRows.boards[0] }) })
+    runtime: async () => ({
+        dashStore: () => ({ list: () => mockRows.boards, get: () => mockRows.boards[0] }),
+        externalDashflowPayload: (body: unknown) => body
+    })
 }))
 
 const app = express()

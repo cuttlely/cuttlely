@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import isEqual from 'lodash/isEqual'
 import { createDraft, saveExisting } from './draftSave'
 import { chooseSource } from './studio'
 
@@ -26,6 +27,8 @@ export default function useStudioDraft({ client, initial, definition, sources, u
     const failed = useRef(null)
     const lock = useRef(null)
     const alive = useRef(true)
+    const latestDraft = useRef(draft)
+    latestDraft.current = draft
     const dirty = draft !== saved
     const ready = !!record?.snapshot && !dirty && !phase && !record.refreshing && !record.error && !problem
     useEffect(() => {
@@ -141,6 +144,7 @@ export default function useStudioDraft({ client, initial, definition, sources, u
             publicToken: data?.publicToken,
             passwordProtected: Boolean(data?.passwordProtected),
             publicationAudience: audience,
+            publicationInteractive: data?.definition?.interactive || null,
             ...(hasDef ? { definition: syncCsv(prev?.definition || draft) } : {}),
             ...(nextRevision !== undefined ? { revision: nextRevision } : {})
         }))
@@ -151,7 +155,37 @@ export default function useStudioDraft({ client, initial, definition, sources, u
             setHistory((h) => ({ past: h.past.map(syncCsv), future: h.future.map(syncCsv) }))
         }
     }
+    function adoptSaved(data) {
+        // A server default save may finish after another local edit. Preserve
+        // those edits while adopting the acknowledged parameters and revision.
+        const current = latestDraft.current
+        const mergeEdits = (server, before, after) => {
+            const next = { ...server }
+            for (const key of new Set([...Object.keys(before || {}), ...Object.keys(after || {})])) {
+                if (isEqual(before?.[key], after?.[key])) continue
+                if (Object.hasOwn(after || {}, key)) next[key] = after[key]
+                else delete next[key]
+            }
+            return next
+        }
+        let next = data.definition
+        if (current !== draft) {
+            next = mergeEdits(next, draft, current)
+            next.cards = current.cards.map((card) => {
+                const before = draft.cards.find((c) => c.id === card.id)
+                const server = data.definition.cards.find((c) => c.id === card.id)
+                if (!before || !server) return card
+                return { ...mergeEdits(server, before, card), params: mergeEdits(server.params, before.params, card.params) }
+            })
+        }
+        setRecord(data)
+        setDraft(next)
+        setSaved(data.definition)
+        if (current === draft) setHistory({ past: [], future: [] })
+        setProblem('')
+    }
     return {
+        adoptSaved,
         record,
         setRecord,
         adoptPublished,

@@ -3,7 +3,8 @@ import { isDeepStrictEqual } from 'node:util'
 // Apply only to validated definitions. New fields invalidate the data by default.
 function dataDefinition(definition) {
     const { cards, ...rest } = definition
-    for (const key of ['title', 'theme', 'accent', 'blocks', 'layout', 'briefStyle', 'allowPublicCsvExport', 'links']) delete rest[key]
+    for (const key of ['title', 'theme', 'accent', 'blocks', 'layout', 'briefStyle', 'allowPublicCsvExport', 'links', 'filters'])
+        delete rest[key]
     const bindings = cards.map((card) => {
         const binding = { ...card }
         for (const key of ['title', 'x', 'y', 'width', 'height', 'size', 'formats', 'unitHint', 'grain', 'priorityColumns', 'drilldown'])
@@ -15,6 +16,11 @@ function dataDefinition(definition) {
 
 export function sameDashboardData(previous, next) {
     return isDeepStrictEqual(dataDefinition(previous), dataDefinition(next))
+}
+
+export function sameDashboardBindings(previous, next) {
+    const withoutParams = (definition) => ({ ...definition, cards: definition.cards.map(({ params: _params, ...card }) => card) })
+    return isDeepStrictEqual(withoutParams(previous), withoutParams(next))
 }
 
 // Definition revisions travel with a dashboard during a side-store move.

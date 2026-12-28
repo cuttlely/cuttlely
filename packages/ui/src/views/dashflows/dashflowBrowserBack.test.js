@@ -295,3 +295,18 @@ describe('Advanced editor create redirect (issue #830)', () => {
         await screen.findByRole('heading', { name: 'ZZ-TEST new dashboard' })
     })
 })
+
+it('browser Back cancels unapplied filter definitions without saving or reloading', async () => {
+    mockGet.mockReset()
+    mockPut.mockReset()
+    mockGet.mockResolvedValue({ data: { sources: [] } })
+    const router = mount('/dashflows/dash-1')
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Dashboard filters' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add filter' }))
+    fireEvent.change(screen.getByLabelText('Label'), { target: { value: 'Unapplied synthetic filter' } })
+    await browserBack(router)
+    expect(router.state.location.pathname).toBe('/dashflows')
+    expect(mockPut).not.toHaveBeenCalled()
+    expect(screen.getByRole('heading', { name: 'Dashboard list' })).toBeTruthy()
+})

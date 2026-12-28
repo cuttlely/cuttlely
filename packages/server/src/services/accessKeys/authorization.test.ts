@@ -26,7 +26,14 @@ const mockDashStore = {
     published: jest.fn(() => ({ definition: { harness: 'published' }, snapshot: { accounts: ['account'] } }))
 }
 const mockOpenDashStore = jest.fn(() => mockDashStore)
-jest.mock('../dashflows', () => ({ runtime: async () => ({ dashStore: () => mockOpenDashStore(), DashFlowError: MockDashFlowError }) }))
+let mockPayloadAvailable = true
+jest.mock('../dashflows', () => ({
+    runtime: async () => ({
+        dashStore: () => mockOpenDashStore(),
+        DashFlowError: MockDashFlowError,
+        externalDashflowPayload: mockPayloadAvailable ? (body: unknown) => body : undefined
+    })
+}))
 jest.mock('../../routes/dashflows/public', () => ({
     __esModule: true,
     default: require('express').Router(),
@@ -1128,7 +1135,8 @@ it('accepts uppercase flow UUIDs from a lead body', async () => {
     expect(mockConsume).toHaveBeenCalledTimes(1)
 })
 
-it('lets an authorized key read refresh status with view permission alone', async () => {
+it.each([true, false])('lets an authorized key read refresh status with view permission alone (payload helper=%s)', async (available) => {
+    mockPayloadAvailable = available
     const previous = process.env.CUTTLELY_DASH_FLOWS
     process.env.CUTTLELY_DASH_FLOWS = 'true'
     mockKeys.set('fixture-token', { ...key({ scopes: ['dashflow:read'] }), permissions: ['chatflows:view'] })
@@ -1139,12 +1147,13 @@ it('lets an authorized key read refresh status with view permission alone', asyn
     app.use('/api/v1/dashflows', router)
     app.use((error: any, _req: Request, res: express.Response, _next: express.NextFunction) => res.status(error.statusCode || 500).json({}))
     try {
-        expect(
-            (await request(app).get('/api/v1/dashflows/dashboard/refresh-status').set('Authorization', 'Bearer fixture-token')).status
-        ).toBe(200)
+        const response = await request(app).get('/api/v1/dashflows/dashboard/refresh-status').set('Authorization', 'Bearer fixture-token')
+        expect(response.status).toBe(200)
+        expect(response.body).toEqual({ refreshing: false })
         expect(mockDashStore.assertVisible).toHaveBeenCalledWith('dashboard', flow.workspaceId, null)
         expect(mockConsume).toHaveBeenCalledTimes(1)
     } finally {
+        mockPayloadAvailable = true
         if (previous === undefined) delete process.env.CUTTLELY_DASH_FLOWS
         else process.env.CUTTLELY_DASH_FLOWS = previous
     }
