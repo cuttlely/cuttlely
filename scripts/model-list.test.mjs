@@ -85,6 +85,27 @@ describe('model list source', () => {
 describe('model list shape', () => {
     it('accepts the bundled models.json', () => assert.equal(isModelList(BUNDLED), true))
 
+    for (const [name, id, inputCost, outputCost, geos] of [
+        ['chatAnthropic', 'claude-opus-5-6', 4e-6, 2e-5],
+        ['chatAnthropic', 'claude-sonnet-5-6', 2e-6, 1e-5],
+        ['awsChatBedrock', 'anthropic.claude-opus-5-6', 4e-6, 2e-5, ['us', 'global']],
+        ['awsChatBedrock', 'anthropic.claude-sonnet-5-6', 2e-6, 1e-5, ['us', 'in', 'global']],
+        ['chatGoogleVertexAI', 'claude-opus-5-6', 4e-6, 2e-5],
+        ['chatGoogleVertexAI', 'claude-sonnet-5-6', 2e-6, 1e-5],
+        ['chatOpenRouter', 'anthropic/claude-opus-5.6', 4e-6, 2e-5],
+        ['chatOpenRouter', 'anthropic/claude-sonnet-5.6', 2e-6, 1e-5],
+        ['chatCometAPI', 'claude-opus-5-6', 3.2e-6, 1.6e-5],
+        ['chatCometAPI', 'claude-sonnet-5-6', 1.6e-6, 8e-6]
+    ]) {
+        it(`December 28: ${name} offers ${id} at its published rates`, () => {
+            const model = BUNDLED.chat.find((entry) => entry.name === name).models.find((entry) => entry.name === id)
+            assert.ok(model, `${name}: ${id} is missing`)
+            assert.equal(model.input_cost, inputCost)
+            assert.equal(model.output_cost, outputCost)
+            if (geos) assert.deepEqual(model.inference_profile_geos, geos)
+        })
+    }
+
     for (const [node, retired] of [
         ['chatGoogleVertexAI', 'claude-sonnet-4-5@20250929'],
         ['chatAlibabaTongyi', 'qwen-turbo']
