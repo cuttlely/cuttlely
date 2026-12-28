@@ -13,7 +13,7 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Changed
 
--   Refresh the bundled model catalog for December 28, 2026: add Claude Opus 5.6 and Claude Sonnet 5.6 to the Anthropic, Amazon Bedrock, Vertex AI, OpenRouter and CometAPI lists, and show Adaptive Thinking for Claude Opus 5.6, Claude Sonnet 5.6 and Claude Fable 5.2 in the Anthropic chat node. Always-on thinking models (Claude Fable 5, Fable 5.1, Fable 5.2, Opus 5.5, Opus 5.6, Sonnet 5.5 and Sonnet 5.6) use adaptive thinking by default and ignore saved manual thinking budgets; explicit effort still requires Adaptive Thinking to be enabled.
+-   Refresh the bundled model catalog for December 28, 2026: add Claude Opus 5.6 and Claude Sonnet 5.6 to the Anthropic, Amazon Bedrock, Vertex AI, OpenRouter and CometAPI lists, update the OpenRouter prices for `deepseek/deepseek-v4.1-flash`, `deepseek/deepseek-v4-pro-0813`, `moonshotai/kimi-k3` and `z-ai/glm-5.3` to the public OpenRouter model API, and show Adaptive Thinking for Claude Opus 5.6, Claude Sonnet 5.6 and Claude Fable 5.2 in the Anthropic chat node. Always-on thinking models (Claude Fable 5, Fable 5.1, Fable 5.2, Opus 5.5, Opus 5.6, Sonnet 5.5 and Sonnet 5.6) use adaptive thinking by default and ignore saved manual thinking budgets; explicit effort still requires Adaptive Thinking to be enabled.
 
 ### Fixed
 
