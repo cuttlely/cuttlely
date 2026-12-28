@@ -285,3 +285,49 @@ test('ZZ-TEST- numeric fraction zeros keep canonical output', () => {
     ])
         assert.deepEqual(validateArgs(e, { Value }), [expected])
 })
+test('range comparison proofs accept only complete typed operands and identity parameter casts', async () => {
+    const { paramComparisons, compareParamValues } = await import('./pinned-query.mjs')
+    const classify = (condition, type = 'date') =>
+        paramComparisons({ sql: `SELECT amount FROM synthetic_days WHERE ${condition} LIMIT 100`, params: [{ name: 'p', type }] }).get('p')
+    for (const operand of ['day::date', 'CAST(day AS date)', "date_trunc('day', day)::date", "(day AT TIME ZONE 'UTC')::date"]) {
+        for (const param of [':p', ':p::date', 'CAST(:p AS date)']) {
+            assert.deepEqual(
+                classify(`${operand} >= ${param}`),
+                { bound: 'lower-inclusive', operandType: 'date', dayOperand: true },
+                `${operand} >= ${param}`
+            )
+            assert.equal(classify(`${operand} <= ${param}`).bound, 'upper-inclusive')
+            assert.equal(classify(`${param} > ${operand}`).bound, 'upper-exclusive')
+        }
+    }
+    for (const condition of [
+        'day < :p + 1',
+        'NOT (day::date < :p)',
+        'NOT ((day::date < :p))',
+        'day::date NOT BETWEEN :p AND :p',
+        'day::date BETWEEN SYMMETRIC :p AND :p',
+        'day::date < :p::timestamp',
+        'day::date < :p::date::date',
+        'day::date < CAST(:p AS timestamp)',
+        'day::date < coalesce(:p, day)',
+        'day::date::text < :p',
+        '(day::date + 1) < :p',
+        'DATE(day) < :p',
+        ':p IS NULL',
+        'CASE WHEN day::date < :p THEN true ELSE false END',
+        'day::date < :p OR day::date <= :p'
+    ]) {
+        assert.equal(classify(condition).bound, 'unsupported', condition)
+    }
+    for (const operand of ['day', 'day::text'])
+        assert.deepEqual(classify(`${operand} <= :p`), { bound: 'upper-inclusive', operandType: null, dayOperand: false })
+    for (const cast of [':p::date', 'CAST(:p AS date)', ':p::timestamp', ':p::timestamptz(0)', ':p::timestamp with time zone', ':p::text'])
+        assert.equal(classify(`day::timestamptz < ${cast}`, 'timestamptz').bound, 'unsupported', cast)
+    assert.deepEqual(classify("day::date < :p /* :p */ AND note = 'literal :p'"), {
+        bound: 'upper-exclusive',
+        operandType: 'date',
+        dayOperand: true
+    })
+    assert.equal(compareParamValues('timestamp', '2026-12-31T00:00', '2026-12-31T00:00:00'), 0)
+    assert.equal(compareParamValues('timestamptz', '2026-12-31T23:00:00.000001Z', '2027-01-01T00:00:00+01:00'), 1)
+})

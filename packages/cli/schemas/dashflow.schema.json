@@ -1491,6 +1491,237 @@
                     "minItems": 0,
                     "maxItems": 72
                 },
+                "filters": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "id": {
+                                "type": "string",
+                                "pattern": "\\S",
+                                "maxLength": 80,
+                                "not": {
+                                    "enum": ["__proto__", "constructor", "prototype"]
+                                }
+                            },
+                            "label": {
+                                "type": "string",
+                                "pattern": "\\S",
+                                "maxLength": 80
+                            },
+                            "scope": {
+                                "enum": ["dashboard", "card"]
+                            },
+                            "control": {
+                                "enum": ["value", "date-range"]
+                            },
+                            "targets": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "cardId": {
+                                            "type": "string",
+                                            "pattern": "\\S",
+                                            "maxLength": 80
+                                        },
+                                        "param": {
+                                            "type": "string",
+                                            "pattern": "\\S",
+                                            "maxLength": 160,
+                                            "not": {
+                                                "enum": ["__proto__", "constructor", "prototype"]
+                                            }
+                                        },
+                                        "endParam": {
+                                            "type": "string",
+                                            "pattern": "\\S",
+                                            "maxLength": 160,
+                                            "not": {
+                                                "enum": ["__proto__", "constructor", "prototype"]
+                                            }
+                                        }
+                                    },
+                                    "required": ["cardId", "param"],
+                                    "additionalProperties": false
+                                },
+                                "minItems": 1,
+                                "maxItems": 72
+                            },
+                            "options": {
+                                "type": "array",
+                                "items": {
+                                    "anyOf": [
+                                        {
+                                            "type": "string",
+                                            "maxLength": 2000
+                                        },
+                                        {
+                                            "type": "number"
+                                        },
+                                        {
+                                            "type": "boolean"
+                                        }
+                                    ]
+                                },
+                                "minItems": 0,
+                                "maxItems": 100
+                            },
+                            "timeZone": {
+                                "type": "string",
+                                "pattern": "\\S",
+                                "maxLength": 100
+                            },
+                            "dependsOn": {
+                                "type": "string",
+                                "pattern": "\\S",
+                                "maxLength": 80,
+                                "not": {
+                                    "enum": ["__proto__", "constructor", "prototype"]
+                                }
+                            }
+                        },
+                        "required": ["id", "label", "scope", "control", "targets"],
+                        "additionalProperties": false,
+                        "allOf": [
+                            {
+                                "if": {
+                                    "properties": {
+                                        "scope": {
+                                            "const": "card"
+                                        }
+                                    }
+                                },
+                                "then": {
+                                    "properties": {
+                                        "targets": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "cardId": {
+                                                        "type": "string",
+                                                        "pattern": "\\S",
+                                                        "maxLength": 80
+                                                    },
+                                                    "param": {
+                                                        "type": "string",
+                                                        "pattern": "\\S",
+                                                        "maxLength": 160,
+                                                        "not": {
+                                                            "enum": ["__proto__", "constructor", "prototype"]
+                                                        }
+                                                    },
+                                                    "endParam": {
+                                                        "type": "string",
+                                                        "pattern": "\\S",
+                                                        "maxLength": 160,
+                                                        "not": {
+                                                            "enum": ["__proto__", "constructor", "prototype"]
+                                                        }
+                                                    }
+                                                },
+                                                "required": ["cardId", "param"],
+                                                "additionalProperties": false
+                                            },
+                                            "minItems": 1,
+                                            "maxItems": 1
+                                        }
+                                    }
+                                }
+                            },
+                            {
+                                "if": {
+                                    "properties": {
+                                        "control": {
+                                            "const": "date-range"
+                                        }
+                                    }
+                                },
+                                "then": {
+                                    "properties": {
+                                        "options": false,
+                                        "targets": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "cardId": {
+                                                        "type": "string",
+                                                        "pattern": "\\S",
+                                                        "maxLength": 80
+                                                    },
+                                                    "param": {
+                                                        "type": "string",
+                                                        "pattern": "\\S",
+                                                        "maxLength": 160,
+                                                        "not": {
+                                                            "enum": ["__proto__", "constructor", "prototype"]
+                                                        }
+                                                    },
+                                                    "endParam": {
+                                                        "type": "string",
+                                                        "pattern": "\\S",
+                                                        "maxLength": 160,
+                                                        "not": {
+                                                            "enum": ["__proto__", "constructor", "prototype"]
+                                                        }
+                                                    }
+                                                },
+                                                "required": ["cardId", "param", "endParam"],
+                                                "additionalProperties": false
+                                            },
+                                            "minItems": 1,
+                                            "maxItems": 72
+                                        }
+                                    }
+                                }
+                            },
+                            {
+                                "if": {
+                                    "properties": {
+                                        "control": {
+                                            "const": "value"
+                                        }
+                                    }
+                                },
+                                "then": {
+                                    "properties": {
+                                        "timeZone": false,
+                                        "targets": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "cardId": {
+                                                        "type": "string",
+                                                        "pattern": "\\S",
+                                                        "maxLength": 80
+                                                    },
+                                                    "param": {
+                                                        "type": "string",
+                                                        "pattern": "\\S",
+                                                        "maxLength": 160,
+                                                        "not": {
+                                                            "enum": ["__proto__", "constructor", "prototype"]
+                                                        }
+                                                    },
+                                                    "endParam": false
+                                                },
+                                                "required": ["cardId", "param"],
+                                                "additionalProperties": false
+                                            },
+                                            "minItems": 1,
+                                            "maxItems": 72
+                                        }
+                                    }
+                                }
+                            }
+                        ]
+                    },
+                    "minItems": 0,
+                    "maxItems": 12
+                },
                 "blocks": {
                     "type": "array",
                     "items": {

@@ -4,7 +4,7 @@ import { contextFor, loadHarness } from '../harnesses'
 // exact binding, credential, signature, parameter schema and read-only limits.
 export function dashboardReader(mod: any, record: any) {
     let context: ReturnType<typeof contextFor> | undefined
-    return async (item: any, params: any, fences: Record<string, unknown> = {}) => {
+    return async (item: any, params: any, { signal, ...fences }: { signal?: AbortSignal } & Record<string, unknown> = {}) => {
         const bridge = await loadHarness('bridge.mjs')
         const ctx = await (context ??= contextFor(record))
         let fields: unknown
@@ -14,13 +14,18 @@ export function dashboardReader(mod: any, record: any) {
             harness: record,
             bindingIndex: item.bindingIndex,
             ...fences,
-            ...(inspect
+            ...(inspect || signal
                 ? {
                       flowOptions: {
                           ...ctx.flowOptions,
-                          captureDashflowColumns: (columns: unknown) => {
-                              fields = columns
-                          }
+                          ...(signal ? { dashflowSignal: signal } : {}),
+                          ...(inspect
+                              ? {
+                                    captureDashflowColumns: (columns: unknown) => {
+                                        fields = columns
+                                    }
+                                }
+                              : {})
                       }
                   }
                 : {})
@@ -57,15 +62,23 @@ export function designReader(mod: any, record: any) {
     }
 }
 
-export async function resolveBindings(mod: any, record: any, definition: any, items: any[], read: ReturnType<typeof designReader>) {
+export async function resolveBindings(
+    mod: any,
+    record: any,
+    definition: any,
+    items: any[],
+    read: ReturnType<typeof designReader>,
+    { skipColumnDiscovery = false } = {}
+) {
     const pending = new Map<string, any>()
     for (const card of definition.cards) {
         for (const ref of [card, card.lookup].filter(Boolean)) {
             const item = items.find((i) => i.key === ref.source)
             if (!item || item.hash !== ref.hash) throw new mod.DashFlowError('The tested source changed. Select it again.', 409)
+            if (skipColumnDiscovery) mod.checkSourceArguments(item, ref.params)
             if (!item.columns.length) {
-                mod.checkSourceArguments(item, ref.params)
-                pending.set(JSON.stringify([item.key, ref.params]), { item, params: ref.params })
+                if (!skipColumnDiscovery) mod.checkSourceArguments(item, ref.params)
+                if (!skipColumnDiscovery) pending.set(JSON.stringify([item.key, ref.params]), { item, params: ref.params })
             }
         }
     }

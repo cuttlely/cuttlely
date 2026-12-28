@@ -196,3 +196,41 @@ it('preserves card drilldown in portable dashboard definitions', () => {
     expect(exported.cards[0].drilldown).toEqual(drilldown)
     expect(portableBindings(exported)).toBeNull()
 })
+
+const filters = [
+    {
+        id: 'dates',
+        label: 'Dates',
+        scope: 'dashboard',
+        control: 'date-range',
+        targets: [{ cardId: 'sales', param: 'start_date', endParam: 'end_date' }]
+    },
+    { id: 'area', label: 'Area', scope: 'card', control: 'value', targets: [{ cardId: 'sales', param: 'area' }], options: ['ALL', 'EMEA'] }
+]
+it('keeps filter definitions across JSON and staging, refuses lossy templates, and permits explicit removal', () => {
+    const def = { ...native, filters }
+    expect(portableDefinition(def).filters).toEqual(filters)
+    expect(parseDashboard(JSON.stringify(def)).filters).toEqual(filters)
+    expect(portableBindings(def)).toBeNull()
+    const staged = stageDefinition(
+        { ...def, cards: [{ ...card, title: 'New title' }] },
+        { ...def, visibility: 'team', audience, intervalSeconds: 604800, allowPublicCsvExport: true },
+        true
+    )
+    expect(staged.filters).toEqual(filters)
+    expect(staged.cards[0].title).toBe('New title')
+    expect(staged).toMatchObject({ audience, intervalSeconds: 604800, allowPublicCsvExport: true, visibility: 'team' })
+    expect(stageDefinition(native, def, true)).not.toHaveProperty('filters')
+    expect(stageDefinition({ ...native, filters: [] }, def, true).filters).toEqual([])
+})
+it.each([
+    [{ ...filters[0], endBoundary: 'exclusive' }],
+    [{ ...filters[0], scope: 'page' }],
+    [{ ...filters[0], targets: [] }],
+    [{ ...filters[0], targets: [{ cardId: 'sales', param: 1 }] }],
+    Array.from({ length: 13 }, (_, i) => ({ ...filters[0], id: 'f' + i })),
+    [{ ...filters[0], targets: [{ cardId: 'absent', param: 'day' }] }]
+])('refuses malformed filter designs before a request (%j)', (...args) => {
+    const value = args.length === 1 ? args[0] : args
+    expect(() => parseDashboard(JSON.stringify({ ...native, filters: value }))).toThrow()
+})

@@ -188,6 +188,35 @@ const linkItem = object(
     },
     ['label', 'url']
 )
+const filter = object(
+    {
+        id: { ...text(80), not: field.not },
+        label: text(80),
+        scope: choice('dashboard', 'card'),
+        control: choice('value', 'date-range'),
+        targets: list(object({ cardId: text(80), param: field, endParam: field }, ['cardId', 'param']), 72, 1),
+        options: list({ anyOf: [{ type: 'string', maxLength: 2000 }, { type: 'number' }, { type: 'boolean' }] }, 100),
+        timeZone: text(100),
+        dependsOn: { ...text(80), not: field.not }
+    },
+    ['id', 'label', 'scope', 'control', 'targets']
+)
+filter.allOf = [
+    { if: { properties: { scope: { const: 'card' } } }, then: { properties: { targets: list(filter.properties.targets.items, 1, 1) } } },
+    {
+        if: { properties: { control: { const: 'date-range' } } },
+        then: { properties: { options: false, targets: list(object({ cardId: text(80), param: field, endParam: field }), 72, 1) } }
+    },
+    {
+        if: { properties: { control: { const: 'value' } } },
+        then: {
+            properties: {
+                timeZone: false,
+                targets: list(object({ cardId: text(80), param: field, endParam: false }, ['cardId', 'param']), 72, 1)
+            }
+        }
+    }
+]
 const dashboard = object(
     {
         title,
@@ -202,6 +231,7 @@ const dashboard = object(
         links: list(linkItem, 8),
         refreshOnOpenSeconds: { const: 0 },
         cards: list(cardSchema(true), 72),
+        filters: list(filter, 12),
         blocks: list(block, 48)
     },
     ['title', 'harness', 'intervalSeconds', 'cards']
@@ -269,7 +299,9 @@ function shape(rule, value, path, issues) {
             for (const other of others)
                 if (!Object.hasOwn(value, other)) issues.push({ path: at(other), message: 'Set width and height together.' })
     }
-    for (const branch of rule.allOf || []) if (value.kind === branch.if.properties.kind.const) shape(branch.then, value, path, issues)
+    for (const branch of rule.allOf || [])
+        if (Object.entries(branch.if.properties).every(([key, condition]) => value[key] === condition.const))
+            shape(branch.then, value, path, issues)
 }
 
 function validDate(value) {
@@ -427,6 +459,45 @@ export function validate(value) {
     }
     if (selected === dashboard) {
         const cardById = new Map(doc.cards.map((card) => [card.id, card.kind]))
+        const filterIds = new Set(),
+            covered = new Set()
+        for (const [index, f] of (doc.filters || []).entries()) {
+            const path = `filters[${index}]`
+            if (filterIds.has(f.id)) issue(path + '.id', 'Use a unique filter ID.')
+            filterIds.add(f.id)
+            if (f.scope === 'card' && f.targets.length !== 1) issue(path + '.targets', 'A card filter needs exactly one target.')
+            if (f.control === 'date-range' && f.options !== undefined) issue(path + '.options', 'Date ranges use source boundary choices.')
+            if (f.timeZone !== undefined) {
+                if (f.control !== 'date-range') issue(path + '.timeZone', 'Time zones apply to date ranges.')
+                try {
+                    new Intl.DateTimeFormat('en', { timeZone: f.timeZone })
+                } catch {
+                    issue(path + '.timeZone', 'Choose an IANA time zone.')
+                }
+            }
+            for (const t of f.targets) {
+                if (!cardById.has(t.cardId)) issue(path + '.targets', 'Choose a card on this dashboard.')
+                if (f.control === 'value' ? t.endParam !== undefined : !t.endParam || t.param === t.endParam)
+                    issue(path + '.targets', 'Choose the parameters for this control.')
+                for (const p of [t.param, t.endParam].filter(Boolean)) {
+                    const key = JSON.stringify([f.scope, t.cardId, p])
+                    if (covered.has(key)) issue(path + '.targets', 'Only one filter per scope may cover a card parameter.')
+                    covered.add(key)
+                }
+            }
+        }
+        for (const [index, f] of (doc.filters || []).entries()) {
+            const seen = new Set([f.id])
+            let parent = f.dependsOn
+            while (parent !== undefined) {
+                if (!filterIds.has(parent) || seen.has(parent)) {
+                    issue(`filters[${index}].dependsOn`, 'Choose an existing parent without a cycle.')
+                    break
+                }
+                seen.add(parent)
+                parent = doc.filters.find((entry) => entry.id === parent).dependsOn
+            }
+        }
         doc.cards.forEach((card, i) => {
             if (!card.drilldown) return
             const targetId = card.drilldown.cardId
@@ -455,9 +526,10 @@ export function layoutTemplate(value) {
 export function boundTemplate(value) {
     if (validate(value).length) throw new Error('Validate the dashboard before converting it.')
     if (value.template) return structuredClone(value)
-    const allowed = ['title', 'theme', 'harness', 'visibility', 'intervalSeconds', 'refreshOnOpenSeconds', 'cards']
+    const allowed = ['title', 'theme', 'harness', 'visibility', 'intervalSeconds', 'refreshOnOpenSeconds', 'cards', 'filters']
     if (
         value.format === format ||
+        value.filters?.length ||
         Object.keys(value).some((key) => !allowed.includes(key)) ||
         value.cards.some((card) => Object.keys(card).some((key) => Object.hasOwn(more, key)))
     ) {

@@ -1,3 +1,4 @@
+import { pruneFilters } from './filterSelections'
 import { PAGE, cardPosition, arrange } from './business'
 
 export const MAX_CARDS = 72
@@ -35,7 +36,8 @@ export function applyEdits(definition, edits) {
             cards[target] = card
         }
     }
-    return { ...patch, cards: cards.filter(Boolean) }
+    const next = pruneFilters({ ...definition, ...patch, cards: cards.filter(Boolean) }, definition)
+    return { ...patch, cards: next.cards, ...(next.filters ? { filters: next.filters } : {}) }
 }
 
 export const chooseSource = (sources) => sources.find((s) => s.isDefault)?.name || (sources.length === 1 ? sources[0].name : '')
@@ -112,11 +114,14 @@ export function addVerified(draft, result, slot, page, uuid = () => crypto.rando
     const placed = !slot && !draft.cards.length && !draft.blocks?.length ? arrange(added, page) : added
     const initial = !draft.cards.length && draft.title === 'Untitled dashboard'
     return {
-        definition: {
-            ...draft,
-            ...(initial ? { title: slot ? added[0].title : result.definition.title } : {}),
-            cards: previous ? draft.cards.map((c) => (c === previous ? added[0] : c)) : [...rest, ...placed]
-        },
+        definition: pruneFilters(
+            {
+                ...draft,
+                ...(initial ? { title: slot ? added[0].title : result.definition.title } : {}),
+                cards: previous ? draft.cards.map((c) => (c === previous ? added[0] : c)) : [...rest, ...placed]
+            },
+            draft
+        ),
         samples,
         skipped
     }

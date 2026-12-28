@@ -1,3 +1,7 @@
+import FilterBar from './FilterBar'
+import FilterEditor from './FilterEditor'
+import useFilteredView from './useFilteredView'
+import { cardView, resolveCardSnapshot, pruneFilters, selectionLabels } from './filterSelections'
 import SourcePicker from './SourcePicker'
 import ParamControls from './ParamControls'
 import FieldSelect, { TableFields } from './FieldSelect'
@@ -113,6 +117,7 @@ function Tile({ data }) {
 }
 Tile.propTypes = { data: PropTypes.object }
 const nodeTypes = { tile: Tile }
+const noFilterDescriptors = []
 const ignore = () => {}
 const url = (id) => (id ? '/dashflows/' + encodeURIComponent(id) : '/dashflows')
 const typeOptions = { ...themes, light: 'Light', dark: 'Dark', office: 'Office', 'high-visibility': 'High visibility' }
@@ -206,6 +211,21 @@ export default function VisualStudio(props) {
     const [brief, showBrief] = useState(false)
     const [evidence, inspect] = useState(null)
     const [filters, filter] = useState({})
+    const filteredView = useFilteredView({
+        client,
+        id: record?.id,
+        publicationId: record?.publicationId,
+        snapshot: record?.snapshot?.id,
+        descriptors: published && !publicLink ? record?.filterDescriptors || noFilterDescriptors : noFilterDescriptors,
+        enabled: published && !publicLink
+    })
+    const viewState = filteredView.state
+    useEffect(() => {
+        inspect(null)
+    }, [viewState.appliedGeneration, viewState.resetKey, viewState.terminal])
+    useEffect(() => {
+        inspect((prev) => (prev ? { ...prev, view: cardView(prev.card, viewState) } : null))
+    }, [viewState])
     const [page, go] = useState(pageOf(draft.cards[0] || {}))
     const [preferences, configure] = useState(null)
     const [status, notify] = useState('')
@@ -287,7 +307,8 @@ export default function VisualStudio(props) {
     const blocked = !!busy || !!phase || dirty
     const noRoom = draft.cards.filter((c) => pageOf(c) === page).length >= MAX_CARDS_PER_PAGE || draft.cards.length >= MAX_CARDS
     const allSources = draft.cards.length > 0
-    const display = (card) => {
+    const display = (card) => resolveCardSnapshot(card, baseDisplay(card), viewState)
+    const baseDisplay = (card) => {
         const value = cache.current.get(card.id)
         return sameBinding(value?.card, card) ? value.item : null
     }
@@ -351,6 +372,7 @@ export default function VisualStudio(props) {
         filter({})
     }
     function update(next) {
+        next = pruneFilters(next, draftRef.current)
         draftRef.current = next
         reply.clear()
         change(next)
@@ -677,8 +699,16 @@ export default function VisualStudio(props) {
     })
     const hasTableCards = useMemo(() => draft.cards.some((c) => c.kind === 'table'), [draft.cards])
     const detectedFacets = useMemo(
-        () => (!editing && hasTableCards ? detectGlobalFacets(draft.cards, record?.snapshot) : []),
-        [editing, hasTableCards, draft.cards, record]
+        () =>
+            !editing && hasTableCards
+                ? detectGlobalFacets(
+                      draft.cards,
+                      record?.snapshot ? { ...record.snapshot, cards: draft.cards.map((card) => display(card)).filter(Boolean) } : null
+                  )
+                : [],
+        // display reads the base cache and the applied interactive state.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [editing, hasTableCards, draft.cards, record, viewState]
     )
     const globalFilterState = useMemo(() => ({ query: globalQuery, facets: globalFacets }), [globalQuery, globalFacets])
     const globalFilterActive = !editing && hasActiveGlobalFilter(globalFilterState)
@@ -733,7 +763,7 @@ export default function VisualStudio(props) {
                 : { matchedRows: 0, totalRows: 0 },
         // display() reads the snapshot cache keyed by record.snapshot / record.definition.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [globalFilterActive, draft.cards, globalFilterState, filters, record?.snapshot, record?.definition]
+        [globalFilterActive, draft.cards, globalFilterState, filters, record?.snapshot, record?.definition, viewState]
     )
     const detailSnapshots = useMemo(() => {
         if (!evidence || displayOnly) return null
@@ -747,7 +777,17 @@ export default function VisualStudio(props) {
         return map
         // display() reads the snapshot cache keyed by record.snapshot / record.definition.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [evidence, displayOnly, draft.cards, filters, globalFilterActive, globalFilterState, record?.snapshot, record?.definition])
+    }, [
+        evidence,
+        displayOnly,
+        draft.cards,
+        filters,
+        globalFilterActive,
+        globalFilterState,
+        record?.snapshot,
+        record?.definition,
+        viewState
+    ])
     const nodes = items.map((card) => {
         const isCard = !!chartLabels[card.kind]
         const baseSnapshot = isCard ? filterCardSnapshot(card, display(card), filters[card.filterField]) : null
@@ -760,14 +800,30 @@ export default function VisualStudio(props) {
                   snapshot,
                   displayOnly,
                   sample: samples[card.id],
-                  exportRows: canExportCard ? () => void exportCardCsv(card) : null,
+                  view: cardView(card, viewState),
+                  defaultFilterLabels:
+                      cardView(card, viewState).state === 'default' && record?.filterDescriptors
+                          ? selectionLabels(card.id, record.filterDescriptors, {
+                                selections: {},
+                                cardOverrides: {}
+                            })
+                          : undefined,
+                  filterControls:
+                      published && !publicLink && record?.filterDescriptors ? (
+                          <FilterBar controller={filteredView} cards={draft.cards} cardId={card.id} />
+                      ) : null,
+                  retryFilters: filteredView.retry,
+                  exportDisabled: canExportCard && cardView(card, viewState).state !== 'default',
+                  exportRows: canExportCard && cardView(card, viewState).state === 'default' ? () => void exportCardCsv(card) : null,
                   exportFiltered:
-                      canExportCard && globalFilterActive && card.kind === 'table'
+                      canExportCard && cardView(card, viewState).state === 'default' && globalFilterActive && card.kind === 'table'
                           ? (filteredRows, cols) => downloadCsv(rowsToCsv(filteredRows, cols), card.title + '-filtered')
                           : null,
                   inspect: displayOnly
                       ? ignore
                       : (card, snapshot, row) => {
+                            card = { ...card, scope: snapshot.source?.scope ?? card.scope }
+                            const view = cardView(card, viewState)
                             // An aggregated bar passes its first source row plus every contributing row, so the evidence explains the total.
                             const aggregated = Boolean(row && typeof row === 'object' && Array.isArray(row.indexes))
                             const index = aggregated ? row.index : row
@@ -777,12 +833,13 @@ export default function VisualStudio(props) {
                                 inspect({
                                     card,
                                     snapshot,
+                                    view,
                                     row: index,
                                     aggregate: { indexes: row.indexes, summed: Boolean(row.summed), value: row.value }
                                 })
                                 return
                             }
-                            inspect({ card, snapshot, row })
+                            inspect({ card, snapshot, row, view })
                         },
                   ...(editing && !busy
                       ? {
@@ -1145,6 +1202,23 @@ export default function VisualStudio(props) {
                 )}
             </div>
             <nav className='vs-pages' aria-label='Dashboard controls and pages'>
+                {published && !publicLink && (
+                    <FilterBar
+                        controller={filteredView}
+                        cards={draft.cards}
+                        onReload={() => {
+                            void client
+                                .get(url(record.id) + '/published')
+                                .then(({ data }) => state.adoptSaved(data))
+                                .catch((e) => fail(explain(e)))
+                        }}
+                    />
+                )}
+                {record?.published && (
+                    <small>
+                        {record.publicationInteractive || record.publicationId ? 'Interactive publication' : 'Frozen publication'}
+                    </small>
+                )}
                 <div className='vs-toolbar-row'>
                     <div className='vs-toolbar-left'>
                         {editing && (
@@ -1611,10 +1685,27 @@ export default function VisualStudio(props) {
                         </form>
                     )}
                 </div>
-                {editing && panel === 'share' && record && (
-                    <StudioShare {...{ client, canShare, record, setRecord, adoptPublished, ready }} onClose={() => open('')} />
+                {editing && panel === 'filters' && (
+                    <FilterEditor
+                        client={client}
+                        record={record}
+                        definition={draft}
+                        dirty={dirty || staging.stagedData.size > 0}
+                        saving={!!phase || working}
+                        onChange={update}
+                        onSaved={state.adoptSaved}
+                        onClose={() => open('')}
+                        Card={Card}
+                    />
                 )}
-                {editing && panel && panel !== 'share' && (panel !== 'inspect' || active) && (
+                {editing && panel === 'share' && record && (
+                    <StudioShare
+                        {...{ client, canShare, record, setRecord, adoptPublished, ready }}
+                        onRefresh={state.refresh}
+                        onClose={() => open('')}
+                    />
+                )}
+                {editing && panel && panel !== 'share' && panel !== 'filters' && (panel !== 'inspect' || active) && (
                     <aside className='vs-panel' ref={panelRef}>
                         <header>
                             {
@@ -1697,6 +1788,11 @@ export default function VisualStudio(props) {
                                 )}
                                 <a href='/dashflows?advanced=1'>Use a spreadsheet or import</a>
                             </>
+                        )}
+                        {panel === 'settings' && (
+                            <button onClick={() => open('filters')} disabled={draft.harness?.startsWith('upload:')}>
+                                Dashboard filters
+                            </button>
                         )}
                         {panel === 'settings' && (
                             <>

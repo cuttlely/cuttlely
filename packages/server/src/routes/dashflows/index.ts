@@ -19,7 +19,9 @@ import {
     startDashboardRefresh
 } from '../../services/dashflows'
 import { dashFlowsEnabled } from '../../services/dashflows/enabled'
-import harnessesService from '../../services/harnesses'
+import harnessesService, { loadHarness } from '../../services/harnesses'
+import { resolveCardSources } from '../../services/dashflows/sourceResolution'
+import { filteredView, saveFilterDefaults } from '../../services/dashflows/filteredView'
 import { privateDashboardEvidence } from '../../services/harnesses/pinLineage'
 import { AppError } from '../../errors/appError'
 import { publishedCardCsv } from '../../services/dashflows/export'
@@ -40,6 +42,16 @@ import { guideFields, guideQuery, checkedSummary } from '../../services/dashflow
 import { dashFlowsBusy } from '../../services/dashflows/busy'
 
 const router = express.Router()
+router.use(async (_req, res, next) => {
+    try {
+        const mod = await runtime(),
+            json = res.json.bind(res)
+        res.json = (body) => json(typeof mod.externalDashflowPayload === 'function' ? mod.externalDashflowPayload(body) : body)
+        next()
+    } catch (error) {
+        next(error)
+    }
+})
 // Team links require an interactive session; a harness API key cannot enumerate snapshots.
 router.use((req, res, next) => {
     res.setHeader('Cache-Control', 'no-store')
@@ -61,7 +73,9 @@ const action =
             if (req.params.id) {
                 // Published snapshots have their own reader policy. The private draft remains owner-only.
                 const publicationRead =
-                    req.method === 'GET' && !req.user?.apiKeyId && ['/:id/published', '/:id/cards/:cardId/export'].includes(req.route.path)
+                    !req.user?.apiKeyId &&
+                    ((req.method === 'GET' && ['/:id/published', '/:id/cards/:cardId/export'].includes(req.route.path)) ||
+                        (req.method === 'POST' && req.route.path === '/:id/view'))
                 if (!publicationRead)
                     await (await runtime()).dashStore().assertVisible(req.params.id, ws, req.user?.apiKeyId ? null : req.user?.id)
             }
@@ -70,7 +84,12 @@ const action =
             // A writer waiting behind the boot-time copy of dashflows.sqlite gets a retryable conflict, never a 503.
             if (dashFlowsBusy(error)) return next(new AppError(409, 'Dash Flows is busy. Try again.'))
             const mod = await runtime()
-            next(error instanceof mod.DashFlowError ? new AppError((error as any).status, (error as Error).message) : error)
+            if (error instanceof mod.DashFlowError) {
+                const mapped = new AppError((error as any).status, (error as Error).message)
+                if (Array.isArray((error as any).problems)) mapped.problems = (error as any).problems
+                return next(mapped)
+            }
+            next(error)
         }
     }
 router.get(
@@ -383,6 +402,38 @@ router.post(
     })
 )
 router.post('/:id/accounts/:accountId/report', edit, harnessRunRateLimit('start', 3), bearerDashboardReport)
+const viewLimit = harnessRunRateLimit('start', 12)
+const refreshViewLimit = harnessRunRateLimit('start', 3)
+for (const draft of [false, true]) {
+    router.post(
+        draft ? '/:id/draft-view' : '/:id/view',
+        draft ? edit : view,
+        (req, _res, next) => (req.user?.apiKeyId ? next(new AppError(403, 'Sign in to filter this dashboard.')) : next()),
+        (req, res, next) => (req.body?.refresh === true ? refreshViewLimit : viewLimit)(req, res, next),
+        action(async (req, res, ws) => {
+            const controller = new AbortController()
+            const onClose = () => {
+                if (!res.writableEnded) controller.abort()
+            }
+            const cleanup = () => {
+                res.off('close', onClose)
+                res.off('finish', cleanup)
+            }
+            res.on('close', onClose)
+            res.on('finish', cleanup)
+            try {
+                return res.json(await filteredView(req, ws, { signal: controller.signal, draft }))
+            } finally {
+                cleanup()
+            }
+        })
+    )
+}
+router.post(
+    '/:id/filters/save-defaults',
+    edit,
+    action(async (req, res, ws) => res.json(await saveFilterDefaults(req, ws)))
+)
 router.get('/:id/reports/:runId', view, harnessRunRateLimit('read'), bearerDashboardResult)
 router.get(
     '/:id/published',
@@ -540,14 +591,95 @@ router.post(
         }
         if (req.body.allowPublicCsvExport !== undefined && typeof req.body.allowPublicCsvExport !== 'boolean')
             throw new AppError(400, 'Invalid public CSV export setting.')
+        let interactiveOptions = {}
+        if (req.body.interactive !== undefined) {
+            if (req.body.public === true) throw new AppError(400, 'Interactive filters need a signed-in team publication.')
+            const store = mod.dashStore(),
+                draft = await store.get(req.params.id, ws)
+            const definition = draft.definition,
+                snapshot = draft.snapshot
+            const interactive = mod.validateInteractiveOption(req.body.interactive, definition)
+            if (!snapshot) throw new AppError(409, 'Refresh the saved draft before publishing.')
+            const resolution = await resolveCardSources(definition.harness, ws, {
+                mode: 'metadata',
+                actor: req.user?.id,
+                cards: definition.cards,
+                strictWorkspace: true
+            })
+            if (resolution.kind !== 'harness') throw new AppError(422, 'Filters need a tested harness source.')
+            const { items, connectionFingerprints } = resolution
+            const changed = () =>
+                new AppError(
+                    409,
+                    'A tested source changed since this dashboard was refreshed. Select the source again, refresh, then publish.'
+                )
+            for (const card of definition.cards)
+                for (const ref of [card, card.lookup].filter(Boolean)) {
+                    if (items.find((i: any) => i.key === ref.source)?.hash !== ref.hash) throw changed()
+                }
+            const connections = await store.snapshotConnections(req.params.id, ws)
+            if (connections.snapshot !== snapshot.id) throw new AppError(409, 'Refresh the saved draft before publishing.')
+            for (const card of definition.cards) {
+                const data = snapshot.cards.find((c: any) => c.cardId === card.id)
+                if (data?.source?.hash !== card.hash || (card.lookup && data.source.lookup?.hash !== card.lookup.hash)) throw changed()
+                for (const [ref, slot] of [
+                    [card, 'source'],
+                    [card.lookup, 'lookup']
+                ] as const) {
+                    if (!ref) continue
+                    const item = items.find((i: any) => i.key === ref.source)!
+                    const current = connectionFingerprints.get(`${item.specialist}:${item.bindingIndex}`)
+                    if (!current || connections.cards[card.id]?.[slot] !== current)
+                        throw new AppError(
+                            422,
+                            'Dashboard snapshot was refreshed against a different connection; refresh the dashboard before publishing interactively'
+                        )
+                }
+            }
+            const checked = {
+                ...definition,
+                cards: definition.cards.filter((c: any) =>
+                    [c, c.lookup].filter(Boolean).every((r: any) => items.find((i: any) => i.key === r.source)?.columns?.length)
+                )
+            }
+            const problems = [...mod.validateBindings(checked, items, { filters: false }), ...mod.validateFilters(definition, items)]
+            if (problems.length) {
+                const error = new AppError(422, 'Check the dashboard filters.')
+                error.problems = problems
+                throw error
+            }
+            const filterDescriptors = mod.resolveFilterDescriptors(definition, interactive.filters, items)
+            const query = await loadHarness('./runtime/pinned-query.mjs')
+            for (const filter of definition.filters.filter((f: any) => interactive.filters.includes(f.id)))
+                for (const target of filter.targets) {
+                    const card = definition.cards.find((c: any) => c.id === target.cardId)
+                    const item = items.find((i: any) => i.key === card.source)!
+                    const values = query.collectParamProblems(item.params, card.params).values
+                    const saved = snapshot.cards.find((c: any) => c.cardId === card.id).source.params || {}
+                    const recorded = query.collectParamProblems(
+                        item.params,
+                        Object.fromEntries(item.params.map((p: any) => [p.name, saved[p.name] ?? null]))
+                    )
+                    if (recorded.problems.length) throw changed()
+                    for (const name of [target.param, target.endParam].filter(Boolean))
+                        if ((values.get(name) ?? null) !== (recorded.values.get(name) ?? null)) throw changed()
+                }
+            interactiveOptions = { interactive, filterDescriptors, expectedSnapshot: snapshot.id }
+        }
         const row = await mod.dashStore().publish(req.params.id, ws, req.body.revision, req.body.public === true, {
             owner: req.user?.apiKeyId ? undefined : req.user?.id,
             audience,
             replaceAudience: !req.user?.apiKeyId && req.body.replaceAudience === true,
             password: req.body.password,
-            allowPublicCsvExport: req.body.public === true ? req.body.allowPublicCsvExport : false
+            allowPublicCsvExport: req.body.public === true ? req.body.allowPublicCsvExport : false,
+            ...interactiveOptions
         })
-        await auditDashboard(req, ws, req.params.id, req.body.public === true ? 'publish-public' : 'publish-team')
+        await auditDashboard(
+            req,
+            ws,
+            req.params.id,
+            req.body.public === true ? 'publish-public' : req.body.interactive !== undefined ? 'publish-team-interactive' : 'publish-team'
+        )
         return res.json(row)
     })
 )

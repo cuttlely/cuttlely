@@ -168,6 +168,16 @@ const unlockRateLimit = rateLimit({
 })
 
 const router = express.Router()
+router.use(async (_req, res, next) => {
+    try {
+        const mod = await runtime(),
+            json = res.json.bind(res)
+        res.json = (body) => json(mod.externalDashflowPayload(body))
+        next()
+    } catch (error) {
+        next(error)
+    }
+})
 router.use((_req, res, next) => {
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('X-Robots-Tag', 'noindex, nofollow')

@@ -4,6 +4,7 @@ import logger from '../../utils/logger'
 
 type DashboardAction =
     | 'publish-team'
+    | 'publish-team-interactive'
     | 'publish-public'
     | 'unpublish'
     | 'export'

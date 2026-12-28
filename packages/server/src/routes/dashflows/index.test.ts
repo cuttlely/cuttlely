@@ -1,4 +1,8 @@
 import express, { Request } from 'express'
+import fs from 'node:fs'
+import { EventEmitter } from 'node:events'
+import http from 'node:http'
+import path from 'node:path'
 import request from 'supertest'
 import { setTeamPermissionLookup } from '../../identity/rbac'
 import * as scope from '../../identity/workspaceScope'
@@ -20,6 +24,7 @@ class mockDashFlowError extends Error {
     }
 }
 const store = {
+    snapshotConnections: jest.fn(),
     designerSettings: jest.fn(),
     saveDesignerSettings: jest.fn(),
     assertVisible: jest.fn(),
@@ -44,10 +49,27 @@ const mockValidateCard = jest.fn(async () => ({
     compatibility: {}
 }))
 const mockValidateJson = jest.fn(async (body: unknown, _ws: string) => body)
+const mockFilteredView = jest.fn()
+const mockSaveDefaults = jest.fn()
+const host = Object.getPrototypeOf(process.getBuiltinModule('module')).createRequire(__filename)
+const nativeDash = host('../../../../harness/dashflows.mjs')
+const mockResolveSources = jest.fn()
+const mockResolveDescriptors = jest.fn((...args: any[]) => nativeDash.resolveFilterDescriptors(...args))
+jest.mock('../../services/dashflows/sourceResolution', () => ({ resolveCardSources: (...args: any[]) => mockResolveSources(...args) }))
+jest.mock('../../services/dashflows/filteredView', () => ({
+    filteredView: (...args: unknown[]) => mockFilteredView(...args),
+    saveFilterDefaults: (...args: unknown[]) => mockSaveDefaults(...args)
+}))
 jest.mock('../../services/dashflows', () => ({
     validateCard: (...args: unknown[]) => (mockValidateCard as Function)(...args),
     validateDashboardJson: (body: unknown, ws: string) => mockValidateJson(body, ws),
-    runtime: async () => ({ dashStore: () => store, DashFlowError: mockDashFlowError, validAudience: () => true }),
+    runtime: async () => ({
+        ...nativeDash,
+        dashStore: () => store,
+        DashFlowError: mockDashFlowError,
+        validAudience: () => true,
+        resolveFilterDescriptors: (...args: any[]) => mockResolveDescriptors(...args)
+    }),
     startDashboardRefresh: (id: string, workspace: string, preferCache: boolean) => startRefresh(id, workspace, preferCache),
     saveDashboard: jest.fn(),
     sources: jest.fn()
@@ -73,7 +95,11 @@ const mockListHarnessQueries = jest.fn(async (name: string, _ws?: string, _param
 jest.mock('../../services/dashflows/queryCatalog', () => ({
     listHarnessQueries: (name: string, ws: string, params?: unknown) => mockListHarnessQueries(name, ws, params)
 }))
-jest.mock('../../services/harnesses', () => ({ __esModule: true, default: { getHarness: jest.fn(async () => ({})) } }))
+jest.mock('../../services/harnesses', () => ({
+    __esModule: true,
+    default: { getHarness: jest.fn(async () => ({})) },
+    loadHarness: async (name: string) => host(path.resolve(__dirname, '../../../../harness', name))
+}))
 import router from '.'
 
 function app(user?: object) {
@@ -106,6 +132,27 @@ afterEach(() => setTeamPermissionLookup(null))
 afterAll(() => {
     if (previousDashFlows === undefined) delete process.env.CUTTLELY_DASH_FLOWS
     else process.env.CUTTLELY_DASH_FLOWS = previousDashFlows
+})
+it.each([true, false])('serializes a Dashflow response with an optional payload helper (available=%s)', async (available) => {
+    const mod = jest.requireMock('../../services/dashflows')
+    const runtime = await mod.runtime()
+    const payload = jest.fn((body: object) => ({ ...body, mapped: true }))
+    const mocked = jest.spyOn(mod, 'runtime').mockResolvedValueOnce({
+        ...runtime,
+        externalDashflowPayload: available ? payload : undefined
+    })
+    const json = jest.fn()
+    const res = { json }
+    const next = jest.fn()
+    try {
+        await (router as any).stack[0].handle({}, res, next)
+        expect(next).toHaveBeenCalledWith()
+        res.json({ refreshing: false })
+        expect(json).toHaveBeenCalledWith(available ? { refreshing: false, mapped: true } : { refreshing: false })
+        expect(payload).toHaveBeenCalledTimes(available ? 1 : 0)
+    } finally {
+        mocked.mockRestore()
+    }
 })
 it('refuses every Dashflows route when explicitly disabled', async () => {
     process.env.CUTTLELY_DASH_FLOWS = 'false'
@@ -508,4 +555,405 @@ it('passes source picker kind and current to the catalog service', async () => {
         kind: 'bar',
         current: 'analyst:0:totals'
     })
+})
+function directAction(routePath: string, body: any) {
+    const route = (router as any).stack.find((layer: any) => layer.route?.path === routePath && layer.route.methods.post).route
+    const req: any = Object.assign(new EventEmitter(), { method: 'POST', params: { id: 'board' }, body, user: editor, route })
+    const res: any = Object.assign(new EventEmitter(), { locals: {}, writableEnded: false, setHeader: jest.fn() })
+    res.json = jest.fn((value) => {
+        res.writableEnded = true
+        res.emit('finish')
+        return value
+    })
+    let error: any
+    const done = Promise.resolve(
+        route.stack.at(-1).handle(req, res, (e: any) => {
+            error = e
+        })
+    )
+    return { req, res, done, error: () => error }
+}
+
+it('interactive handler observes disconnects only on res and always removes its listeners', async () => {
+    for (const routePath of ['/:id/view', '/:id/draft-view']) {
+        let release!: () => void, signal!: AbortSignal
+        mockFilteredView.mockImplementationOnce(async (_req, _ws, options) => {
+            signal = options.signal
+            await new Promise<void>((r) => {
+                release = r
+            })
+            return { cards: [] }
+        })
+        const call = directAction(routePath, {})
+        while (!release) await new Promise((resolve) => setImmediate(resolve))
+        call.req.emit('end')
+        call.req.emit('close')
+        expect(signal.aborted).toBe(false)
+        call.res.emit('close')
+        expect(signal.aborted).toBe(true)
+        release()
+        await call.done
+        expect(call.res.listenerCount('close')).toBe(0)
+        expect(call.res.listenerCount('finish')).toBe(0)
+        expect(call.req.listenerCount('close')).toBe(0)
+        mockFilteredView.mockRejectedValueOnce(new AppError(422, 'Invalid selection.'))
+        const failed = directAction(routePath, {})
+        await failed.done
+        expect(failed.error().statusCode).toBe(422)
+        expect(failed.res.listenerCount('close')).toBe(0)
+        expect(failed.res.listenerCount('finish')).toBe(0)
+    }
+    expect(store.assertVisible).toHaveBeenCalledTimes(2)
+})
+
+function interactivePublishFixture() {
+    const pin = {
+        id: 'synthetic',
+        name: 'pq_synthetic',
+        version: 1,
+        testedStamp: 'synthetic',
+        sql: 'SELECT amount FROM synthetic_totals WHERE month = :month LIMIT 100',
+        params: [{ name: 'month', type: 'date', default: '2026-01-01' }],
+        testedColumns: [{ name: 'amount', type: 'numeric' }]
+    }
+    const record = {
+        name: 'synthetic',
+        specialists: [{ name: 'analyst', modules: [{ nodeName: 'postgreSQLMCP', inputs: { pinnedQueries: [pin] } }] }]
+    }
+    const items = nativeDash.catalog(record)
+    const card = {
+        id: 'a',
+        title: 'Amount',
+        kind: 'table',
+        source: items[0].key,
+        hash: items[0].hash,
+        params: {},
+        scope: 'Synthetic scope',
+        columns: ['amount'],
+        x: 0,
+        y: 0
+    }
+    const definition = nativeDash.validateDefinition({
+        title: 'Synthetic dashboard',
+        harness: record.name,
+        intervalSeconds: 0,
+        cards: [card],
+        filters: [{ id: 'month', label: 'Month', scope: 'dashboard', control: 'value', targets: [{ cardId: 'a', param: 'month' }] }]
+    })
+    const snapshot = {
+        id: 'snapshot',
+        cards: [
+            {
+                cardId: 'a',
+                rows: [],
+                source: { hash: card.hash, params: { month: '2026-01-01' }, effectiveConnectionFingerprint: 'connection-A' }
+            }
+        ]
+    }
+    const connections = { snapshot: 'snapshot', cards: { a: { source: 'connection-A', lookup: null } } }
+    store.get.mockResolvedValue({ revision: 1, definition, snapshot })
+    store.snapshotConnections.mockResolvedValue(connections)
+    store.publish.mockResolvedValue({ revision: 1, definition, snapshot })
+    mockResolveSources.mockResolvedValue({
+        kind: 'harness',
+        record,
+        items,
+        connectionFingerprints: new Map([['analyst:0', 'connection-A']])
+    })
+    return { pin, items, definition, snapshot, connections }
+}
+const interactiveBody = () => ({ revision: 1, interactive: { filters: ['month'], freshnessSeconds: 300 } })
+
+it('interactive handler checks current hashes, snapshot identity and defaults before building a publication', async () => {
+    const fixture = interactivePublishFixture()
+    const body = { ...interactiveBody(), filterDescriptors: [{ id: 'browser-value' }], publicationId: 'browser-value' }
+    const call = directAction('/:id/publish', body)
+    await call.done
+    expect(call.error()).toBeUndefined()
+    expect(mockResolveDescriptors).toHaveBeenCalledTimes(1)
+    expect(store.publish.mock.calls[0][4]).toMatchObject({
+        expectedSnapshot: 'snapshot',
+        interactive: body.interactive,
+        filterDescriptors: [expect.objectContaining({ id: 'month', defaultValue: '2026-01-01' })]
+    })
+    expect(auditDashboard).toHaveBeenCalledWith(expect.anything(), 'team-a', 'board', 'publish-team-interactive')
+    for (const change of ['catalog', 'snapshot', 'connection', 'missing-connection', 'racing-snapshot', 'default']) {
+        jest.clearAllMocks()
+        const current = interactivePublishFixture()
+        if (change === 'catalog') current.items[0].hash = 'b'.repeat(64)
+        if (change === 'snapshot') current.snapshot.cards[0].source.hash = 'b'.repeat(64)
+        if (change === 'connection') current.connections.cards.a.source = 'connection-B'
+        if (change === 'missing-connection') (current.connections.cards.a as any).source = null
+        if (change === 'racing-snapshot') current.connections.snapshot = 'new-snapshot'
+        if (change === 'default') current.items[0].params[0].default = '2026-07-01'
+        const failed = directAction('/:id/publish', interactiveBody())
+        await failed.done
+        expect(failed.error().statusCode).toBe(['connection', 'missing-connection'].includes(change) ? 422 : 409)
+        expect(store.publish).not.toHaveBeenCalled()
+        expect(mockResolveDescriptors).toHaveBeenCalledTimes(change === 'default' ? 1 : 0)
+    }
+    expect(fixture.definition.filters).toHaveLength(1)
+})
+
+it('interactive handler refuses public interaction and keeps frozen publish behavior', async () => {
+    interactivePublishFixture()
+    const refused = directAction('/:id/publish', { ...interactiveBody(), public: true })
+    await refused.done
+    expect(refused.error().statusCode).toBe(400)
+    expect(mockResolveSources).not.toHaveBeenCalled()
+    expect(store.publish).not.toHaveBeenCalled()
+    const frozen = directAction('/:id/publish', { revision: 1 })
+    await frozen.done
+    expect(frozen.error()).toBeUndefined()
+    expect(mockResolveSources).not.toHaveBeenCalled()
+    expect(store.publish.mock.calls[0][4].interactive).toBeUndefined()
+    expect(auditDashboard).toHaveBeenCalledWith(expect.anything(), 'team-a', 'board', 'publish-team')
+})
+
+it('interactive handler compares typed snapshot defaults canonically, including native booleans', async () => {
+    const fixture = interactivePublishFixture()
+    fixture.items[0].params = [{ name: 'month', type: 'bool', default: false, allowedValues: [true, false] }]
+    fixture.snapshot.cards[0].source.params.month = false as any
+    const call = directAction('/:id/publish', interactiveBody())
+    await call.done
+    expect(call.error()).toBeUndefined()
+    expect(store.publish.mock.calls[0][4].filterDescriptors[0].defaultValue).toBe(false)
+})
+
+it('interactive handler preserves structured descriptor problems at the error boundary', async () => {
+    interactivePublishFixture()
+    const problems = [
+        {
+            code: 'filter_parent_required',
+            filterIds: ['month'],
+            message: 'Dependent filter requires its parent filter or a single fixed parent value'
+        }
+    ]
+    mockResolveDescriptors.mockImplementationOnce(() => {
+        throw Object.assign(new mockDashFlowError(problems[0].message, 422), { problems })
+    })
+    const call = directAction('/:id/publish', interactiveBody())
+    await call.done
+    expect(call.error()).toMatchObject({ statusCode: 422, problems })
+    expect(store.publish).not.toHaveBeenCalled()
+})
+
+it.each(['view', 'draft-view'])('interactive HTTP %s keeps a complete POST active and cancels a disconnected socket', async (operation) => {
+    const application = app(editor)
+    let incomingEnded = false,
+        incomingClosed = false
+    const server = http.createServer((req, res) => {
+        req.on('end', () => {
+            incomingEnded = true
+        })
+        req.on('close', () => {
+            incomingClosed = true
+        })
+        application(req, res)
+    })
+    try {
+        await new Promise<void>((resolve, reject) => {
+            server.once('error', reject)
+            server.listen(0, '127.0.0.1', resolve)
+        })
+        const address = server.address() as import('node:net').AddressInfo
+        let release!: () => void, signal!: AbortSignal
+        mockFilteredView.mockImplementationOnce(async (_req, _ws, options) => {
+            signal = options.signal
+            await new Promise<void>((r) => {
+                release = r
+            })
+            return { cards: [] }
+        })
+        const response = new Promise<number>((resolve, reject) => {
+            const client = http.request(
+                {
+                    hostname: '127.0.0.1',
+                    port: address.port,
+                    path: `/dashflows/board/${operation}`,
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                },
+                (res) => {
+                    res.resume()
+                    res.on('end', () => resolve(res.statusCode!))
+                }
+            )
+            client.on('error', reject)
+            client.end(JSON.stringify({ generation: 1 }))
+        })
+        while (!release || !incomingEnded || !incomingClosed) await new Promise((r) => setImmediate(r))
+        expect(signal.aborted).toBe(false)
+        release()
+        expect(await response).toBe(200)
+        expect(signal.aborted).toBe(false)
+        let started!: () => void
+        const waiting = new Promise<void>((resolve) => {
+            started = resolve
+        })
+        mockFilteredView.mockImplementationOnce(async (_req, _ws, options) => {
+            signal = options.signal
+            started()
+            await new Promise<void>((resolve) => {
+                signal.addEventListener('abort', () => resolve(), { once: true })
+            })
+            throw new AppError(422, 'Disconnected.')
+        })
+        const client = http.request({
+            hostname: '127.0.0.1',
+            port: address.port,
+            path: `/dashflows/board/${operation}`,
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' }
+        })
+        const closed = new Promise<void>((resolve) => {
+            client.on('error', () => {})
+            client.on('close', () => resolve())
+        })
+        client.end(JSON.stringify({ generation: 2 }))
+        await waiting
+        client.destroy()
+        await closed
+        while (!signal.aborted) await new Promise((r) => setImmediate(r))
+        expect(signal.aborted).toBe(true)
+    } finally {
+        server.closeAllConnections()
+        if (server.listening) await new Promise<void>((resolve) => server.close(() => resolve()))
+    }
+})
+
+function descriptorFixture(kind: string) {
+    const dependent = kind === 'dependent'
+    const makePin = (id: string, start?: string, end?: string) => ({
+        id,
+        name: 'pq_' + id,
+        version: 1,
+        testedStamp: 'synthetic',
+        sql: dependent
+            ? 'SELECT region, country FROM synthetic_places WHERE region = :region AND country = :country LIMIT 100'
+            : `SELECT day, amount FROM synthetic_days WHERE day::date >= :${start} AND day::date <= :${end} LIMIT 100`,
+        params: dependent
+            ? [
+                  { name: 'region', type: 'text', default: 'EMEA', allowedValues: ['EMEA', 'AMER'] },
+                  { name: 'country', type: 'text', default: 'France', allowedValues: ['France', 'Canada'] }
+              ]
+            : [
+                  { name: start, type: 'date', default: '2026-01-01' },
+                  { name: end, type: 'date', default: '2026-12-31' }
+              ],
+        testedColumns: dependent
+            ? [
+                  { name: 'region', type: 'text' },
+                  { name: 'country', type: 'text' }
+              ]
+            : [
+                  { name: 'day', type: 'date' },
+                  { name: 'amount', type: 'numeric' }
+              ]
+    })
+    const record = {
+        name: 'synthetic',
+        specialists: [
+            {
+                name: 'analyst',
+                modules: [
+                    {
+                        nodeName: 'postgreSQLMCP',
+                        inputs: {
+                            pinnedQueries: dependent
+                                ? [makePin('places')]
+                                : [makePin('days_a', 'start_date', 'end_date'), makePin('days_b', 'from_day', 'to_day')]
+                        }
+                    }
+                ]
+            }
+        ]
+    }
+    const items = nativeDash.catalog(record)
+    const cards = items.map((item: any, index: number) => ({
+        id: index ? 'b' : 'a',
+        title: 'Synthetic card',
+        kind: 'table',
+        source: item.key,
+        hash: item.hash,
+        params: {},
+        scope: 'Synthetic scope',
+        columns: item.columns.map((c: any) => c.name),
+        x: 0,
+        y: 0
+    }))
+    const filters = dependent
+        ? [
+              { id: 'region', label: 'Region', scope: 'dashboard', control: 'value', targets: [{ cardId: 'a', param: 'region' }] },
+              {
+                  id: 'country',
+                  label: 'Country',
+                  scope: 'dashboard',
+                  control: 'value',
+                  dependsOn: 'region',
+                  targets: [{ cardId: 'a', param: 'country' }]
+              }
+          ]
+        : [
+              {
+                  id: 's',
+                  label: 'Start',
+                  scope: 'dashboard',
+                  control: 'value',
+                  targets: [
+                      { cardId: 'a', param: 'start_date' },
+                      { cardId: 'b', param: 'from_day' }
+                  ]
+              },
+              {
+                  id: 'e',
+                  label: 'End',
+                  scope: 'dashboard',
+                  control: 'value',
+                  targets: [
+                      { cardId: 'a', param: 'end_date' },
+                      { cardId: 'b', param: 'to_day' }
+                  ]
+              },
+              {
+                  id: 'r',
+                  label: 'Local range',
+                  scope: 'card',
+                  control: 'date-range',
+                  targets: [{ cardId: 'a', param: 'start_date', endParam: 'end_date' }]
+              }
+          ]
+    const definition = nativeDash.validateDefinition({
+        title: 'Synthetic descriptors',
+        harness: record.name,
+        intervalSeconds: 0,
+        cards,
+        filters
+    })
+    // The relation is known only to the server; the viewer gets serialized descriptors.
+    const relations = () => ({ EMEA: ['France'], AMER: ['Canada'] })
+    const filterDescriptors = nativeDash.resolveFilterDescriptors(
+        definition,
+        filters.map((f) => f.id),
+        items,
+        relations
+    )
+    return { definition, filterDescriptors }
+}
+
+it.each(['dependent', 'split-range'])('published %s descriptors match the descriptor-only viewer fixture', async (kind) => {
+    const { definition, filterDescriptors } = descriptorFixture(kind)
+    const fixture = JSON.parse(
+        fs.readFileSync(path.resolve(__dirname, '../../../../ui/src/views/dashflows/__fixtures__', kind + '-descriptors.json'), 'utf8')
+    )
+    published.mockReturnValueOnce({
+        definition,
+        filterDescriptors,
+        publicationId: 'synthetic-publication',
+        snapshot: { id: 'synthetic-snapshot' }
+    } as any)
+    const response = await request(app(viewer)).get('/dashflows/demo/published').expect(200)
+    expect(response.body.filterDescriptors).toEqual(fixture)
+    expect(JSON.stringify(response.body.filterDescriptors)).not.toMatch(/analyst:|pq_|statementHash|source/)
+    expect(startRefresh).not.toHaveBeenCalled()
 })

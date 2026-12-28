@@ -21,6 +21,7 @@ const mod = {
     validateDefinition: jest.fn((input: unknown) => input),
     bindLayoutTemplate: jest.fn(() => privateDesign),
     validateBindings: jest.fn((): Array<{ cardId: string; field: string; code: string; message: string }> => []),
+    validateFilters: jest.fn(() => []),
     dashStore: jest.fn(),
     materialize: jest.fn(),
     materializeCached: jest.fn()
@@ -58,14 +59,15 @@ it('checks existing pins and arguments against the active workspace, defaulting 
     expect(getHarness).toHaveBeenCalledWith(harness, workspace)
     expect(versions).toHaveBeenCalledWith(record, workspace, definition.cards)
     expect(mod.catalogAsync).toHaveBeenCalledWith(record, expect.objectContaining({ keys: [source.key] }))
-    expect(mod.validateBindings).toHaveBeenCalledWith(privateDesign, [source, lookup])
+    expect(mod.validateBindings).toHaveBeenCalledWith(privateDesign, [source, lookup], { filters: false })
+    expect(mod.validateFilters).toHaveBeenCalledWith(privateDesign, [source, lookup])
 })
 
 it('binds a layout with the destination catalog then rechecks the pinned result', async () => {
     expect(await validateDashboardJson(bound, workspace)).toEqual(privateDesign)
     expect(mod.bindLayoutTemplate).toHaveBeenCalledWith(bound.template, harness, bound.bindings, [source, lookup])
     expect(mod.validateDefinition).toHaveBeenCalledWith(privateDesign)
-    expect(mod.validateBindings).toHaveBeenCalledWith(privateDesign, [source, lookup])
+    expect(mod.validateBindings).toHaveBeenCalledWith(privateDesign, [source, lookup], { filters: false })
     for (const [name, ws] of getHarness.mock.calls) expect([name, ws]).toEqual([harness, workspace])
 })
 

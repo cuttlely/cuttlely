@@ -1,0 +1,56 @@
+[
+    {
+        "id": "s",
+        "label": "Start",
+        "scope": "dashboard",
+        "type": "date",
+        "paramName": null,
+        "affectedCardIds": ["a", "b"],
+        "kind": "value",
+        "required": false,
+        "control": "date",
+        "defaultValue": "2026-01-01",
+        "help": "a date (YYYY-MM-DD); optional"
+    },
+    {
+        "id": "e",
+        "label": "End",
+        "scope": "dashboard",
+        "type": "date",
+        "paramName": null,
+        "affectedCardIds": ["a", "b"],
+        "kind": "value",
+        "required": false,
+        "control": "date",
+        "defaultValue": "2026-12-31",
+        "help": "a date (YYYY-MM-DD); optional"
+    },
+    {
+        "id": "r",
+        "label": "Local range",
+        "scope": "card",
+        "type": "date",
+        "paramName": "start_date",
+        "affectedCardIds": ["a"],
+        "kind": "date-range",
+        "control": "date",
+        "endParamName": "end_date",
+        "range": {
+            "start": {
+                "required": false
+            },
+            "end": {
+                "required": false
+            }
+        },
+        "defaultValue": {
+            "start": "2026-01-01",
+            "end": "2026-12-31"
+        },
+        "help": "From: a date (YYYY-MM-DD); optional; Through: a date (YYYY-MM-DD); optional",
+        "overrides": {
+            "start": "s",
+            "end": "e"
+        }
+    }
+]
