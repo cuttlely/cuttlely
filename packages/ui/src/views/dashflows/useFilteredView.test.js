@@ -210,3 +210,24 @@ test('a successful retry clears the previous request error', async () => {
     expect(result.current.state.error).toBe('')
     expect(result.current.state.failed).toEqual({})
 })
+
+test('editing a range does not drop a scheduled value request', async () => {
+    const range = {
+        id: 'dates',
+        label: 'Dates',
+        scope: 'dashboard',
+        affectedCardIds: ['a'],
+        kind: 'date-range',
+        type: 'date',
+        defaultValue: { start: '2026-01-01', end: '2026-12-31' },
+        range: { start: {}, end: {} }
+    }
+    const client = { post: jest.fn(() => new Promise(() => {})) }
+    const descriptors = [region, range]
+    const { result } = renderHook(() => useFilteredView({ client, id: 'synthetic', publicationId: 'p', snapshot: 's', descriptors }))
+    act(() => result.current.change(region, 'EMEA'))
+    act(() => result.current.change(range, { start: '2026-10-01', end: '2026-12-31' }))
+    await tick()
+    expect(client.post).toHaveBeenCalledTimes(1)
+    expect(client.post.mock.calls[0][1].selections).toEqual({ region: 'EMEA' })
+})

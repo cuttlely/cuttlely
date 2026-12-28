@@ -207,11 +207,8 @@ export async function resolveEffectiveParams(
                         value = mod.rangeDisplayDays(startSpec, endSpec, params, f.timeZone)
                     } catch {
                         // An overlapping card value filter may set a valid timestamp that is not midnight.
-                        // Label the values that ran instead of refusing the filtered request.
-                        value = {
-                            start: params[t.param] ?? null,
-                            end: t.endParam ? params[t.endParam] ?? null : null
-                        }
+                        // Keep each boundary that is still a whole day as its inclusive displayed day.
+                        value = displayedRangeLabel(startSpec, endSpec, params, f.timeZone)
                     }
                 } else value = mod.descriptorValue(d.type, canonical.get(t.param))
                 const display =
@@ -231,6 +228,50 @@ export async function resolveEffectiveParams(
     }
     if (problems.length) invalid(problems)
     return result
+}
+
+function dayBefore(day: string) {
+    const date = new Date(day + 'T00:00:00Z')
+    date.setUTCDate(date.getUTCDate() - 1)
+    return date.toISOString().slice(0, 10)
+}
+
+function boundaryDay(spec: any, value: any, timeZone: string) {
+    if (value == null || !spec) return null
+    const text = String(value)
+    if (spec.type === 'date') return text.slice(0, 10)
+    const local =
+        spec.type === 'timestamptz'
+            ? new Intl.DateTimeFormat('en-CA', {
+                  timeZone: timeZone || 'UTC',
+                  year: 'numeric',
+                  month: '2-digit',
+                  day: '2-digit',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  second: '2-digit',
+                  hourCycle: 'h23'
+              })
+                  .formatToParts(new Date(text))
+                  .reduce((parts: any, part) => ({ ...parts, [part.type]: part.value }), {})
+            : null
+    const stamp = local ? `${local.year}-${local.month}-${local.day}T${local.hour}:${local.minute}:${local.second}` : text.replace(' ', 'T')
+    return stamp.endsWith('T00:00:00') ? stamp.slice(0, 10) : null
+}
+
+function displayedRangeLabel(startSpec: any, endSpec: any, params: Record<string, any>, timeZone = 'UTC') {
+    const startValue = params[startSpec?.name]
+    const endValue = endSpec ? params[endSpec.name] : null
+    const startDay = boundaryDay(startSpec, startValue, timeZone)
+    const endDay = boundaryDay(endSpec, endValue, timeZone)
+    const start = startValue == null ? null : startDay || String(startValue)
+    let end: string | null = null
+    if (endValue != null) {
+        if (endDay && endSpec?.comparison?.bound === 'upper-exclusive') end = dayBefore(endDay)
+        else if (endDay) end = endDay
+        else end = endSpec?.comparison?.bound === 'upper-exclusive' ? String(endValue) + ' excluded' : String(endValue)
+    }
+    return { start, end }
 }
 
 export type Admission = { ok: true; raw: Record<string, any> } | { ok: false; kind: 'transport' | 'rejected' }

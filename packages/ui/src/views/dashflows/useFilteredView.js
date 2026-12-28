@@ -155,8 +155,12 @@ export default function useFilteredView({
     }
     function change(d, value, follow = false) {
         if (current.current.terminal) return
-        counter.current++
-        cancel()
+        const manual = requiresApply(d, descriptors)
+        // A range or dependent edit stays unapplied, so it must not drop a scheduled or in-flight value request.
+        if (!manual) {
+            counter.current++
+            cancel()
+        }
         const next = {
             ...current.current,
             ...setFilterValue(descriptors, current.current, d, value, follow),
@@ -164,7 +168,6 @@ export default function useFilteredView({
             problems: [],
             error: ''
         }
-        const manual = requiresApply(d, descriptors)
         if (manual) {
             // Ranges and dependent filters stay unapplied until Apply, so the prior result stays current.
             update(next)

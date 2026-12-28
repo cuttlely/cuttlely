@@ -893,7 +893,10 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
             view: cardView(card, viewState),
             defaultFilterLabels:
                 cardView(card, viewState).state === 'default' && record?.filterDescriptors
-                    ? selectionLabels(card.id, record.filterDescriptors, viewState)
+                    ? selectionLabels(card.id, record.filterDescriptors, {
+                          selections: viewState.appliedSelections || {},
+                          cardOverrides: viewState.appliedCardOverrides || {}
+                      })
                     : undefined,
             filterControls:
                 published && !publicLink && record?.filterDescriptors ? (
@@ -1562,14 +1565,12 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                                 variant='contained'
                                 disabled={!id || busy || record?.refreshing || (!record?.published && (dirty || !record?.snapshot))}
                                 onClick={() => {
-                                    const remembered = record?.publicationInteractive
                                     const ids = new Set((definition.filters || []).map((f) => f.id))
-                                    if (!publishInteractiveTouched.current)
-                                        setPublishInteractive(
-                                            remembered
-                                                ? { ...remembered, filters: (remembered.filters || []).filter((id) => ids.has(id)) }
-                                                : null
-                                        )
+                                    const keep = (choice) =>
+                                        choice ? { ...choice, filters: (choice.filters || []).filter((id) => ids.has(id)) } : null
+                                    setPublishInteractive((current) =>
+                                        keep(publishInteractiveTouched.current ? current : record?.publicationInteractive)
+                                    )
                                     setPublishDialog(true)
                                 }}
                             >
@@ -3190,7 +3191,13 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                                     revision: record.revision,
                                     public: publishPublic
                                 }
-                                if (publishInteractive && !publishPublic) payload.interactive = publishInteractive
+                                if (publishInteractive && !publishPublic) {
+                                    const ids = new Set((definition.filters || []).map((f) => f.id))
+                                    payload.interactive = {
+                                        ...publishInteractive,
+                                        filters: (publishInteractive.filters || []).filter((id) => ids.has(id))
+                                    }
+                                }
                                 if (publishPublic) {
                                     if (removePublishPassword) payload.password = null
                                     else if (publishPassword.length > 0) payload.password = publishPassword

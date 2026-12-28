@@ -2,7 +2,7 @@ import PropTypes from 'prop-types'
 
 export default function InteractivePublish({ filters = [], value, onChange, disabled = false }) {
     return (
-        <fieldset disabled={disabled || !filters.length} className='df-interactive-publish'>
+        <fieldset disabled={disabled || (!filters.length && !value)} className='df-interactive-publish'>
             <label>
                 <input
                     type='checkbox'

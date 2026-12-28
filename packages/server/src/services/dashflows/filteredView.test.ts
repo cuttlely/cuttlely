@@ -993,4 +993,6 @@ it('a valid non-midnight timestamp override still returns its filtered result', 
     const response = await filteredView(request({ selections: {}, cardOverrides: { a: { start: '2026-11-15T12:00:00' } } }), 'team')
     expect(response.cards[0].status).toBe('ok')
     expect(response.cards[0].effective.some((e: any) => String(e.display).includes('2026-11-15T12:00:00'))).toBe(true)
+    expect(response.cards[0].effective.some((e: any) => String(e.display).includes('2027-01-01'))).toBe(false)
+    expect(response.cards[0].effective.some((e: any) => String(e.display).includes('2026-12-31'))).toBe(true)
 })
