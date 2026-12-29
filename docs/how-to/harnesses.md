@@ -10,7 +10,13 @@ Open **Build → Harness · Agent Team** in Classic or **Studio → Harness · A
 2. Select the chat model connected to **Harness Prime**. Choose a saved credential and a model. To use another provider, add its chat model from **Add Nodes**, connect it to **Chat Model** on Harness Prime and remove the unused model card. [Save a model credential](../reference/harnesses.md#save-an-openai-key-as-a-credential) if you need one.
 3. Select the **Postgres (MCP)** card already connected to the analyst specialist. Start at step 2 of the [Analyst quickstart](./analyst.md#quick-start) to choose a data source and enable the query action. The template also includes a researcher you can try first.
 
-To start with a blank canvas, select **New agent team**. The **Getting started** guide shows what to add: a Harness Prime, at least one Harness Specialist and a chat model connected to Prime. Attach each specialist to Prime's **Specialists** input. Use [Build a team with AI](../reference/harnesses.md#build-a-team-with-ai) when you have a model credential and want to describe your team.
+To start with a blank canvas, select **New agent team** and follow **Getting started**.
+
+1. Add a Harness Prime, at least one Harness Specialist, and a chat model. Connect the model to Prime's **Chat Model** input and each specialist to Prime's **Specialists** input.
+2. Give each specialist a unique **Name**, such as `researcher`. Use 1 to 64 characters. Start with a letter from A–Z or a–z and use only those letters, digits, underscores or hyphens.
+3. Choose a model on the chat model card and select a credential on each chat model that requires one.
+
+Use [Build a team with AI](../reference/harnesses.md#build-a-team-with-ai) when you have a model credential and want to describe your team.
 
 ## Save the harness
 

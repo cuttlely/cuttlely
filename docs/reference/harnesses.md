@@ -100,7 +100,7 @@ The template stores no action on Postgres (MCP). Until you pick one, the analyst
 1. On **Postgres (MCP)**, open **Tools it can use**.
 2. Select **QUERY**.
 
-With `CUTTLELY_ANALYST=auto` the description under the field starts with `Run one SQL statement in the isolated analyst store`, and **Database connection** reads `Auto mode: isolated analyst store, no credential needed`. Other cases are in [Analyst mode](../how-to/analyst.md).
+With `CUTTLELY_ANALYST=auto` the description under the field starts with `Run one SQL statement in the isolated analyst store`, and **Database connection** reads `Auto mode: isolated analyst store, no credential needed`. See the [Postgres (MCP) card reference](./analyst.md#the-postgres-mcp-card) for the other data source modes.
 
 ![The PostgreSQL MCP node in the dark theme, with QUERY selected under Available Actions. Connect Credential reads Auto mode: isolated analyst store, no credential needed, and the QUERY description is below the field. Tables and views says isolated analyst storage has nothing to pick.](../images/harnesses/postgres-mcp-query.png)
 
@@ -330,7 +330,7 @@ Back on **Harness · Agent Team**, the harness has a card with its name, `Update
 
 ![The Harness · Agent Team page with one card, chief-of-staff, 2 specialists, under the What are you building? card.](../images/harnesses/harness-list.png)
 
-Select the card or the team's name in List View. The harness page is `/harnesses/chief-of-staff`. **Open Canvas** at the top right goes back to the canvas.
+In Classic, select a runnable team's card or name in List View to open its harness page, for example `/harnesses/chief-of-staff`. In New UI, open that address directly to reach **Try it**. From the harness page, select **Open canvas** to return to the canvas.
 
 1. Type a prompt under **Try it**, for example `Use the analyst database. How many tasks are open, and what are their titles?`
 2. Select **Run**.

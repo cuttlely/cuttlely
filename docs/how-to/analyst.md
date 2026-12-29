@@ -2,7 +2,7 @@
 
 <a id="analyst-mode"></a>
 
-Open an [agent team](./harnesses.md) and select **Open Canvas**. Use **Postgres (MCP)** to give a specialist a place to query data. The sandbox can create and update its own tables. A connection to your PostgreSQL data is read-only.
+Open a saved [agent team](./harnesses.md)’s canvas. If you land on the team page, select **Open canvas**. Use **Postgres (MCP)** to give a specialist a place to query data. The sandbox can create and update its own tables. A connection to your PostgreSQL data is read-only.
 
 ## Quick start
 
