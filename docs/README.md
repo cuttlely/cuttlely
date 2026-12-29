@@ -9,7 +9,7 @@
 
 Cuttlely orchestrates teams of AI agents and controls what context each one sees, using the tables, tools and rules you choose. It gives your applications their own intelligent capabilities and coordinated agent teams. A team is a lead agent, Harness Prime, that splits each question among specialists, and in Cuttlely it is called a harness. Your app calls a team through the API, and people can chat with it on a share link or a website embed. Knowledge pipelines (ETL), visual workflows (chatflows and agentflows) and Build with AI give the teams what they need, and every change is a draft until you publish it. It all runs on infrastructure you control.
 
-Start with [Your first 10 minutes](../README.md#your-first-10-minutes) to get started. [Check the renewal total](./how-to/dashflows-tutorials.md#check-the-renewal-total) on the Grasp canvas or [try a sample spreadsheet](./how-to/dashflows-tutorials.md#try-the-sample-file). Follow the [customer care demo](./how-to/try-the-demo.md) when you only have a model key. To connect a published team to your application, use the [API guide](./api.md). Find setup and configuration steps in the [how-to guides](./how-to/README.md).
+Use [Start here](./how-to/README.md) to choose your first task or follow [Your first 10 minutes](../README.md#your-first-10-minutes) to set up Cuttlely. [Check the renewal total](./how-to/dashflows-tutorials.md#check-the-renewal-total) on the Grasp canvas or [try a sample spreadsheet](./how-to/dashflows-tutorials.md#try-the-sample-file). Follow the [customer care demo](./how-to/try-the-demo.md) when you only have a model key. To connect a published team to your application, use the [API guide](./api.md).
 
 ## Cuttlely CLI
 
@@ -36,14 +36,14 @@ _Specialized by design. United by Cuttlely._ CUTTLELY is the Native Agentic Appl
 
 -   [Tune and publish an agent team](./how-to/tune-agent-team.md). Choose tested SQL, direct answers, pin-first rules or source-preserved reports and files, coordinate limits, call Live through the API, and check a draft before publishing.
 -   [Run a harness in agent mode](./how-to/harness-agent-mode.md). Use the runs API to run the chief on the agent runtime and delegate through `run_specialist`.
--   [Harnesses](./how-to/harnesses.md). A team of specialists that Harness Prime sends work to. Build one from a description, try it, call it from a chatflow, and [read web pages as source text](./how-to/harnesses.md#read-web-pages-as-source-text) with the Web Browser card.
+-   [Agent Teams](./how-to/harnesses.md). Start from a template, connect a model and try the team in chat.
 -   [How the customer care demo works](./how-to/customer-care-demo.md). Specialists that each own one system, a step that waits for another's finding, and amounts that come from code, so you can build the same kind of team on your own data.
 -   [Context and tokens](./how-to/context-and-tokens.md). How a team keeps each prompt to the job in front of it, where a run shows the tokens it used, and [usage over time](./how-to/context-and-tokens.md#usage-over-time).
 -   [Build a Grasp dashboard](./how-to/dashflows-tutorials.md). Practice with a tested sales dataset, edit the dashboard with AI, and inspect the evidence behind a chart.
--   [Dashflows reference](./how-to/dashflows.md). Configure data sources, refreshes, access and publication.
--   [Analyst mode](./how-to/analyst.md). A specialist with its own database that creates tables and answers from them. Analyst storage is Auto when `CUTTLELY_ANALYST` is unset; on Render, see [Analyst database](./how-to/render.md#analyst-database).
+-   [Dashflows](./how-to/dashflows.md). Open sample sales data or create a chart from PostgreSQL.
+-   [Analyst nodes](./how-to/analyst.md). Give a specialist an isolated store or a read-only database connection.
 -   [Pinned queries](./how-to/pinned-queries.md). Saved SQL with typed parameters on the Postgres (MCP) node, off unless `CUTTLELY_PINNED_QUERIES` is `1` or `true`. Tested is not an approval.
--   [Query Lab](./how-to/query-lab.md). Define a metric, choose which specialists can use it and [check a revenue total](./how-to/query-lab.md#test-a-revenue-total). Connect PostgreSQL, Snowflake, Salesforce, BigQuery or Databricks (live BigQuery and Databricks checks outstanding).
+-   [Query Lab](./how-to/query-lab.md). Choose which tables a specialist can read and review the selection before saving.
 -   [Import and verify](./how-to/import-verify.md). Retest an imported flow on this server without typing sample values, then publish when the checks pass.
 -   [ETL](./how-to/etl.md). Pipelines that load, clean, split, embed and store your data for search, on a schedule if you like.
 -   [Box](./how-to/box.md). Connect a Box account, search and read files inside chosen folders, ingest them into a pipeline, and upload only when writes are turned on.
@@ -73,6 +73,12 @@ _Specialized by design. United by Cuttlely._ CUTTLELY is the Native Agentic Appl
 -   [Audit log](./how-to/audit-log.md). Sign-in, lockout, invite, reset, role change, user disable, settings changes, access-key lifecycle and aggregate usage/refusal events, and pinned query changes. Passwords, tokens, secret values, and question text are not stored.
 
 ## Reference
+
+-   [Agent Teams reference](./reference/harnesses.md). Run cards, API calls, schedules and runtime behavior.
+-   [Analyst nodes reference](./reference/analyst.md). Storage, query guards, limits and developer setup.
+-   [Query Lab reference](./reference/query-lab.md). Supported sources, shared nodes and semantic contracts.
+-   [Dashflows reference](./reference/dashflows.md). Data sources, card settings, access and operating limits.
+-   [Release highlights](./release-highlights.md). Feature guides by release.
 
 -   [Capability maturity and operational proof](./reference/capability-maturity.md). CI-tested capabilities, preview live-check limits, planned hosting and verification practices.
 -   [Chromata architecture](./reference/chromata-architecture.md). Native execution, API integration and worker and storage requirements.

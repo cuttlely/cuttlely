@@ -154,3 +154,21 @@ it('the quickstart ends with the Docker help the hero links to, then the star li
         )
     )
 })
+
+it('puts Start here first and lists the task guides and their references in the sidebar', () => {
+    const { sidebar } = sync({ write: false })
+    assert.deepEqual(sidebar[0].items[0], { label: 'Start here', link: '/docs/how-to/' })
+    const build = sidebar.find(({ label }) => label === 'Build').items
+    const reference = sidebar.find(({ label }) => label === 'Reference').items
+    for (const topic of ['harnesses', 'analyst', 'query-lab', 'dashflows']) {
+        assert.ok(
+            build.some(({ link }) => link === `/docs/how-to/${topic}/`),
+            `missing ${topic} task guide`
+        )
+        assert.ok(
+            reference.some(({ link }) => link === `/docs/reference/${topic}/`),
+            `missing ${topic} reference`
+        )
+    }
+    assert.ok(sidebar.some(({ items }) => items.some(({ link }) => link === '/docs/release-highlights/')))
+})
