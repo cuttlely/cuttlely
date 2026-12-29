@@ -596,7 +596,7 @@ A SQLite session reader now reopens the database if another process replaces the
 
 ## PostgreSQL storage coordinator health
 
-If the PostgreSQL storage coordinator loses its session, the public storage status and blocked API requests report `coordinator_connection_lost`. The storage status shows a pause only during an upgrade or rollback. Readiness and liveness return 503 after the session is lost. Restarting Cuttlely reacquires the shared advisory lock and checks the durable storage state before admitting new work.
+If the PostgreSQL storage coordinator loses its session, the public storage status and blocked API requests report `coordinator_connection_lost`. The storage status shows a pause only during an upgrade or rollback. Readiness and liveness return 503 after the session is lost. The failed process stays fenced while it checks PostgreSQL with bounded backoff. The Native launcher replaces the stack on exit 77. Direct starts and BullMQ workers replace themselves where Node supports `process.execve`. An external harness worker relies on its supervisor. Only a fresh process can reacquire the shared advisory lock and verify durable storage before admitting new work. Interrupted upgrades and rollbacks stay paused for the operator. See [coordinator health](../../docs/how-to/postgres-side-stores.md#coordinator-connection-health).
 
 ## 1.7.15 release
 
