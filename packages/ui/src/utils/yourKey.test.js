@@ -495,11 +495,13 @@ describe('template copies switch only to fully configured chat models', () => {
         for (const node of flow.nodes || []) {
             const data = node.data || {}
             const inputs = data.inputs || {}
-            if (data.category === 'Chat Models') rows.push({ component: data.name, inputs })
+            if (data.category === 'Chat Models') {
+                rows.push({ component: data.name, label: data.label || data.name, inputs, credential: data.credential })
+            }
             for (const key of Object.keys(inputs)) {
-                if (key.endsWith('Model') && typeof inputs[key] === 'string' && catalog.some((item) => item.name === inputs[key])) {
-                    rows.push({ component: inputs[key], inputs: inputs[key + 'Config'] || {} })
-                }
+                if (!key.endsWith('Model')) continue
+                const descriptor = catalog.find((item) => item.name === inputs[key])
+                if (descriptor) rows.push({ component: descriptor.name, label: descriptor.label, inputs: inputs[key + 'Config'] || {} })
             }
         }
         return rows
@@ -620,36 +622,72 @@ describe('template copies switch only to fully configured chat models', () => {
         }
     })
 
-    it('lists each destination once with no double join for every shipped template and supported key', () => {
+    it('lists each distinct model change for every shipped template with multiple destinations', () => {
         const supported = new Set(PREFERRED_CHAT_MODELS.map(([name]) => name))
-        const credentialTypes = new Set(
-            catalog.filter((item) => supported.has(item.name)).flatMap((item) => item.credential?.credentialNames || [])
-        )
-        expect(credentialTypes.size).toBe(8)
-        for (const [folder, type] of [
-            ['chatflows', 'Chatflow'],
-            ['agentflowsv2', 'AgentflowV2']
+        const credentialTypes = [
+            ...new Set(catalog.filter((item) => supported.has(item.name)).flatMap((item) => item.credential?.credentialNames || []))
+        ]
+        expect(credentialTypes).toHaveLength(8)
+        const keys = credentialTypes.map((credentialName) => ({ id: 'key-' + credentialName, credentialName }))
+        const pairs = keys.flatMap((key, i) => keys.slice(i + 1).map((other) => [key, other]))
+        const cases = [[], ...keys.map((key) => [key]), ...pairs]
+        const checked = { withKeys: 0, withoutKeys: 0 }
+        for (const [folder, extension, type] of [
+            ['packages/server/marketplaces/chatflows', '.json', 'Chatflow'],
+            ['packages/server/marketplaces/agentflowsv2', '.json', 'AgentflowV2'],
+            ['samples/chatflows', '.chatflow.json', 'Chatflow'],
+            ['samples/harnesses', '.canvas.json', 'Harness'],
+            ['samples/etl', '.pipeline.json', 'ETL']
         ]) {
-            const dir = path.join(root, 'packages/server/marketplaces', folder)
-            for (const file of fs.readdirSync(dir).filter((name) => name.endsWith('.json'))) {
-                const shipped = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'))
-                for (const credentialName of credentialTypes) {
-                    const key = { id: 'key-' + credentialName, credentialName }
-                    const { note } = templateForUse(shipped, type, catalog, [key])
-                    // Read the model ID (or the last word of a provider label) directly before each replacement phrase.
-                    const destinations = [
-                        ...note.matchAll(/([\w./:-]+)\)?(?: with (?:your key|a key you pick on the card))? instead of /g)
-                    ].map(([, destination]) => destination)
-                    const repeated = destinations.filter((destination, index) => destinations.indexOf(destination) !== index)
-                    expect({ file, credentialName, doubleJoin: /, and\b.*\band\b/.test(note), repeated }).toEqual({
-                        file,
-                        credentialName,
-                        doubleJoin: false,
-                        repeated: []
+            const dir = path.join(root, folder)
+            for (const file of fs.readdirSync(dir).filter((name) => name.endsWith(extension))) {
+                const record = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'))
+                const shipped = typeof record.flowData === 'string' ? JSON.parse(record.flowData) : record.flowData || record
+                const before = modelRows(shipped)
+                for (const credentials of cases) {
+                    const { flow, note } = templateForUse(shipped, type, catalog, credentials)
+                    const after = modelRows(flow)
+                    const where = { file, keys: credentials.map((key) => key.credentialName) }
+                    expect({ ...where, modelCount: after.length }).toEqual({ ...where, modelCount: before.length })
+                    const destinations = new Set()
+                    const entries = new Set()
+                    const modelName = ({ inputs }) => inputs.customModel || inputs.modelName || inputs.model || ''
+                    for (const [index, original] of before.entries()) {
+                        const target = after[index]
+                        const fromModel = modelName(original)
+                        const toModel = modelName(target)
+                        const switched = original.component !== target.component
+                        if (!switched && fromModel === toModel) continue
+                        destinations.add(JSON.stringify([target.component, toModel]))
+                        const from = switched ? [original.label, fromModel].filter(Boolean).join(' ') : fromModel
+                        const to = switched ? [target.label, toModel].filter(Boolean).join(' ') : toModel
+                        entries.add(`${from} → ${to}`)
+                    }
+                    if (destinations.size < 2) continue
+                    checked[credentials.length ? 'withKeys' : 'withoutKeys']++
+                    const filled = after.some(({ inputs, credential }) =>
+                        credentials.some(({ id }) => id === (credential || inputs.FLOWISE_CREDENTIAL_ID))
+                    )
+                    const prefix = filled
+                        ? 'This template now uses your key and updated models: '
+                        : 'This template now uses updated models: '
+                    const suffix = '. Save to keep it.'
+                    expect({
+                        ...where,
+                        prefix: note.slice(0, prefix.length),
+                        entries: note.slice(prefix.length, -suffix.length).split('; ').sort(),
+                        suffix: note.slice(-suffix.length)
+                    }).toEqual({
+                        ...where,
+                        prefix,
+                        entries: [...entries].sort(),
+                        suffix
                     })
                 }
             }
         }
+        expect(checked.withKeys).toBeGreaterThan(0)
+        expect(checked.withoutKeys).toBeGreaterThan(0)
     })
 })
 
@@ -662,10 +700,10 @@ describe('template change note lists', () => {
             inputs: data.inputParams
         }))
 
-    it('lists every updated model once with plural wording', () => {
+    it('lists each updated model in Agents Handoff without keys', () => {
         const { note } = templateForUse(agentflow('Agents Handoff'), 'AgentflowV2', catalog(), [])
         expect(note).toBe(
-            'This template now uses gemini-2.5-flash instead of gemini-2.0-flash, claude-haiku-4-5 instead of claude-3-7-sonnet-latest and llama-3.3-70b-versatile instead of llama-3.2-3b-preview, all current models. Save to keep it.'
+            'This template now uses updated models: gemini-2.0-flash → gemini-2.5-flash; claude-3-7-sonnet-latest → claude-haiku-4-5; llama-3.2-3b-preview → llama-3.3-70b-versatile. Save to keep it.'
         )
     })
 
@@ -686,13 +724,13 @@ describe('template change note lists', () => {
         )
     })
 
-    it('lists both destinations in Agents Handoff with Anthropic and Groq keys', () => {
+    it('lists each original model change in Agents Handoff with Anthropic and Groq keys', () => {
         const { note } = templateForUse(agentflow('Agents Handoff'), 'AgentflowV2', catalog(), [
             { id: 'key-anthropic', credentialName: 'anthropicApi' },
             { id: 'key-groq', credentialName: 'groqApi' }
         ])
         expect(note).toBe(
-            'This template now uses Anthropic Claude (claude-haiku-4-5) with your key instead of OpenAI (gpt-4o-mini), Google Gemini (gemini-2.0-flash) or claude-3-7-sonnet-latest and llama-3.3-70b-versatile instead of llama-3.2-3b-preview. Save to keep it.'
+            'This template now uses your key and updated models: OpenAI gpt-4o-mini → Anthropic Claude claude-haiku-4-5; Google Gemini gemini-2.0-flash → Anthropic Claude claude-haiku-4-5; claude-3-7-sonnet-latest → claude-haiku-4-5; llama-3.2-3b-preview → llama-3.3-70b-versatile. Save to keep it.'
         )
     })
 

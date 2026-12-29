@@ -241,8 +241,7 @@ export const templateWithYourKey = (flow, specs, credentials = [], { keepLocalMo
     return { flow, changed }
 }
 
-const joinChanges = (parts, conjunction = 'and') =>
-    parts.length < 2 ? parts[0] || '' : `${parts.slice(0, -1).join(', ')} ${conjunction} ${parts.at(-1)}`
+const joinChanges = (parts) => (parts.length < 2 ? parts[0] || '' : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`)
 
 const modelIn = (inputs) => {
     const model = inputs?.customModel || inputs?.modelName || inputs?.model
@@ -259,11 +258,12 @@ export const templateKeyNote = (changed = [], updated = []) => {
                 provider: provider || to,
                 model: modelName,
                 source: modelWithProvider(from, fromModel),
+                fromModel,
                 fromProvider: from,
                 toProvider: to,
                 keyPicked
             })),
-        ...updated.map(({ from, to, provider }) => ({ provider, model: to, source: from }))
+        ...updated.map(({ from, to, provider }) => ({ provider, model: to, source: from, fromModel: from }))
     ]
     const groups = new Map()
     for (const change of changes) {
@@ -272,14 +272,26 @@ export const templateKeyNote = (changed = [], updated = []) => {
         groups.get(id).sources.add(change.source)
     }
     const destinations = [...groups.values()]
+    if (destinations.length > 1) {
+        const filled = changed.some(({ from, to, keyPicked }) => from === to || keyPicked)
+        const entries = new Set(
+            changes.map(({ fromProvider, fromModel, toProvider, model }) => {
+                const from = [fromProvider, fromModel].filter(Boolean).join(' ')
+                const to = [toProvider, model].filter(Boolean).join(' ')
+                return `${from} → ${to}`
+            })
+        )
+        return `This template now uses ${filled ? 'your key and ' : ''}updated models: ${[...entries].join('; ')}. Save to keep it.`
+    }
+
     const hasSwitch = destinations.some(({ toProvider }) => toProvider)
     const singleChange = destinations.length === 1 && destinations[0].sources.size === 1
     const parts = destinations.map(({ model, sources, fromProvider, toProvider, keyPicked }) => {
-        const originals = joinChanges([...sources], destinations.length === 1 ? 'and' : 'or')
+        const originals = joinChanges([...sources])
         if (!toProvider) return `${model} instead of ${originals}`
 
         const target = modelWithProvider(toProvider, model)
-        if (!updated.length && destinations.length === 1) {
+        if (!updated.length) {
             const key = keyPicked ? 'with your key' : 'pick your key on the card'
             return `${target} instead of ${singleChange ? fromProvider : originals}, ${key}`
         }
