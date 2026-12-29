@@ -1,3 +1,5 @@
+import isEqual from 'lodash/isEqual'
+import cloneDeep from 'lodash/cloneDeep'
 import FilterBar, { FilterResultStatus } from './FilterBar'
 import FilterEditor from './FilterEditor'
 import InteractivePublish from './InteractivePublish'
@@ -64,7 +66,20 @@ import BusinessView from './BusinessView'
 import ReviewThread from './ReviewThread'
 import ResizeHandle from './ResizeHandle'
 import ReuseCards from './ReuseCards'
-import { PAGE, arrange, cardPosition, views, themes, designPage, cardTypeValue, applyCardType, cardTypeLabel } from './business'
+import {
+    PAGE,
+    arrange,
+    cardPosition,
+    cardFootprint,
+    placeCards,
+    keepOrMove,
+    views,
+    themes,
+    designPage,
+    cardTypeValue,
+    applyCardType,
+    cardTypeLabel
+} from './business'
 import { useDraftTools } from './useDraftTools'
 import Briefing from './Briefing'
 import PrepareSource from './PrepareSource'
@@ -153,6 +168,42 @@ const cardTypes = {
     stacked: [IconChartBar, 'Stacked bars'],
     scatter: [IconChartDots, 'Scatter plot'],
     pipeline: [IconChartFunnel, 'Pipeline']
+}
+
+const bindingOf = (card) =>
+    cloneDeep(
+        Object.fromEntries(
+            [
+                'source',
+                'hash',
+                'params',
+                'kind',
+                'valueField',
+                'labelField',
+                'seriesField',
+                'columns',
+                'sort',
+                'filterField',
+                'aggregateSql',
+                'lookup',
+                'comparison',
+                'rowsPath',
+                'completePath',
+                'selectionCountPath',
+                'view',
+                'target',
+                'due',
+                'grain',
+                'unitHint',
+                'formats',
+                'sourceUnits'
+            ].map((key) => [key, card[key]])
+        )
+    )
+
+function sampleFor(samples, card) {
+    const entry = samples.get(card.id)
+    return entry && isEqual(entry.binding, bindingOf(card)) ? entry.sample : undefined
 }
 
 export function DashboardCard({ data }) {
@@ -397,6 +448,8 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
     const canShare = hasPermission('dashflows:share-public,chatflows:update')
     const [record, setRecord] = useState(null)
     const [definition, setDefinition] = useState(blank)
+    const definitionRef = useRef(definition)
+    definitionRef.current = definition
     const editable = designer && !definition.archived
     const [dashboards, setDashboards] = useState([])
     const [harnesses, setHarnesses] = useState([])
@@ -517,6 +570,17 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
     const [transferTo, setTransferTo] = useState(null)
     // Local previews are deliberately separate from saved definitions and evidence.
     const [samples, setSamples] = useState(new Map())
+    useEffect(() => {
+        setSamples((previous) => {
+            const kept = new Map(
+                [...previous].filter(([id, entry]) => {
+                    const card = definitionRef.current.cards.find((c) => c.id === id)
+                    return card && isEqual(entry.binding, bindingOf(card))
+                })
+            )
+            return kept.size === previous.size ? previous : kept
+        })
+    }, [definition.cards])
     const [wizard, setWizard] = useState(false)
     const [uploadProblem, setUploadProblem] = useState('')
     const [loadOnSave, setLoadOnSave] = useState(false)
@@ -821,10 +885,13 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
         setNotice('')
         if (drafts.backup && !dirty) drafts.clear()
         drafts.remember()
-        setDefinition((d) => pruneFilters({ ...d, ...patch }, d))
+        setDefinition((d) => {
+            const p = typeof patch === 'function' ? patch(d) : patch
+            return pruneFilters({ ...d, ...p }, d)
+        })
         setDirty(true)
     }
-    const remove = (cardId) => change({ cards: definition.cards.filter((c) => c.id !== cardId) })
+    const remove = (cardId) => change((d) => ({ cards: d.cards.filter((c) => c.id !== cardId) }))
     const inspect = useCallback(
         (card, snapshot, row) => {
             card = { ...card, scope: snapshot.source?.scope ?? card.scope }
@@ -921,7 +988,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
         position: { x: card.x, y: card.y },
         data: {
             card,
-            sample: editable && !viewKey && !filters[card.filterField] ? samples.get(card) : undefined,
+            sample: editable && !viewKey && !filters[card.filterField] ? sampleFor(samples, card) : undefined,
             snapshot: filterCardSnapshot(
                 card,
                 resolveCardSnapshot(
@@ -1012,10 +1079,19 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
             scope: '',
             valueField: '',
             labelField: '',
-            x: Math.max(0, Math.min(5000, position?.x ?? (pageCards.length % 2) * 400)),
-            y: Math.max(0, Math.min(5000, position?.y ?? Math.floor(pageCards.length / 2) * 370)),
             ...initial
         }
+        const existing = definitionRef.current.cards.filter((c) => (c.page || PAGE) === current)
+        const footprint = cardFootprint(placement)
+        Object.assign(
+            placement,
+            position
+                ? keepOrMove(existing, position, footprint)
+                : cardPosition(
+                      existing.map((c) => ({ ...c, ...cardFootprint(c) })),
+                      footprint
+                  )
+        )
         if (fileBoard) setEditor({ ...placement, scope: placement.scope || 'All imported records' })
         else if (initial.source) setEditor(placement)
         else setAssisted({ placement })
@@ -1058,7 +1134,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
             const { paramsText: _paramsText, ...card } = editor
             if (card.view && views[card.view]?.[0] !== card.kind) delete card.view
             const destination = (card.page || PAGE).trim() || PAGE
-            if (definition.cards.filter((c) => c.id !== card.id && (c.page || PAGE) === destination).length >= 12)
+            if (definitionRef.current.cards.filter((c) => c.id !== card.id && (c.page || PAGE) === destination).length >= 12)
                 throw new Error('Choose a page with space for the card.')
             setPage(destination)
             const nextCard = {
@@ -1068,7 +1144,19 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                 hash: source.hash,
                 id: card.id || crypto.randomUUID()
             }
-            change({ cards: card.id ? definition.cards.map((c) => (c.id === card.id ? nextCard : c)) : [...definition.cards, nextCard] })
+            change((d) => {
+                const existing = d.cards.filter((c) => c.id !== card.id && (c.page || PAGE) === destination)
+                const previous = d.cards.find((c) => c.id === card.id)
+                // A data-only edit keeps an existing layout, including older overlapping cards.
+                const needsPlacement =
+                    !previous ||
+                    !isEqual(cardFootprint(previous), cardFootprint(nextCard)) ||
+                    (previous.page || PAGE) !== destination ||
+                    previous.x !== nextCard.x ||
+                    previous.y !== nextCard.y
+                const placed = needsPlacement ? { ...nextCard, ...keepOrMove(existing, nextCard, cardFootprint(nextCard)) } : nextCard
+                return { cards: card.id ? d.cards.map((c) => (c.id === card.id ? placed : c)) : [...d.cards, placed] }
+            })
             if (card.id && record) setRecord({ ...record, snapshot: null })
             closeEditor()
         } catch (e) {
@@ -2682,41 +2770,53 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                                 )
                                 setLoadOnSave(true)
                             }
-                            const cards = proposal.cards.map((c, i) => ({
+                            const cards = proposal.cards.map((c) => ({
                                 ...c,
                                 ...(current !== PAGE ? { page: current } : {}),
                                 ...(assisted?.placement?.view ? { view: assisted.placement.view } : {}),
                                 id: crypto.randomUUID(),
-                                x: assisted?.placement?.x ?? ((pageCards.length + i) % 2) * 400,
-                                y: assisted?.placement?.y ?? Math.floor((pageCards.length + i) / 2) * 370
+                                x: assisted?.placement?.x ?? c.x,
+                                y: assisted?.placement?.y ?? c.y
                             }))
-                            if (assisted?.single) {
-                                const single = cards[0]
-                                const singleSize =
-                                    single.width || single.kind !== 'table'
-                                        ? { width: single.width, height: single.height }
-                                        : { width: 752, height: 420 }
-                                Object.assign(single, cardPosition(pageCards, singleSize))
-                            }
-                            const patch = {
-                                cards: [...definition.cards, ...(launch ? arrange(cards, current) : cards)],
-                                ...(!assisted?.single && !assisted?.breakdown && !assisted?.placement && proposal.theme
-                                    ? { theme: proposal.theme }
-                                    : {}),
-                                ...(!assisted?.single && !assisted?.breakdown && definition.title === blank.title
-                                    ? { title: proposal.title }
-                                    : {})
+                            const patchFor = (d) => {
+                                const placed = []
+                                const samePage = (c) => (c.page || PAGE) === current
+                                const existing = d.cards.filter(samePage)
+                                if (!launch)
+                                    for (const card of cards) {
+                                        const neighbours = [...existing, ...placed]
+                                        const initial =
+                                            card.x !== undefined && card.y !== undefined ? card : placeCards([card], neighbours)[0]
+                                        placed.push({ ...card, ...keepOrMove(neighbours, initial, cardFootprint(card)) })
+                                    }
+                                return {
+                                    cards: [...d.cards, ...(launch ? arrange(cards, current) : placed)],
+                                    ...(!assisted?.single && !assisted?.breakdown && !assisted?.placement && proposal.theme
+                                        ? { theme: proposal.theme }
+                                        : {}),
+                                    ...(!assisted?.single && !assisted?.breakdown && d.title === blank.title
+                                        ? { title: proposal.title }
+                                        : {})
+                                }
                             }
                             if (personalSave && launch && !drafts.backup && !busy) {
                                 return run(async () => {
-                                    await save({ ...definition, ...patch, visibility: 'personal' }, true)
+                                    await save(
+                                        { ...definitionRef.current, ...patchFor(definitionRef.current), visibility: 'personal' },
+                                        true
+                                    )
                                     setAssisted(false)
                                 })
                             }
-                            change(patch)
+                            change(patchFor)
                             if (sample) {
                                 setSamples((previous) =>
-                                    new Map([...previous].filter(([card]) => definition.cards.includes(card))).set(cards[0], sample)
+                                    new Map(
+                                        [...previous].filter(([id, entry]) => {
+                                            const card = definitionRef.current.cards.find((c) => c.id === id)
+                                            return card && isEqual(entry.binding, bindingOf(card))
+                                        })
+                                    ).set(cards[0].id, { sample, binding: bindingOf(cards[0]) })
                                 )
                                 setNotice('Added “' + cards[0].title + '” to your draft. Save & load data to refresh the dashboard.')
                                 if (building)

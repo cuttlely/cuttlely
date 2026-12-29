@@ -1,6 +1,18 @@
+import { placeWithoutOverlap } from './queryPalette'
 import { displayValue, rowLabel } from './presentation'
 
 export const PAGE = 'Overview'
+export const chartLabels = {
+    table: 'Evidence table',
+    metric: 'Key metric',
+    trend: 'Time series',
+    bar: 'Bar chart',
+    donut: 'Donut chart',
+    scatter: 'Scatter plot',
+    pipeline: 'Pipeline stages',
+    pivot: 'Pivot table',
+    stacked: 'Stacked bars'
+}
 export const views = {
     goal: ['metric', 'Goal gauge', 'Show a single total to compare with my target.'],
     bullet: ['metric', 'Bullet chart', 'Show one actual measure for comparison to plan.'],
@@ -52,13 +64,49 @@ export const journeys = {
     'Weekly business review': 'Show performance, week-over-week trends and outstanding next steps.',
     'Explore my data': 'Suggest complementary metrics and breakdowns from the available sources, including an evidence table.'
 }
+// Explicit dimensions take precedence over the selected width and kind defaults.
+export function cardFootprint(card) {
+    return {
+        width: card.width || (card.size === 'full' ? 860 : card.size === 'wide' ? 580 : card.kind === 'table' ? 752 : 360),
+        height: card.height || (card.kind === 'table' ? 420 : 448)
+    }
+}
+
+export function keepOrMove(existing, point, footprint) {
+    const clear = existing.every((card) => {
+        const size = cardFootprint(card)
+        return (
+            point.x >= card.x + size.width + 32 ||
+            point.x + footprint.width + 32 <= card.x ||
+            point.y >= card.y + size.height + 32 ||
+            point.y + footprint.height + 32 <= card.y
+        )
+    })
+    return clear
+        ? { x: point.x, y: point.y }
+        : placeWithoutOverlap(
+              existing.map((c) => ({ ...c, ...cardFootprint(c) })),
+              point,
+              footprint
+          )
+}
+
+export function placeCards(cards, existing) {
+    const placed = []
+    for (const card of cards) {
+        const rectangles = [...existing, ...placed].map((c) => ({ ...c, ...cardFootprint(c) }))
+        placed.push({ ...card, ...cardPosition(rectangles, cardFootprint(card)) })
+    }
+    return placed
+}
+
 // Place an addition in the first free slot without moving hand-positioned cards.
 export function cardPosition(cards, size) {
     const list = Array.isArray(cards) ? cards : []
     const w = size?.width || 360
     const h = size?.height || 448
-    const width = (c) => c.width || (c.size === 'full' ? 860 : c.size === 'wide' ? 580 : 360)
-    const height = (c) => c.height || 448
+    const width = (c) => cardFootprint(c).width
+    const height = (c) => cardFootprint(c).height
     const xs = [0, ...list.map((c) => c.x + width(c) + 32)].sort((a, b) => a - b)
     const ys = [0, ...list.map((c) => c.y + height(c) + 32)].sort((a, b) => a - b)
     for (const limit of [856, 5000])

@@ -7,6 +7,9 @@ import {
     cardTypeLabel,
     views,
     cardPosition,
+    cardFootprint,
+    placeCards,
+    keepOrMove,
     numeric,
     correlation,
     points,
@@ -200,4 +203,62 @@ it('cardTypeValue and applyCardType round-trip every kind and view', () => {
     expect(cardTypeLabel(mismatched, chartLabels)).toBe('Bar chart')
     expect(cardTypeLabel({ kind: 'unknown' }, chartLabels)).toBe('Card')
     expect(card).toEqual({ title: 'Orders', kind: 'bar', labelField: 'region', valueField: 'amount' })
+})
+
+const clearOf = (a, b) => {
+    const sizeA = cardFootprint(a)
+    const sizeB = cardFootprint(b)
+    return (
+        a.x >= b.x + sizeB.width + 32 || a.x + sizeA.width + 32 <= b.x || a.y >= b.y + sizeB.height + 32 || a.y + sizeA.height + 32 <= b.y
+    )
+}
+it('cardFootprint follows the drawn width', () => {
+    expect(cardFootprint({ kind: 'bar' })).toEqual({ width: 360, height: 448 })
+    expect(cardFootprint({ kind: 'bar', size: 'wide' }).width).toBe(580)
+    expect(cardFootprint({ kind: 'bar', size: 'full' }).width).toBe(860)
+    expect(cardFootprint({ kind: 'table' })).toEqual({ width: 752, height: 420 })
+    expect(cardFootprint({ kind: 'table', size: 'wide' })).toEqual({ width: 580, height: 420 })
+    expect(cardFootprint({ size: 'wide', width: 400, height: 300 })).toEqual({ width: 400, height: 300 })
+})
+it('placeCards never stacks cards', () => {
+    const existing = [
+        { kind: 'bar', x: 147, y: 93 },
+        { kind: 'table', x: 950, y: 12 }
+    ]
+    const before = JSON.parse(JSON.stringify(existing))
+    const added = placeCards([{ kind: 'bar' }, { kind: 'table' }, { kind: 'bar' }], existing)
+    const all = [...existing, ...added]
+    for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) expect(clearOf(all[i], all[j])).toBe(true)
+    expect(existing).toEqual(before)
+})
+it.each(['wide', 'full'])('a %s card is not placed in a standard-width gap', (size) => {
+    const existing = [
+        { kind: 'bar', x: 0, y: 0 },
+        { kind: 'bar', x: 784, y: 0 }
+    ]
+    const [added] = placeCards([{ kind: 'bar', size }], existing)
+    expect(added).toMatchObject({ x: 0, y: 480 })
+    expect(existing.every((c) => clearOf(added, c))).toBe(true)
+})
+it('existing wide and full cards are kept clear of', () => {
+    const existing = [
+        { size: 'wide', x: 0, y: 0 },
+        { size: 'full', x: 0, y: 480 }
+    ]
+    const [added] = placeCards([{ kind: 'bar' }], existing)
+    expect(existing.every((c) => clearOf(added, c))).toBe(true)
+})
+it('keepOrMove keeps a free drop point unchanged and respects the exact gap', () => {
+    expect(keepOrMove([], { x: 147, y: 93 }, cardFootprint({}))).toEqual({ x: 147, y: 93 })
+    expect(keepOrMove([{ x: 0, y: 0 }], { x: 392, y: 93 }, cardFootprint({}))).toEqual({ x: 392, y: 93 })
+    const moved = keepOrMove([{ x: 147, y: 93 }], { x: 148, y: 93 }, cardFootprint({}))
+    expect(clearOf(moved, { x: 147, y: 93 })).toBe(true)
+})
+it.each(['wide', 'full'])('keepOrMove moves a %s footprint off neighbours', (size) => {
+    const existing = [
+        { x: 0, y: 0 },
+        { x: 784, y: 0 }
+    ]
+    const moved = { size, ...keepOrMove(existing, { x: 392, y: 0 }, cardFootprint({ size })) }
+    expect(existing.every((c) => clearOf(moved, c))).toBe(true)
 })

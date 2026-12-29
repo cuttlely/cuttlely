@@ -502,3 +502,89 @@ it('downloads a native definition or bound template, keeping the scheduled desti
         else delete URL.revokeObjectURL
     }
 })
+
+it.each(['source', 'valueField'])('moving a card keeps its preview and changing %s drops it', async (field) => {
+    const { act } = require('@testing-library/react')
+    const client = require('@/api/client').default
+    const get = client.get
+    jest.spyOn(client, 'get').mockImplementation(async (url) =>
+        url === '/dashflows/sources/Analyst'
+            ? {
+                  data: {
+                      sources: ['pin', 'other-pin'].map((key) => ({
+                          key,
+                          hash: 'hash',
+                          displayName: key,
+                          params: [],
+                          columns: [
+                              { name: 'region', type: 'text' },
+                              { name: 'amount', type: 'numeric' },
+                              { name: 'total', type: 'numeric' }
+                          ]
+                      }))
+                  }
+              }
+            : get(url)
+    )
+    let nextId = 0
+    Object.defineProperty(window.crypto, 'randomUUID', { value: () => 'preview-' + ++nextId, configurable: true })
+    mockFlow.mockImplementation((props) =>
+        createElement(
+            'div',
+            null,
+            props.nodes.map((node) => createElement(props.nodeTypes[node.type], { key: node.id, data: node.data }))
+        )
+    )
+    try {
+        openDashboard('/dashflows/empty')
+        const add = await screen.findByRole('button', { name: 'Add card' })
+        await waitFor(() => expect(add.disabled).toBe(false))
+        fireEvent.click(add)
+        fireEvent.change(await screen.findByLabelText('What should this card show?'), { target: { value: 'Sales by region' } })
+        const card = {
+            id: 'proposed',
+            title: 'Preview sales',
+            kind: 'donut',
+            source: 'pin',
+            hash: 'hash',
+            params: {},
+            scope: 'Synthetic sales',
+            labelField: 'region',
+            valueField: 'amount'
+        }
+        mockPost.mockResolvedValueOnce({
+            data: {
+                definition: { harness: 'Analyst', title: 'Sales', cards: [card] },
+                schemas: [],
+                previews: [{ cardId: card.id, count: 1, rows: [{ region: 'North', amount: 12, total: 15 }] }]
+            }
+        })
+        fireEvent.click(screen.getByRole('button', { name: 'Preview card' }))
+        await screen.findByRole('group', { name: card.title })
+        fireEvent.click(screen.getByRole('button', { name: 'Add to dashboard' }))
+        await screen.findByText(/Draft preview · Save/)
+        fireEvent.click(screen.getByRole('button', { name: 'Edit canvas' }))
+        let props = mockFlow.mock.calls.at(-1)[0]
+        const added = props.nodes[0]
+        const sample = added.data.sample
+        expect(sample.rows[0].amount).toBe(12)
+        act(() => props.onNodeDragStop(null, { id: added.id, position: { x: 147, y: 93 } }))
+        props = mockFlow.mock.calls.at(-1)[0]
+        expect(props.nodes[0].position).toEqual({ x: 147, y: 93 })
+        expect(props.nodes[0].data.sample).toBe(sample)
+        expect(screen.getByRole('group', { name: card.title })).toBeTruthy()
+        const changed = { ...props.nodes[0].data.card, [field]: field === 'source' ? 'other-pin' : 'total' }
+        await act(async () => props.nodes[0].data.edit(changed))
+        mockPost.mockResolvedValue({ data: { problems: [], warnings: [] } })
+        const apply = screen.getByRole('button', { name: 'Apply filters & settings' })
+        await waitFor(() => expect(apply.disabled).toBe(false))
+        fireEvent.click(apply)
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+        props = mockFlow.mock.calls.at(-1)[0]
+        expect(props.nodes[0].data.card[field]).toBe(changed[field])
+        expect(props.nodes[0].data.sample).toBeUndefined()
+        expect(screen.queryByText(/Draft preview · Save/)).toBeNull()
+    } finally {
+        mockFlow.mockImplementation(() => null)
+    }
+})

@@ -33,7 +33,7 @@ import {
 } from '@tabler/icons-react'
 import PropTypes from 'prop-types'
 import isEqual from 'lodash/isEqual'
-import { arrange, cardPosition, themes, views, cardTypeValue, applyCardType } from './business'
+import { arrange, cardPosition, cardFootprint, themes, views, cardTypeValue, applyCardType } from './business'
 import { DASHFLOW_QUERY_TIMEOUT_MS } from './requestLimits'
 import MeetingBrief from './MeetingBrief'
 import CanvasStart from './CanvasStart'
@@ -85,6 +85,7 @@ import {
     snap,
     VIEWER_MIN_READABLE_ZOOM
 } from './studio'
+import { occupied, addPendingSlot, removePendingSlot, nextSlot } from './pendingSlots'
 import './visualStudio.css'
 
 function Tile({ data }) {
@@ -94,10 +95,39 @@ function Tile({ data }) {
     }
     if (data.pending)
         return (
-            <div role='status' className='vs-placeholder'>
+            <div
+                className={'vs-placeholder' + (data.active ? ' is-active' : '')}
+                style={{ width: data.pending.width, height: data.pending.height }}
+                role='button'
+                tabIndex={0}
+                aria-pressed={data.active}
+                aria-label={'Chart box: ' + data.pending.label}
+                onClick={data.onActivate}
+                onKeyDown={(e) => {
+                    if (e.target !== e.currentTarget) return
+                    if (['Enter', ' ', 'Delete', 'Backspace'].includes(e.key)) {
+                        e.preventDefault()
+                        e.stopPropagation()
+                        if (e.key === 'Enter' || e.key === ' ') data.onActivate()
+                        else data.onRemove()
+                    }
+                }}
+            >
                 <IconSparkles size={30} />
                 <strong>{data.pending.label}</strong>
-                {data.busy || 'Type your question below'}
+                {data.active ? data.busy || 'Type your question below' : 'Click to fill this box'}
+                <button
+                    type='button'
+                    className='vs-placeholder-remove'
+                    aria-label={'Remove ' + data.pending.label + ' box'}
+                    title='Remove box'
+                    onClick={(e) => {
+                        e.stopPropagation()
+                        data.onRemove()
+                    }}
+                >
+                    ×
+                </button>
             </div>
         )
     if (!block)
@@ -199,7 +229,11 @@ export default function VisualStudio(props) {
     const [tab, show] = useState('Appearance')
     const [selected, select] = useState([])
     const [drag, setDrag] = useState({})
-    const [slot, place] = useState(null)
+    const [pendingSlots, setPendingSlots] = useState([])
+    const pendingSlotsRef = useRef(pendingSlots)
+    pendingSlotsRef.current = pendingSlots
+    const [activeSlotId, setActiveSlotId] = useState(null)
+    const [replaceSlot, setReplaceSlot] = useState(null)
     const [question, setQuestion] = useState(intent || '')
     const [starter, setStarter] = useState(null)
     const [retryable, setRetryable] = useState(false)
@@ -253,6 +287,8 @@ export default function VisualStudio(props) {
         inspect((prev) => (prev ? { ...prev, view: cardView(prev.card, viewState) } : null))
     }, [viewState])
     const [page, go] = useState(pageOf(draft.cards[0] || {}))
+    const pageSlots = pendingSlots.filter((s) => s.page === page)
+    const slot = replaceSlot || pageSlots.find((s) => s.id === activeSlotId) || null
     const [preferences, configure] = useState(null)
     const [status, notify] = useState('')
     const [recovery, recover] = useState(null)
@@ -323,15 +359,24 @@ export default function VisualStudio(props) {
     const items = here(draft, page)
     const active = selected.length === 1 ? items.find((c) => c.id === selected[0]) : null
     const pages = useMemo(
-        () => [...new Set([...draft.cards, ...(draft.blocks || [])].map(pageOf).concat(page))],
-        [draft.cards, draft.blocks, page]
+        () => [
+            ...new Set(
+                [...draft.cards, ...(draft.blocks || [])].map(pageOf).concat(
+                    pendingSlots.map((s) => s.page),
+                    page
+                )
+            )
+        ],
+        [draft.cards, draft.blocks, pendingSlots, page]
     )
     const source = sources.find((s) => s.name === draft.harness)
     const title = source?.label || source?.name || draft.harness || 'Choose data'
     const startFile = onFile && !record && !draft.cards.length && !draft.blocks?.length && !dirty ? () => onFile(question) : undefined
     const advanced = url(record?.id) + '?advanced=1'
     const blocked = !!busy || !!phase || dirty
-    const noRoom = draft.cards.filter((c) => pageOf(c) === page).length >= MAX_CARDS_PER_PAGE || draft.cards.length >= MAX_CARDS
+    const noRoom =
+        draft.cards.filter((c) => pageOf(c) === page).length + pageSlots.length >= MAX_CARDS_PER_PAGE ||
+        draft.cards.length + pendingSlots.length >= MAX_CARDS
     const allSources = draft.cards.length > 0
     const display = (card) => resolveCardSnapshot(card, baseDisplay(card), viewState)
     const baseDisplay = (card) => {
@@ -388,7 +433,7 @@ export default function VisualStudio(props) {
         }
     }, [pagesMenuOpen])
     function reset() {
-        place(null)
+        setReplaceSlot(null)
         select([])
         fail('')
         recover(null)
@@ -408,7 +453,8 @@ export default function VisualStudio(props) {
     }
     function edit(ids, fn) {
         const map = (list) => list.map((c) => (ids.includes(c.id) ? fn(c) : c)).filter(Boolean)
-        update({ ...draft, cards: map(draft.cards), blocks: map(draft.blocks || []) })
+        const latest = draftRef.current
+        update({ ...latest, cards: map(latest.cards), blocks: map(latest.blocks || []) })
     }
     function patch(card, props) {
         edit([card.id], (c) => applyStagedCard(c, props))
@@ -464,13 +510,25 @@ export default function VisualStudio(props) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [editing])
     function duplicate(card) {
-        if (card.kind && card.source && noRoom) return fail('This page is full. Add a page in Settings.')
+        const latest = draftRef.current
+        const slots = pendingSlotsRef.current
+        const full =
+            latest.cards.filter((c) => pageOf(c) === page).length + slots.filter((s) => s.page === page).length >= MAX_CARDS_PER_PAGE ||
+            latest.cards.length + slots.length >= MAX_CARDS
+        if (card.kind && card.source && full) return fail('This page is full. Add a page in Settings.')
         const list = card.source ? 'cards' : 'blocks'
         update({
-            ...draft,
+            ...latest,
             [list]: [
-                ...(draft[list] || []),
-                { ...card, id: crypto.randomUUID(), ...cardPosition(items, { width: card.width, height: card.height }) }
+                ...(latest[list] || []),
+                {
+                    ...card,
+                    id: crypto.randomUUID(),
+                    ...cardPosition(
+                        occupied(here(latest, page), pendingSlotsRef.current, page),
+                        card.source ? cardFootprint(card) : { width: card.width, height: card.height }
+                    )
+                }
             ]
         })
     }
@@ -480,9 +538,20 @@ export default function VisualStudio(props) {
             move(back)
         }
     }
-    function setSlot(next) {
-        place(next)
-        ask(next.replace ? '' : question)
+    function storeSlots(list) {
+        pendingSlotsRef.current = list
+        setPendingSlots(list)
+    }
+    function focusSlot(next) {
+        setReplaceSlot(null)
+        setActiveSlotId(next.id)
+        prepareSlot(next)
+    }
+    function activate(next) {
+        if (!busy) focusSlot(next)
+    }
+    function prepareSlot(next) {
+        ask(next.replace ? '' : question || next.question || '')
         fail('')
         recover(null)
         notify('')
@@ -490,13 +559,38 @@ export default function VisualStudio(props) {
         if (small) expand(false)
         prompt.current?.focus()
     }
+    function setSlot(next) {
+        if (next.replace) {
+            setReplaceSlot(next)
+            prepareSlot(next)
+        } else activate(next)
+    }
+    function removeSlot(id) {
+        if (busy) return
+        const remaining = removePendingSlot(pendingSlotsRef.current, id)
+        storeSlots(remaining)
+        if (activeSlotId === id) {
+            const next = nextSlot(remaining, page)
+            if (next) focusSlot(next)
+            else setActiveSlotId(null)
+        }
+    }
     function add(item, position) {
         if (!item || busy) return
-        if (!item.block && noRoom) return fail('This page already has 12 charts. Add another page in Settings.')
+        const latest = draftRef.current
+        const slots = pendingSlotsRef.current
+        const full =
+            latest.cards.filter((c) => pageOf(c) === page).length + slots.filter((s) => s.page === page).length >= MAX_CARDS_PER_PAGE ||
+            latest.cards.length + slots.length >= MAX_CARDS
+        if (!item.block && full) return fail('This page already has 12 charts. Add another page in Settings.')
         const itemSize = item.block ? { width: 368, height: item.block === 'image' ? 224 : item.block === 'divider' ? 32 : 96 } : undefined
-        const pos = position || cardPosition(items, itemSize)
+        const pos = item.block
+            ? position
+                ? placeWithoutOverlap(occupied(here(latest, page), slots, page), position, itemSize)
+                : cardPosition(occupied(here(latest, page), slots, page), itemSize)
+            : null
         if (item.block) {
-            if ((draft.blocks || []).length >= MAX_BLOCKS) return fail(`This dashboard already has ${MAX_BLOCKS} layout elements.`)
+            if ((latest.blocks || []).length >= MAX_BLOCKS) return fail(`This dashboard already has ${MAX_BLOCKS} layout elements.`)
             if (item.block === 'image' && !item.src) {
                 image.current.position = pos
                 image.current.click()
@@ -512,14 +606,16 @@ export default function VisualStudio(props) {
                 height: item.block === 'image' ? 224 : item.block === 'divider' ? 32 : 96,
                 ...(item.src ? { src: item.src } : {})
             }
-            update({ ...draft, blocks: [...(draft.blocks || []), block] })
+            update({ ...latest, blocks: [...(latest.blocks || []), block] })
             select([block.id])
             show('Appearance')
             open('inspect')
             return
         }
         select([])
-        setSlot({ ...item, ...pos })
+        const made = addPendingSlot(slots, item, here(latest, page), page, position)
+        storeSlots(made.slots)
+        activate(made.slot)
         if (!position) fit()
         if (!source) open('source')
     }
@@ -534,6 +630,7 @@ export default function VisualStudio(props) {
             open('source')
             return
         }
+        const filled = replaceSlot ? null : slot?.id
         const controller = new AbortController()
         request.current = controller
         const options = { signal: controller.signal, timeout: DASHFLOW_QUERY_TIMEOUT_MS }
@@ -594,17 +691,25 @@ export default function VisualStudio(props) {
                     recover(true)
                 return reply.ask(data.clarification, { focus, preferred })
             }
+            const latest = draftRef.current
             const omitted = []
             if (data.edits) {
-                const patch = applyEdits(draft, data.edits)
-                update({ ...draft, ...patch })
+                const patch = applyEdits(latest, data.edits)
+                update({ ...latest, ...patch })
             } else {
-                const next = addVerified(draft, data, focus, page)
+                const next = addVerified(latest, data, focus, page)
                 omitted.push(...next.skipped)
                 setSamples((prev) => ({ ...prev, ...next.samples }))
                 update(next.definition)
             }
             reset()
+            if (filled) {
+                const remaining = removePendingSlot(pendingSlotsRef.current, filled)
+                storeSlots(remaining)
+                const next = nextSlot(remaining, page)
+                if (next) focusSlot(next)
+                else setActiveSlotId(null)
+            }
             const missing = [...new Set([...omitted, ...(data.review?.uncovered || []), ...(data.unavailable || [])])]
             notify(
                 missing.length
@@ -637,9 +742,10 @@ export default function VisualStudio(props) {
             return fail('Enter the required inputs in the Saved queries tile before adding this card.')
         }
         const currentDraft = draftRef.current
-        const currentItems = here(currentDraft, page)
+        const currentItems = occupied(here(currentDraft, page), pendingSlotsRef.current, page)
         const pageFull =
-            currentDraft.cards.filter((c) => pageOf(c) === page).length >= MAX_CARDS_PER_PAGE || currentDraft.cards.length >= MAX_CARDS
+            currentDraft.cards.filter((c) => pageOf(c) === page).length + pendingSlotsRef.current.filter((s) => s.page === page).length >=
+                MAX_CARDS_PER_PAGE || currentDraft.cards.length + pendingSlotsRef.current.length >= MAX_CARDS
         if (pageFull) return fail('This page already has 12 charts. Add another page in Settings.')
         const inferred = inferCard(query, queryPreview)
         const placement = point ? placeWithoutOverlap(currentItems, point, inferred.size) : cardPosition(currentItems, inferred.size)
@@ -983,15 +1089,22 @@ export default function VisualStudio(props) {
             fail(explain(e))
         }
     }
-    if (slot && !slot.replace && !small)
-        nodes.push({
-            id: 'pending-' + slot.label,
-            type: 'tile',
-            position: { x: slot.x, y: slot.y },
-            data: { pending: slot, busy },
-            selectable: false,
-            draggable: false
-        })
+    if (!small)
+        for (const s of pageSlots)
+            nodes.push({
+                id: 'pending-' + s.id,
+                type: 'tile',
+                position: { x: s.x, y: s.y },
+                data: {
+                    pending: s,
+                    active: s.id === slot?.id,
+                    busy: s.id === slot?.id ? busy : '',
+                    onActivate: () => activate(s),
+                    onRemove: () => removeSlot(s.id)
+                },
+                selectable: false,
+                draggable: false
+            })
     if (queryDropHint && editing) {
         nodes.push({
             id: '__query_drop_hint__',
@@ -1105,7 +1218,7 @@ export default function VisualStudio(props) {
                     <Controls showInteractive={false} />
                 </ReactFlow>
             )}
-            {!items.length && !slot && !busy && !reply.turn && editing && (
+            {!items.length && !pageSlots.length && !replaceSlot && !busy && !reply.turn && editing && (
                 <CanvasStart
                     noSources={!sources.length}
                     onFile={startFile}
@@ -1169,9 +1282,9 @@ export default function VisualStudio(props) {
                             maxLength={120}
                             disabled={!!busy}
                             value={draft.title}
-                            onChange={(e) => update({ ...draft, title: e.target.value })}
+                            onChange={(e) => update({ ...draftRef.current, title: e.target.value })}
                             onBlur={() => {
-                                if (!draft.title.trim()) update({ ...draft, title: 'Untitled dashboard' })
+                                if (!draftRef.current.title.trim()) update({ ...draftRef.current, title: 'Untitled dashboard' })
                             }}
                         />
                     ) : (
@@ -1382,7 +1495,7 @@ export default function VisualStudio(props) {
                                     type='button'
                                     disabled={!!busy || !items.length}
                                     onClick={() => {
-                                        update({ ...draft, cards: arrange(draft.cards, page) })
+                                        update({ ...draftRef.current, cards: arrange(draftRef.current.cards, page) })
                                         fit()
                                     }}
                                 >
@@ -1503,7 +1616,7 @@ export default function VisualStudio(props) {
                                           harnesses: sources,
                                           locked: draft.cards.length > 0,
                                           onChangeHarness: (nextHarness) => {
-                                              if (draft.cards.length === 0) update({ ...draft, harness: nextHarness })
+                                              if (draftRef.current.cards.length === 0) update({ ...draftRef.current, harness: nextHarness })
                                           },
                                           onPlace: (query, queryPreview, paramOverrides) =>
                                               placeQuery(query, queryPreview, null, paramOverrides),
@@ -1646,6 +1759,30 @@ export default function VisualStudio(props) {
                                     </button>
                                 </div>
                             )}
+                            {small && pageSlots.length > 0 && (
+                                <div role='list' aria-label='Chart boxes'>
+                                    {pageSlots.map((s) => (
+                                        <span role='listitem' key={s.id}>
+                                            <button
+                                                type='button'
+                                                aria-pressed={s.id === slot?.id}
+                                                disabled={!!busy}
+                                                onClick={() => activate(s)}
+                                            >
+                                                {s.label}
+                                            </button>
+                                            <button
+                                                type='button'
+                                                aria-label={'Remove ' + s.label + ' box'}
+                                                disabled={!!busy}
+                                                onClick={() => removeSlot(s.id)}
+                                            >
+                                                ×
+                                            </button>
+                                        </span>
+                                    ))}
+                                </div>
+                            )}
                             {slot && (
                                 <div>
                                     <b>
@@ -1667,7 +1804,8 @@ export default function VisualStudio(props) {
                                         aria-label='Remove chart choice'
                                         disabled={!!busy}
                                         onClick={() => {
-                                            place(null)
+                                            if (replaceSlot) setReplaceSlot(null)
+                                            else removeSlot(slot.id)
                                             ask(question)
                                             prompt.current?.focus()
                                         }}
@@ -1786,7 +1924,7 @@ export default function VisualStudio(props) {
                                         disabled={!!busy || !!draft.cards.length}
                                         aria-pressed={s.name === draft.harness}
                                         onClick={() => {
-                                            update({ ...draft, harness: s.name })
+                                            update({ ...draftRef.current, harness: s.name })
                                             open('')
                                             prompt.current?.focus()
                                         }}
@@ -1847,9 +1985,9 @@ export default function VisualStudio(props) {
                                         value={draft.theme || 'cuttlely'}
                                         onChange={(e) =>
                                             update({
-                                                ...draft,
+                                                ...draftRef.current,
                                                 theme: e.target.value,
-                                                accent: e.target.value === 'brand' ? draft.accent || '#845ce4' : undefined
+                                                accent: e.target.value === 'brand' ? draftRef.current.accent || '#845ce4' : undefined
                                             })
                                         }
                                     >
@@ -1865,14 +2003,14 @@ export default function VisualStudio(props) {
                                         aria-label='Accent color'
                                         type='color'
                                         value={draft.accent}
-                                        onChange={(e) => update({ ...draft, accent: e.target.value })}
+                                        onChange={(e) => update({ ...draftRef.current, accent: e.target.value })}
                                     />
                                 )}
                                 <label>
                                     Meeting brief style
                                     <select
                                         value={draft.briefStyle || 'dark'}
-                                        onChange={(e) => update({ ...draft, briefStyle: e.target.value })}
+                                        onChange={(e) => update({ ...draftRef.current, briefStyle: e.target.value })}
                                     >
                                         <option value='dark'>Dark</option>
                                         <option value='light'>Light</option>
@@ -1889,8 +2027,8 @@ export default function VisualStudio(props) {
                                                 type='button'
                                                 aria-label={'Remove link ' + item.label}
                                                 onClick={() => {
-                                                    const nextLinks = (draft.links || []).filter((_, i) => i !== idx)
-                                                    update({ ...draft, links: nextLinks.length ? nextLinks : undefined })
+                                                    const nextLinks = (draftRef.current.links || []).filter((_, i) => i !== idx)
+                                                    update({ ...draftRef.current, links: nextLinks.length ? nextLinks : undefined })
                                                 }}
                                             >
                                                 ×
@@ -1937,10 +2075,10 @@ export default function VisualStudio(props) {
                                                     if (!isSafeDashboardLinkUrl(linkUrl))
                                                         return setLinkError('Use a /dashboards/... path or an https:// URL.')
                                                     const nextLinks = [
-                                                        ...(draft.links || []),
+                                                        ...(draftRef.current.links || []),
                                                         { label, url: linkUrl, ...(description ? { description } : {}) }
                                                     ]
-                                                    update({ ...draft, links: nextLinks })
+                                                    update({ ...draftRef.current, links: nextLinks })
                                                     setNewLinkLabel('')
                                                     setNewLinkUrl('')
                                                     setNewLinkDesc('')

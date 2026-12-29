@@ -694,3 +694,108 @@ it('declining the unsaved-changes prompt keeps the empty wizard and draft untouc
         confirm.mockRestore()
     }
 })
+
+describe('Classic concurrent card writes', () => {
+    function proposal(title) {
+        return {
+            harness: 'synthetic',
+            title: 'Synthetic report',
+            cards: [
+                {
+                    ...savedCard,
+                    id: title,
+                    title,
+                    params: {},
+                    x: undefined,
+                    y: undefined
+                }
+            ]
+        }
+    }
+    async function openProposal() {
+        const record = setup()
+        let useProposal
+        jest.spyOn(require('./AssistedDashboard'), 'default').mockImplementation(({ onUse }) => {
+            useProposal = onUse
+            return null
+        })
+        let count = 0
+        Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: () => 'addition-' + ++count })
+        classic()
+        const add = await screen.findByRole('button', { name: 'Add card' })
+        await waitFor(() => expect(add.disabled).toBe(false))
+        const remove = screen.getAllByRole('button', { name: 'Remove Synthetic summary' })[0]
+        fireEvent.click(add)
+        return { record, remove, useProposal }
+    }
+    afterEach(() => jest.restoreAllMocks())
+    test('two cards applied back to back are both kept', async () => {
+        const { useProposal } = await openProposal()
+        act(() => {
+            useProposal(proposal('First'))
+            useProposal(proposal('Second'))
+        })
+        fireEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+        await waitFor(() => expect(client.put).toHaveBeenCalledTimes(1))
+        expect(client.put.mock.calls[0][1].definition.cards.map((c) => c.title)).toEqual([
+            'Synthetic summary',
+            'Synthetic summary',
+            'First',
+            'Second'
+        ])
+    })
+    test('removing a card right after adding one keeps the new card', async () => {
+        const { useProposal, remove } = await openProposal()
+        act(() => {
+            useProposal(proposal('Added'))
+            fireEvent.click(remove)
+        })
+        fireEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+        await waitFor(() => expect(client.put).toHaveBeenCalledTimes(1))
+        expect(client.put.mock.calls[0][1].definition.cards.map((c) => c.id)).toEqual(['detail', 'addition-1'])
+    })
+})
+
+it.each([
+    ['wide', 'Wide', 580],
+    ['full', 'Full width', 860]
+])('a card made %s in the dialog is committed clear of its neighbours', async (size, label, width) => {
+    const record = setup(savedCard, [{ ...source, params: [] }])
+    record.definition.harness = 'upload:synthetic'
+    record.definition.cards = [savedCard, { ...savedCard, id: 'neighbour', x: 784, drilldown: undefined }]
+    const get = client.get
+    client.get = jest.fn(async (url) =>
+        url.startsWith('/dashflows/sources/upload') ? { data: { sources: [{ ...source, params: [] }] } } : get(url)
+    )
+    classic()
+    await screen.findByRole('button', { name: 'Edit canvas' })
+    fireEvent.click(screen.getByRole('button', { name: 'Edit canvas' }))
+    const add = screen.getByRole('button', { name: 'Bar chart' })
+    await waitFor(() => expect(add.disabled).toBe(false))
+    fireEvent.click(add)
+    fireEvent.change(screen.getByLabelText('Card title'), { target: { value: 'New sales' } })
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Card width' }))
+    fireEvent.click(screen.getByRole('option', { name: label, exact: true }))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Value field' }), { target: { value: 'amount' } })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Label field' }), { target: { value: 'region' } })
+    const apply = screen.getByRole('button', { name: 'Add to canvas' })
+    await waitFor(() => expect(apply.disabled).toBe(false))
+    fireEvent.click(apply)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+    await waitFor(() => expect(client.put).toHaveBeenCalledTimes(1))
+    const cards = client.put.mock.calls[0][1].definition.cards
+    expect(cards.slice(0, 2).map(({ x, y }) => ({ x, y }))).toEqual([
+        { x: 0, y: 0 },
+        { x: 784, y: 0 }
+    ])
+    const added = cards[2]
+    expect(added.size).toBe(size)
+    for (const existing of cards.slice(0, 2))
+        expect(
+            added.x >= existing.x + 392 ||
+                added.x + width + 32 <= existing.x ||
+                added.y >= existing.y + 480 ||
+                added.y + 448 + 32 <= existing.y
+        ).toBe(true)
+})

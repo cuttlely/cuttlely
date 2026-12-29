@@ -671,6 +671,7 @@
     }
 }
 .vs-placeholder {
+    position: relative;
     width: 360px;
     height: 270px;
     border: 2px dashed var(--df-accent);
@@ -1478,4 +1479,20 @@
     display: grid;
     grid-template-columns: 1fr;
     gap: 12px;
+}
+
+.vs-placeholder.is-active {
+    border: 2px solid var(--df-accent);
+}
+.vs-placeholder:not(.is-active) {
+    opacity: 0.8;
+    cursor: pointer;
+}
+.vs-placeholder-remove {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 28px;
+    height: 28px;
+    color: var(--df-ink);
 }

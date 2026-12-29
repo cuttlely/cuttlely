@@ -4,17 +4,8 @@ import * as Router from 'react-router-dom'
 import DashflowDialogTheme from './DialogTheme'
 import { Alert, Autocomplete, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, TextField } from '@mui/material'
 
-export const chartLabels = {
-    table: 'Evidence table',
-    metric: 'Key metric',
-    trend: 'Time series',
-    bar: 'Bar chart',
-    donut: 'Donut chart',
-    scatter: 'Scatter plot',
-    pipeline: 'Pipeline stages',
-    pivot: 'Pivot table',
-    stacked: 'Stacked bars'
-}
+import { chartLabels } from './business'
+export { chartLabels } from './business'
 
 const datasetHelp =
     'A tested dataset is data that has already been checked and saved for dashboards — an uploaded spreadsheet or a saved SQL dataset.'

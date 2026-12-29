@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import PropTypes from 'prop-types'
 import { IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand, IconSearch, IconStar, IconStarFilled } from '@tabler/icons-react'
-import { chartLabels } from './GuidedCard'
-import { views } from './business'
+import { views, chartLabels } from './business'
 import QueryPalette from './QueryPalette'
 const groups = {
     Charts: [
