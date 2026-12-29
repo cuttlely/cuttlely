@@ -656,8 +656,10 @@ describe('template change note lists', () => {
             edges: []
         }
         const { note } = templateForUse(flow, 'AgentflowV2', specs, [openAI])
-        expect(note).toContain('instead of ChatAnthropic, with your key.')
-        expect(note).toContain('gpt-4.1-mini instead of gpt-3.5-turbo, a current model.')
+        expect(note).toBe(
+            'This template now uses ChatOpenAI (gpt-4.1-mini) instead of ChatAnthropic, with your key, and gpt-4.1-mini instead of gpt-3.5-turbo, a current model. Save to keep it.'
+        )
+        expect(note.match(/This template now uses/g)).toHaveLength(1)
         expect(note.match(/Save to keep it\./g)).toHaveLength(1)
     })
 })

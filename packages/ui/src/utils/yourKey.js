@@ -374,7 +374,7 @@ export const templateForUse = (flow, type, specs, credentials = []) => {
     // Say "Save to keep it." once when both notes apply.
     const note =
         keyNote && updateNote
-            ? `${keyNote.replace(/ Save to keep it\.$/, '')} ${updateNote}`
+            ? `${keyNote.replace(/ Save to keep it\.$/, '').replace(/\.$/, '')}, and ${updateNote.replace(/^This template now uses /, '')}`
             : [keyNote, updateNote].filter(Boolean).join(' ')
     return { flow: result.flow, note }
 }
