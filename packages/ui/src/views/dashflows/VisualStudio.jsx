@@ -1654,7 +1654,22 @@ export default function VisualStudio(props) {
                                     disabled={!!busy || !items.length}
                                     onClick={() => {
                                         const latest = draftRef.current
-                                        update({ ...latest, cards: arrange(latest.cards, page) })
+                                        const arranged = arrange(latest.cards, page)
+                                        update({ ...latest, cards: arranged })
+                                        const pageItems = arranged.filter((c) => pageOf(c) === page)
+                                        const placed = []
+                                        storeSlots(
+                                            pendingSlotsRef.current.map((s) => {
+                                                if (s.page !== page) return s
+                                                const pos = cardPosition([...pageItems, ...placed], {
+                                                    width: s.width,
+                                                    height: s.height
+                                                })
+                                                const moved = { ...s, ...pos }
+                                                placed.push(moved)
+                                                return moved
+                                            })
+                                        )
                                         fit()
                                     }}
                                 >
