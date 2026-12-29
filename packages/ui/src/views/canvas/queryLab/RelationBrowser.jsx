@@ -139,7 +139,7 @@ const RelationBrowser = ({
 
     return (
         <Box
-            sx={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, minHeight: 0, overflow: 'hidden' }}
+            sx={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, minHeight: 0, overflowX: 'hidden', overflowY: 'auto' }}
             data-testid='ql-relation-browser'
         >
             <Box sx={{ p: 1.5, flexShrink: 0, borderBottom: '1px solid', borderColor: 'divider' }}>
