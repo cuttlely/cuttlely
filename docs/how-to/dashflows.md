@@ -4,7 +4,7 @@ Open **Data & dashboards → Dashflows** in Classic or **Grasp → Open Dashflow
 
 ## Getting started
 
-1. In **Components**, select **Use a spreadsheet or sample data**.
+1. On the empty canvas, select **Use a spreadsheet or try sample data**.
 2. Select **Try sample sales data**, then **Preview charts**. This example needs no database connection or model key.
 3. Select **Save personal dashboard** to open the saved draft in the editor. [Practice with the sample file](./dashflows-tutorials.md#try-the-sample-file) to learn how to use your own spreadsheet.
 4. Use **Back to Dashflows** on a saved dashboard to return to **My dashboards**.

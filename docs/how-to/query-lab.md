@@ -13,8 +13,10 @@ Open **Build → Harness · Agent Team** in Classic or **Studio → Harness · A
 ## Mapping relations per specialist
 
 1. Select a specialist and tick the tables or views it may read. This list is its **scope**. **Using saved tables** means the specialist is using the table list on the connected database node. Use **Select all shown** or **Unselect shown** to change the visible list together.
-2. Select **Review changes**, check the plan, then select **Apply changes**. The checkboxes stage edits, and Apply updates the canvas. Choose **Block all tables** to deny access to every table. An applied empty scope also denies all access. An older unmanaged connection with an empty list can still read all tables its login can access.
+2. Select **Review changes**, check the plan, then select **Apply changes**. The checkboxes stage edits, and Apply updates the canvas.
 3. Select **Save** to keep the changes and try an in-scope and out-of-scope question in the draft chat. Select **Publish** from the header when ready for Live. If Save already updates Live, Query Lab tells you.
+
+To deny access to every table, select **Block all tables** before reviewing changes. If no tables are checked, tick one to enable the button, then select **Block all tables** before applying anything. Review, apply and save the empty scope. An older unmanaged connection with an empty list can still read all tables its login can access.
 
 Use **Reset selection** to restore the last applied table list. Use Query Lab’s **Cancel** to exit and review any unsaved edits. See [shared nodes and scope enforcement](../reference/query-lab.md#review-changes-scope-inheritance-shared-nodes-and-saving) or [exit and recovery behavior](../reference/query-lab.md#navigating-backing-out-and-cancelling).
 
