@@ -5,6 +5,12 @@ import { compactCardHeight } from './buildWithAI'
 
 // Agentflow cards show a title, model badges and tool rows; their settings live in a dialog in both looks.
 export function newNodeSize(data, { look = 'classic', isAgentflow = false } = {}) {
+    if (data?.type === 'StickyNote' || data?.name === 'stickyNote' || data?.name === 'stickyNoteAgentflow') {
+        return { width: 180, height: 140 }
+    }
+    if (data?.type === 'Iteration' || data?.name === 'iterationAgentflow') {
+        return { width: 300, height: 250 }
+    }
     if (isAgentflow) {
         const inputs = data.inputs || {}
         const models = ['llmModel', 'agentModel', 'conditionAgentModel'].filter((key) => inputs[key] && inputs[key + 'Config']).length

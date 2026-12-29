@@ -205,3 +205,13 @@ it('Agentflow sizing ignores empty built-in tool lists and allows space for visi
     }
     expect(newNodeSize(configured, { isAgentflow: true }).height).toBe(136)
 })
+
+it('sizes sticky notes and Iteration cards for the shapes they are drawn in', () => {
+    expect(newNodeSize({ type: 'StickyNote', name: 'stickyNote' })).toEqual({ width: 180, height: 140 })
+    expect(newNodeSize({ type: 'StickyNote', name: 'stickyNoteAgentflow' }, { isAgentflow: true })).toEqual({ width: 180, height: 140 })
+    expect(newNodeSize({ type: 'Iteration', name: 'iterationAgentflow' }, { isAgentflow: true })).toEqual({ width: 300, height: 250 })
+    const origin = { x: 100, y: 100 }
+    const existing = [{ id: 'below', position: { x: 100, y: 420 }, width: 260, height: 140 }]
+    expect(freeSpot(origin, newNodeSize({ type: 'StickyNote' }), existing)).toBe(origin)
+    expect(freeSpot(origin, newNodeSize({ type: 'Iteration' }, { isAgentflow: true }), existing)).toBe(origin)
+})

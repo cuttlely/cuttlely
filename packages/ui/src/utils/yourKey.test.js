@@ -663,3 +663,10 @@ describe('template change note lists', () => {
         expect(note.match(/Save to keep it\./g)).toHaveLength(1)
     })
 })
+
+it('keeps the filled-in key sentence when Conversation Chain also updates its model', () => {
+    const { note } = templateForUse(conversation(), 'Chatflow', catalog, [openAI])
+    expect(note).toBe(
+        'Your key is filled in on the chat model card. This template now uses gpt-4.1-mini instead of gpt-3.5-turbo-16k, a current model. Save to keep it.'
+    )
+})

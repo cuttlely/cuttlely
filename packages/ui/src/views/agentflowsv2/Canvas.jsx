@@ -842,8 +842,8 @@ const AgentflowCanvas = () => {
             } else {
                 newNode.position = freeSpot(
                     position,
-                    newNode.type === 'agentFlow'
-                        ? newNodeSize(data, { look: newLook ? 'panel' : 'classic', isAgentflow: true })
+                    newNode.type === 'agentFlow' || newNode.type === 'iteration' || newNode.type === 'stickyNote'
+                        ? newNodeSize(data, { look: newLook ? 'panel' : 'classic', isAgentflow: newNode.type === 'agentFlow' })
                         : layoutSize({ data }),
                     nodes
                 )
