@@ -68,7 +68,7 @@ Use a repeatable, synthetic fixture in a separate test database. An expected res
 
 Row order and object key order are ignored. Duplicates, types and missing fields matter. In the example, PostgreSQL returns the sum as a decimal string. The number `35` would differ from `"35"`. Use `"rows": []` to expect no records. A contract can include up to 50 cases with up to 100 expected rows each.
 
-**Different** means rows were missing or extra. **Inconclusive** means the result may have been capped, incomplete or unsupported. If a warning says only the fixture matched, check the SQL against the approved metric and join definition separately. A matching example cannot establish that every input produces the right answer.
+A different result shows counts of missing and extra rows. An inconclusive result may have been capped, incomplete or unsupported. If a warning says only the fixture matched, check the SQL against the approved metric and join definition separately. A matching example cannot establish that every input produces the right answer.
 
 ### Trace a metric to its sources
 

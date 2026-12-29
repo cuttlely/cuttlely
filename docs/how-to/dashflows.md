@@ -23,11 +23,11 @@ This path requires dashboard design and SQL author permissions and the pinned-qu
 
 Open **SQL datasets** under **Data & Dashboards** in Classic or under **Grasp** in New UI when you want to reuse a tested SQL query across cards. Pick an **Agent team**, enter a **Dataset title**, and choose an **Approved connection**. Enter a SELECT with a literal LIMIT in **Read-only SQL**. For a parameterized query, add the parameter definitions and sample values under **Optional inputs**. Select **Preview SQL** and check the results before selecting **Test and save version**. When no connections appear, see [how to enable a published source](../reference/dashflows.md#reusable-sql-datasets).
 
-In the card’s measure builder, **Advanced: edit SQL** opens the bounded SQL expression behind the visual calculation.
+Back in Dashflows, open the card’s settings in the advanced editor. In the measure builder, **Advanced: edit SQL** opens the bounded SQL expression behind the visual calculation.
 
 ## Refresh and publish
 
-Sample and spreadsheet dashboards stay private. On a dashboard eligible for publication, refresh the draft and check its values. Select **Publish** in Visual Studio or **Publish & share** in the advanced editor. Review the audience for a team publication or public snapshot. See [refresh and publication controls](../reference/dashflows.md#refresh-and-publish) and [public dashboard links](../reference/dashflows.md#public-dashboard-links).
+Sample and spreadsheet dashboards stay private. On an eligible dashboard, select **Refresh data** in Visual Studio or **Refresh** in the advanced editor, then check the values. In Visual Studio, select **Publish**, choose the **Audience**, then select **Publish snapshot**. In the advanced editor, use **Publish & share** to choose how to publish. See [refresh and publication controls](../reference/dashflows.md#refresh-and-publish) and [public dashboard links](../reference/dashflows.md#public-dashboard-links).
 
 See the [Dashflows reference](../reference/dashflows.md) for source configuration, card settings, imports, storage limits and administrator controls.
 
