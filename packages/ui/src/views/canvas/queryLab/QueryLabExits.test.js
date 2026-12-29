@@ -87,14 +87,16 @@ const settings = {
 describe('Query Lab narrow suggestion drawer and pending selection edits (issue #830)', () => {
     let container
     let root
+    let previewResponse
 
     beforeEach(() => {
         jest.clearAllMocks()
+        queryLabApi.getFeatures.mockResolvedValue({ data: { revision: 0, contractEnabled: false, contractsEffective: false } })
         container = document.createElement('div')
         document.body.appendChild(container)
         root = createRoot(container)
         queryLabApi.fetchCatalog.mockResolvedValue({ data: catalog })
-        queryLabApi.previewSync.mockResolvedValue({
+        previewResponse = {
             data: {
                 plan: {
                     inputRevision: 'srv-1',
@@ -114,7 +116,8 @@ describe('Query Lab narrow suggestion drawer and pending selection edits (issue 
                 verifiedRelations: 1,
                 affectedPins: 0
             }
-        })
+        }
+        queryLabApi.previewSync.mockResolvedValue(previewResponse)
     })
 
     afterEach(() => {
@@ -246,5 +249,177 @@ describe('Query Lab narrow suggestion drawer and pending selection edits (issue 
         act(() => ref.current.discardContractDraft())
         await flush()
         expect(onContract).toHaveBeenLastCalledWith(false)
+    })
+
+    const byId = (id) => document.body.querySelector(`[data-testid="${id}"]`)
+    const click = async (element) => {
+        expect(element).not.toBeNull()
+        act(() => element.click())
+        await flush()
+    }
+    const tickTable = () => click(byId('ql-select-filtered'))
+    const confirmExit = () => click(byId('ql-cancel-confirm'))
+    const beginApplied = async (imperative = false) => {
+        const initialNodes = nodes.map((node) =>
+            node.id === 'pg_1'
+                ? {
+                      ...node,
+                      data: {
+                          ...node.data,
+                          inputs: {
+                              ...node.data.inputs,
+                              pinnedQueries: JSON.stringify([
+                                  { id: 'pin-1', sql: 'SELECT 1', testedStamp: { revision: 1 }, testedAt: '2026-12-22', testedBy: 'tester' }
+                              ])
+                          }
+                      }
+                  }
+                : node
+        )
+        previewResponse.data.plan.changes[0].invalidatePinIds = ['pin-1']
+        const onExit = jest.fn()
+        const onPending = jest.fn()
+        const ref = createRef()
+        const props = { ref, nodes: initialNodes, onExit, onPendingSelectionEditsChange: onPending }
+        const onApplyGraphUpdate = jest.fn((graph) => {
+            props.nodes = graph.nodes
+            props.edges = graph.edges
+            renderWorkbench(props)
+        })
+        props.onApplyGraphUpdate = onApplyGraphUpdate
+        renderWorkbench(props)
+        await flush()
+        await tickTable()
+        if (imperative) {
+            await act(async () => expect(await ref.current.applyPendingSelectionEdits()).toEqual({ ok: true }))
+            await flush()
+        } else {
+            await click(byId('ql-preview-sync'))
+            await click(byId('ql-apply-mapping-changes'))
+        }
+        expect(onApplyGraphUpdate).toHaveBeenCalledTimes(1)
+        expect(byId('ql-applied-needs-save')).not.toBeNull()
+        return { initialNodes, props, onApplyGraphUpdate, onExit, onPending }
+    }
+
+    test('Cancel with no edits exits', async () => {
+        const onExit = jest.fn()
+        renderWorkbench({ onExit })
+        await flush()
+        await click(byId('ql-cancel'))
+        expect(onExit).toHaveBeenCalledTimes(1)
+        expect(byId('ql-cancel-dialog')).toBeNull()
+        renderWorkbench()
+        expect(byId('ql-cancel')).toBeNull()
+    })
+
+    test('Cancel with pending edits confirms, discards, exits', async () => {
+        const onPending = jest.fn()
+        const onExit = jest.fn(() => expect(onPending).toHaveBeenLastCalledWith(false))
+        renderWorkbench({ onExit, onPendingSelectionEditsChange: onPending })
+        await flush()
+        await tickTable()
+        await click(byId('ql-cancel'))
+        expect(byId('ql-cancel-dialog').textContent).toContain('Table choices you have not applied will be lost.')
+        expect(onExit).not.toHaveBeenCalled()
+        await click(Array.from(byId('ql-cancel-dialog').querySelectorAll('button')).find((button) => button.textContent === 'Keep editing'))
+        expect(onPending).toHaveBeenLastCalledWith(true)
+        expect(onExit).not.toHaveBeenCalled()
+        for (const dismiss of [
+            () => byId('ql-cancel-dialog').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+            () => byId('ql-cancel-dialog').querySelector('.MuiBackdrop-root').click()
+        ]) {
+            await click(byId('ql-cancel'))
+            act(dismiss)
+            await flush()
+            expect(onPending).toHaveBeenLastCalledWith(true)
+            expect(onExit).not.toHaveBeenCalled()
+        }
+        await click(byId('ql-cancel'))
+        await confirmExit()
+        expect(onPending).toHaveBeenLastCalledWith(false)
+        expect(onExit).toHaveBeenCalledTimes(1)
+
+        // Contract-only edits take the same exit path and clear their guard before leaving.
+        queryLabApi.getFeatures.mockResolvedValue({ data: { revision: 1, contractEnabled: true, contractsEffective: true } })
+        queryLabApi.getContract.mockResolvedValue({
+            data: {
+                draftRevision: 0,
+                draft: { schemaVersion: 1, ownerId: 'owner-1', terms: [], metrics: [], joins: [] },
+                draftContentIdentity: null,
+                draftProposed: false,
+                diff: [],
+                graphRevision: 'g1'
+            }
+        })
+        const onContract = jest.fn()
+        const contractExit = jest.fn(() => expect(onContract).toHaveBeenLastCalledWith(false))
+        renderWorkbench({
+            chatflow: { id: 'cf-contract' },
+            onExit: contractExit,
+            onPendingContractEditsChange: onContract,
+            currentUserId: 'owner-1'
+        })
+        await flush()
+        await click(Array.from(container.querySelectorAll('button')).find((button) => button.textContent === 'Add term'))
+        expect(onContract).toHaveBeenLastCalledWith(true)
+        await click(byId('ql-cancel'))
+        expect(byId('ql-cancel-dialog').textContent).toContain('Unsaved semantic contract edits will be lost.')
+        await confirmExit()
+        expect(contractExit).toHaveBeenCalledTimes(1)
+        expect(queryLabApi.saveContractDraft).not.toHaveBeenCalled()
+    })
+
+    test('Apply then Cancel undoes the applied tables', async () => {
+        const { initialNodes, props, onApplyGraphUpdate, onExit, onPending } = await beginApplied()
+        // Canvas edits made after Apply must survive the rollback.
+        props.nodes = props.nodes.map((node) =>
+            node.id === 'pg_1'
+                ? {
+                      ...node,
+                      position: { x: 700, y: 500 },
+                      data: { ...node.data, inputs: { ...node.data.inputs, analystMaxRows: 99 } }
+                  }
+                : node
+        )
+        renderWorkbench(props)
+        await flush()
+        await click(byId('ql-cancel'))
+        expect(byId('ql-cancel-dialog').textContent).toContain('Your other Canvas edits are kept.')
+        await confirmExit()
+        expect(onApplyGraphUpdate).toHaveBeenCalledTimes(2)
+        const reverted = onApplyGraphUpdate.mock.calls[1][0].nodes
+        for (let i = 0; i < initialNodes.length; i++) {
+            for (const field of ['queryLabManaged', 'queryLab']) expect(reverted[i].data[field]).toEqual(initialNodes[i].data[field])
+            for (const field of ['analystRelations', 'analystDenyAll', 'pinnedQueries']) {
+                expect(reverted[i].data.inputs[field]).toEqual(initialNodes[i].data.inputs[field])
+            }
+        }
+        expect(reverted[0].position).toEqual({ x: 700, y: 500 })
+        expect(reverted[0].data.inputs.analystMaxRows).toBe(99)
+        expect(byId('ql-applied-needs-save')).toBeNull()
+        expect(onPending).toHaveBeenLastCalledWith(false)
+        expect(onExit).toHaveBeenCalledTimes(1)
+        // Hook state is clean even if the host keeps the workbench mounted.
+        await click(byId('ql-cancel'))
+        expect(onExit).toHaveBeenCalledTimes(2)
+        const imperative = await beginApplied(true)
+        await click(byId('ql-cancel'))
+        await confirmExit()
+        expect(imperative.onApplyGraphUpdate.mock.calls[1][0].nodes).toEqual(imperative.initialNodes)
+        expect(imperative.onExit).toHaveBeenCalledTimes(1)
+    })
+
+    test('after Save, Cancel exits without a rollback', async () => {
+        const { props, onApplyGraphUpdate, onExit } = await beginApplied()
+        renderWorkbench({ ...props, isDirty: true })
+        await flush()
+        renderWorkbench({ ...props, isDirty: false })
+        await flush()
+        expect(byId('ql-applied-needs-save')).toBeNull()
+        await click(byId('ql-cancel'))
+        expect(onExit).toHaveBeenCalledTimes(1)
+        expect(byId('ql-cancel-dialog')).toBeNull()
+        expect(onApplyGraphUpdate).toHaveBeenCalledTimes(1)
     })
 })

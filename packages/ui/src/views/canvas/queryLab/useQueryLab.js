@@ -611,13 +611,7 @@ export default function useQueryLab({
     )
     const lastStoredBindingsKeyRef = useRef(storedBindingsKey)
     const selfAppliedBindingsKeyRef = useRef(null)
-    useEffect(() => {
-        if (lastStoredBindingsKeyRef.current === storedBindingsKey) return
-        lastStoredBindingsKeyRef.current = storedBindingsKey
-        if (selfAppliedBindingsKeyRef.current === storedBindingsKey) {
-            selfAppliedBindingsKeyRef.current = null
-            return
-        }
+    const clearApplied = useCallback(() => {
         previewAbortRef.current?.abort()
         setDraftBindings({})
         setCheckpointBindings({})
@@ -625,7 +619,16 @@ export default function useQueryLab({
         setServerPlan(null)
         setSyncPreviewMeta(null)
         setPreviewError(null)
-    }, [storedBindingsKey])
+    }, [])
+    useEffect(() => {
+        if (lastStoredBindingsKeyRef.current === storedBindingsKey) return
+        lastStoredBindingsKeyRef.current = storedBindingsKey
+        if (selfAppliedBindingsKeyRef.current === storedBindingsKey) {
+            selfAppliedBindingsKeyRef.current = null
+            return
+        }
+        clearApplied()
+    }, [storedBindingsKey, clearApplied])
 
     const localPlan = useMemo(
         () => buildLocalScopePlan(nodes, edges, draftBindings, `rev-${editorRevision}`),
@@ -844,6 +847,7 @@ export default function useQueryLab({
         hasPendingSelectionEdits,
         appliedNeedsSave,
         discardSelectionEdits,
+        clearApplied,
         markAppliedCheckpoint,
         markSaved
     }

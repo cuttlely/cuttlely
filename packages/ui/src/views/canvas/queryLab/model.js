@@ -630,6 +630,137 @@ export function applyLocalScopePlan(nodes = [], edges = [], plan, draftBindingsB
     return { nodes: nextNodes, edges: nextEdges }
 }
 
+// Rollback records only Apply-owned fields; the current graph remains the source of all other edits.
+const scopeInputFields = ['analystRelations', 'analystDenyAll']
+const scopeDataFields = ['queryLabManaged', 'queryLab']
+const pinStampFields = ['testedStamp', 'testedAt', 'testedBy', 'needsRetest', 'retestReason']
+const sameRollbackValue = (left, right) => {
+    if (Object.is(left, right)) return true
+    if (!left || !right || typeof left !== 'object' || typeof right !== 'object') return false
+    if (Array.isArray(left) !== Array.isArray(right)) return false
+    const keys = Object.keys(left)
+    return (
+        keys.length === Object.keys(right).length &&
+        keys.every((key) => Object.hasOwn(right, key) && sameRollbackValue(left[key], right[key]))
+    )
+}
+const scopeFields = (node) => ({
+    inputs: Object.fromEntries(scopeInputFields.map((key) => [key, node.data?.inputs?.[key]])),
+    ...Object.fromEntries(scopeDataFields.map((key) => [key, node.data?.[key]]))
+})
+
+export function scopeRollback(beforeNodes = [], beforeEdges = [], after) {
+    const rollback = { nodes: {}, pins: {}, addedNodeIds: [], removedEdges: [], addedEdgeIds: [] }
+    const beforeById = new Map(beforeNodes.map((node) => [node.id, node]))
+    for (const node of after.nodes) {
+        const before = beforeById.get(node.id)
+        if (!before) {
+            rollback.addedNodeIds.push(node.id)
+            continue
+        }
+        const fields = scopeFields(before)
+        if (!sameRollbackValue(fields, scopeFields(node))) rollback.nodes[node.id] = fields
+        const afterPins = new Map(
+            parsePinnedQueries(node.data?.inputs?.pinnedQueries)
+                .filter((pin) => pin?.id)
+                .map((pin) => [pin.id, pin])
+        )
+        for (const pin of parsePinnedQueries(before.data?.inputs?.pinnedQueries)) {
+            const afterPin = pin?.id && afterPins.get(pin.id)
+            if (afterPin && pinStampFields.some((key) => !sameRollbackValue(pin[key], afterPin[key]))) {
+                if (!rollback.pins[node.id]) rollback.pins[node.id] = {}
+                rollback.pins[node.id][pin.id] = pin
+            }
+        }
+    }
+    const beforeEdgeIds = new Set(beforeEdges.map((edge) => edge.id))
+    const afterEdgeIds = new Set(after.edges.map((edge) => edge.id))
+    rollback.addedEdgeIds = after.edges.filter((edge) => !beforeEdgeIds.has(edge.id)).map((edge) => edge.id)
+    rollback.removedEdges = beforeEdges.filter((edge) => !afterEdgeIds.has(edge.id))
+    return rollback
+}
+
+export function mergeScopeRollback(first, next) {
+    if (!first) return next
+    if (!next) return first
+    const pins = { ...first.pins }
+    for (const [nodeId, entries] of Object.entries(next.pins)) pins[nodeId] = { ...entries, ...pins[nodeId] }
+    const addedEdgeIds = [...new Set([...first.addedEdgeIds, ...next.addedEdgeIds])]
+    const removedEdges = new Map([...first.removedEdges, ...next.removedEdges].map((edge) => [edge.id, edge]))
+    // An edge added by an Apply has no saved counterpart to restore, even if a later Apply removes it.
+    for (const id of addedEdgeIds) removedEdges.delete(id)
+    return {
+        nodes: { ...next.nodes, ...first.nodes },
+        pins,
+        addedNodeIds: [...new Set([...first.addedNodeIds, ...next.addedNodeIds])],
+        removedEdges: [...removedEdges.values()],
+        addedEdgeIds
+    }
+}
+
+// Undefined before-values represent absent fields and must be removed, rather than serialized as new keys.
+const restoreScopeFields = (target, before, keys) => {
+    for (const key of keys) {
+        if (before[key] === undefined) delete target[key]
+        else target[key] = before[key]
+    }
+}
+
+export function revertScopeRollback(nodes = [], edges = [], rollback) {
+    if (!rollback) return { nodes, edges }
+    const addedNodeIds = new Set(rollback.addedNodeIds)
+    const nextNodes = nodes
+        .filter((node) => !addedNodeIds.has(node.id))
+        .map((node) => {
+            const before = rollback.nodes[node.id]
+            const savedPins = rollback.pins[node.id]
+            let data = node.data
+            if (before) {
+                data = { ...data }
+                // Specialist bindings do not require creating an inputs object.
+                if (data.inputs || scopeInputFields.some((key) => before.inputs[key] !== undefined)) {
+                    const inputs = { ...data.inputs }
+                    restoreScopeFields(inputs, before.inputs, scopeInputFields)
+                    if (!sameRollbackValue(inputs, data.inputs)) data.inputs = inputs
+                }
+                restoreScopeFields(data, before, scopeDataFields)
+            }
+            if (savedPins) {
+                const value = data?.inputs?.pinnedQueries
+                let changed = false
+                const pins = parsePinnedQueries(value).map((pin) => {
+                    const beforePin = pin?.id && savedPins[pin.id]
+                    if (!beforePin) return pin
+                    const appliedPin = { ...beforePin, needsRetest: true, retestReason: 'Relation scope changed' }
+                    delete appliedPin.testedStamp
+                    delete appliedPin.testedAt
+                    delete appliedPin.testedBy
+                    // Edited or freshly tested pins belong to the current Canvas and must be kept intact.
+                    if (!sameRollbackValue(pin, appliedPin)) return pin
+                    const restored = { ...pin }
+                    restoreScopeFields(restored, beforePin, pinStampFields)
+                    if (sameRollbackValue(pin, restored)) return pin
+                    changed = true
+                    return restored
+                })
+                if (changed)
+                    data = { ...data, inputs: { ...data.inputs, pinnedQueries: typeof value === 'string' ? JSON.stringify(pins) : pins } }
+            }
+            return data === node.data ? node : { ...node, data }
+        })
+    const addedEdgeIds = new Set(rollback.addedEdgeIds)
+    const nextEdges = edges.filter((edge) => !addedEdgeIds.has(edge.id) && !addedNodeIds.has(edge.source) && !addedNodeIds.has(edge.target))
+    const nodeIds = new Set(nextNodes.map((node) => node.id))
+    const edgeIds = new Set(nextEdges.map((edge) => edge.id))
+    for (const edge of rollback.removedEdges) {
+        if (!edgeIds.has(edge.id) && nodeIds.has(edge.source) && nodeIds.has(edge.target)) {
+            nextEdges.push(edge)
+            edgeIds.add(edge.id)
+        }
+    }
+    return { nodes: nextNodes, edges: nextEdges }
+}
+
 // §6.4 Local "Detach to manual" recovery when Query Lab is Off/hidden.
 export function detachManagedPostgresNode(nodes = [], postgresNodeId) {
     return (Array.isArray(nodes) ? nodes : []).map((node) => {

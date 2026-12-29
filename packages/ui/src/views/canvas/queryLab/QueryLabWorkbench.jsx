@@ -1,6 +1,23 @@
 import PropTypes from 'prop-types'
+import { flushSync } from 'react-dom'
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
-import { Box, Button, Chip, Divider, Drawer, IconButton, Stack, Tooltip, Typography, useMediaQuery } from '@mui/material'
+import {
+    Box,
+    Button,
+    Chip,
+    Dialog,
+    DialogActions,
+    DialogContent,
+    DialogContentText,
+    DialogTitle,
+    Divider,
+    Drawer,
+    IconButton,
+    Stack,
+    Tooltip,
+    Typography,
+    useMediaQuery
+} from '@mui/material'
 import { IconInfoCircle, IconX } from '@tabler/icons-react'
 import { useTheme } from '@mui/material/styles'
 import ConnectionRail from './ConnectionRail'
@@ -10,7 +27,7 @@ import SuggestionAssistant from './SuggestionAssistant'
 import SyncPreview from './SyncPreview'
 import ContractEditor from './ContractEditor'
 import useQueryLab from './useQueryLab'
-import { applyLocalScopePlan } from './model'
+import { applyLocalScopePlan, scopeRollback, mergeScopeRollback, revertScopeRollback } from './model'
 import { queryLabNextStep } from './nextStep'
 import { srOnly, statusChipSx } from './statusChip'
 import { QUERY_LAB_MAPPING_EXPLAIN, QUERY_LAB_SCOPE_EXPLAIN, queryLabOrderedPath, queryLabSaveUpdatesLive } from './copy'
@@ -44,6 +61,7 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
         onConnectCredential,
         onAddSpecialist,
         onOpenCanvas,
+        onExit,
         onPendingSelectionEditsChange,
         onPendingContractEditsChange,
         currentUserId = ''
@@ -56,6 +74,8 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
     const isNarrow = useMediaQuery(theme.breakpoints.down('lg'))
     const [assistantDrawerOpen, setAssistantDrawerOpen] = useState(false)
     const contractEditorRef = useRef(null)
+    const rollbackRef = useRef(null)
+    const [cancelDialogOpen, setCancelDialogOpen] = useState(false)
     const [contractDirty, setContractDirty] = useState(false)
 
     const ql = useQueryLab({
@@ -73,8 +93,13 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
         saveBusy
     })
 
+    useEffect(() => {
+        if (!ql.appliedNeedsSave) rollbackRef.current = null
+    }, [ql.appliedNeedsSave])
+
     const handleApplyPlan = (plan) => {
         const updated = applyLocalScopePlan(nodes, edges, plan, ql.draftBindings)
+        rollbackRef.current = mergeScopeRollback(rollbackRef.current, scopeRollback(nodes, edges, updated))
         onApplyGraphUpdate?.(updated)
         ql.markAppliedCheckpoint(updated.nodes)
     }
@@ -121,6 +146,7 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
                 }
                 const { nodes: currentNodes, edges: currentEdges, ql: current, onApplyGraphUpdate: apply } = latest.current
                 const updated = applyLocalScopePlan(currentNodes, currentEdges, plan, current.draftBindings)
+                rollbackRef.current = mergeScopeRollback(rollbackRef.current, scopeRollback(currentNodes, currentEdges, updated))
                 apply?.(updated)
                 current.markAppliedCheckpoint(updated.nodes)
                 return { ok: true }
@@ -138,6 +164,27 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
         onPendingContractEditsChange?.(contractDirty)
     }, [contractDirty, onPendingContractEditsChange])
     useEffect(() => () => onPendingContractEditsChange?.(false), [onPendingContractEditsChange])
+
+    const handleCancel = () => {
+        if (!ql.hasPendingSelectionEdits && !contractDirty && !rollbackRef.current) onExit?.()
+        else setCancelDialogOpen(true)
+    }
+
+    const handleDiscardAndExit = () => {
+        // Commit the clean pending flags before navigation reads the Canvas leave guard.
+        flushSync(() => {
+            ql.discardSelectionEdits()
+            contractEditorRef.current?.discardDraft()
+            setContractDirty(false)
+            if (rollbackRef.current) {
+                onApplyGraphUpdate?.(revertScopeRollback(nodes, edges, rollbackRef.current))
+                ql.clearApplied()
+                rollbackRef.current = null
+            }
+            setCancelDialogOpen(false)
+        })
+        onExit?.()
+    }
 
     const handleSave = async () => {
         // Only queue the save; the dirty-to-clean acknowledgement clears the unsaved-mapping warning.
@@ -245,6 +292,17 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
                         )}
                     </Stack>
 
+                    {onExit && (
+                        <Button
+                            size='small'
+                            variant='text'
+                            onClick={handleCancel}
+                            data-testid='ql-cancel'
+                            aria-label='Cancel and leave Query Lab'
+                        >
+                            Cancel
+                        </Button>
+                    )}
                     {canDesignDashboard && chatflow?.id && (
                         <Button
                             size='small'
@@ -290,6 +348,31 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
                     </Stack>
                 )}
             </Box>
+
+            <Dialog
+                open={cancelDialogOpen}
+                onClose={() => setCancelDialogOpen(false)}
+                aria-labelledby='ql-cancel-title'
+                data-testid='ql-cancel-dialog'
+            >
+                <DialogTitle id='ql-cancel-title'>Discard Query Lab changes?</DialogTitle>
+                <DialogContent>
+                    {ql.hasPendingSelectionEdits && <DialogContentText>Table choices you have not applied will be lost.</DialogContentText>}
+                    {rollbackRef.current && (
+                        <DialogContentText>
+                            Table changes you applied but have not saved will be undone on the Canvas, and saved queries they marked for
+                            re-testing get their tested status back. Your other Canvas edits are kept.
+                        </DialogContentText>
+                    )}
+                    {contractDirty && <DialogContentText>Unsaved semantic contract edits will be lost.</DialogContentText>}
+                </DialogContent>
+                <DialogActions>
+                    <Button onClick={() => setCancelDialogOpen(false)}>Keep editing</Button>
+                    <Button onClick={handleDiscardAndExit} data-testid='ql-cancel-confirm'>
+                        Discard and exit
+                    </Button>
+                </DialogActions>
+            </Dialog>
 
             {/* Main 3-pane body */}
             <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, flex: 1, minHeight: 0, overflow: 'hidden' }}>
@@ -470,6 +553,7 @@ QueryLabWorkbench.propTypes = {
     onConnectCredential: PropTypes.func,
     onAddSpecialist: PropTypes.func,
     onOpenCanvas: PropTypes.func,
+    onExit: PropTypes.func,
     onPendingSelectionEditsChange: PropTypes.func,
     onPendingContractEditsChange: PropTypes.func,
     currentUserId: PropTypes.string
