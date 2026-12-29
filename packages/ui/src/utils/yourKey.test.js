@@ -543,6 +543,16 @@ describe('template copies switch only to fully configured chat models', () => {
         expect(switches).toBeGreaterThan(0)
     })
 
+    it('does not switch an agent with knowledge to a provider that cannot call tools', () => {
+        const shipped = JSON.parse(fs.readFileSync(path.join(root, 'packages/server/marketplaces/agentflowsv2/Simple RAG.json'), 'utf8'))
+        for (const credentialName of ['cloudflareApi', 'perplexityApi', 'AlibabaApi', 'baiduQianfanApi']) {
+            const key = { id: 'key-' + credentialName, name: credentialName, credentialName }
+            const { flow, note } = templateForUse(structuredClone(shipped), 'AgentflowV2', catalog, [key])
+            expect(modelRows(flow).map((row) => row.component)).toEqual(['chatOpenAI'])
+            expect(note).not.toContain('instead of OpenAI')
+        }
+    })
+
     it('does not switch a Tool Agent model to a provider that cannot call tools', () => {
         const shipped = JSON.parse(fs.readFileSync(path.join(root, 'packages/server/marketplaces/chatflows/Tool Agent.json'), 'utf8'))
         for (const credentialName of ['cloudflareApi', 'perplexityApi', 'AlibabaApi', 'baiduQianfanApi', 'huggingFaceApi']) {

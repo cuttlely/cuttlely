@@ -314,7 +314,12 @@ export const agentflowWithYourKey = (flow, specs, credentials = []) => {
             if (runsWithoutCredential(component)) continue
             // Built-in tools need the template's provider; leave its model and config for key selection on the card.
             if (key === 'agentModel' && hasBuiltInTools(inputs, component.name)) continue
-            const needsTools = key === 'agentModel' && hasItems(inputs.agentTools)
+            // Knowledge (document stores or vector stores) becomes a retrieval tool at run time, which also needs bindTools.
+            const needsTools =
+                key === 'agentModel' &&
+                (hasItems(inputs.agentTools) ||
+                    hasItems(inputs.agentKnowledgeDocumentStores) ||
+                    hasItems(inputs.agentKnowledgeVSEmbeddings))
             const pick = modelForKeys(candidatesForSwitch([...byName.values()], needsTools), credentials)
             if (!pick) continue
             const name = pick.component.name
