@@ -793,9 +793,12 @@ export default function VisualStudio(props) {
             const omitted = []
             if (data.edits) {
                 const patch = applyEdits(latest, data.edits)
-                update({ ...latest, ...patch })
+                const nextDraft = { ...latest, ...patch }
+                update(nextDraft)
+                keepSlotsClear(nextDraft)
             } else {
-                const next = addVerified(latest, data, focus, page)
+                const reserved = pendingSlotsRef.current.filter((s) => s.page === page && s.id !== focus?.id)
+                const next = addVerified(latest, data, focus, page, undefined, reserved)
                 omitted.push(...next.skipped)
                 setSamples((prev) => ({ ...prev, ...next.samples }))
                 update(next.definition)
@@ -859,7 +862,8 @@ export default function VisualStudio(props) {
                     if (controller.signal.aborted) return
                     const { data } = response
                     if (data.clarification || data.definition?.cards?.[0]?.source !== chosen.key) continue
-                    const next = addVerified(local, data, s, page)
+                    const reserved = pendingSlotsRef.current.filter((x) => x.page === page && x.id !== s.id)
+                    const next = addVerified(local, data, s, page, undefined, reserved)
                     const { size: _size, ...card } = next.definition.cards.at(-1)
                     const fitted = { ...card, width: s.width, height: s.height }
                     local = { ...local, cards: [...local.cards, fitted] }

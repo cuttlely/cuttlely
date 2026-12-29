@@ -291,3 +291,23 @@ test('Tidy layout keeps pending boxes clear of layout blocks and Undo/Redo keeps
     expect(apart(mockDraftState.draft.cards[0], pending()[0])).toBe(true)
     v2.unmount()
 })
+
+test('submitting a question on a page with an inactive pending box keeps the card clear of the box', async () => {
+    const { click, respond } = setup()
+    click('Bar chart')
+    const overviewBox = pending()[0]
+    click('+ Page')
+    click('Donut chart')
+    click('Pages · 2/2')
+    fireEvent.click(within(screen.getByRole('menu', { name: 'Dashboard pages' })).getByRole('menuitem', { name: /Overview/ }))
+    expect(pending()).toEqual([overviewBox])
+    expect(screen.getByRole('button', { name: 'Chart box: Bar chart' }).getAttribute('aria-pressed')).toBe('false')
+
+    fireEvent.change(screen.getByLabelText('Ask Grasp'), { target: { value: 'Sales by region' } })
+    click('Build')
+    await respond(0, verified)
+
+    expect(mockDraftState.draft.cards).toHaveLength(1)
+    expect(pending()).toEqual([overviewBox])
+    expect(apart(mockDraftState.draft.cards[0], overviewBox)).toBe(true)
+})
