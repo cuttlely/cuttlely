@@ -63,6 +63,25 @@ export const modelForKeys = (components = [], credentials = []) => {
     }
 }
 
+// Models that providers have retired. A template that still names one cannot answer, so the copy starts on a current model.
+const RETIRED_CHAT_MODELS = {
+    chatOpenAI: /^gpt-3\.5/,
+    chatAnthropic: /^claude-(3|instant)/,
+    chatGoogleGenerativeAI: /^gemini-(1\.|2\.0)/,
+    chatMistralAI: /^mistral-tiny/
+}
+
+const preferredModelName = (component) => {
+    const preferred = PREFERRED_CHAT_MODELS.find(([name]) => name === component?.name)
+    return preferred?.[1] || defaultModelName(component)
+}
+
+const isRetiredModel = (componentName, modelName) =>
+    typeof modelName === 'string' && Boolean(RETIRED_CHAT_MODELS[componentName]?.test(modelName))
+
+// A chat model that runs without a saved credential, such as a local Ollama model, is left as the template ships it.
+const runsWithoutCredential = (component) => component?.credential?.optional === true
+
 const hasCredential = (data) => Boolean(data?.credential || data?.inputs?.[FLOWISE_CREDENTIAL_ID])
 
 const uniqueId = (name, taken) => {
@@ -107,8 +126,13 @@ export const templateWithYourKey = (flow, specs, credentials = []) => {
                 data.inputs = { ...(data.inputs || {}), [FLOWISE_CREDENTIAL_ID]: id }
                 changed.push({ from: data.label || data.name, to: data.label || data.name })
             }
+            const current = preferredModelName(spec)
+            if (isRetiredModel(data.name, data.inputs?.modelName) && current && current !== data.inputs.modelName) {
+                data.inputs = { ...(data.inputs || {}), modelName: current }
+            }
             continue
         }
+        if (runsWithoutCredential(spec)) continue
         const pick = modelForKeys(components, credentials)
         if (!pick) continue
         const oldId = node.id
@@ -204,8 +228,13 @@ export const agentflowWithYourKey = (flow, specs, credentials = []) => {
                     inputs[configKey] = { ...inputs[configKey], [FLOWISE_CREDENTIAL_ID]: credential }
                     changed.push({ from: component.label, to: component.label })
                 }
+                const current = preferredModelName(component)
+                if (isRetiredModel(component.name, inputs[configKey]?.modelName) && current && current !== inputs[configKey].modelName) {
+                    inputs[configKey] = { ...inputs[configKey], modelName: current }
+                }
                 continue
             }
+            if (runsWithoutCredential(component)) continue
             // Built-in tools need the template's provider; leave its model and config for key selection on the card.
             if (key === 'agentModel' && hasBuiltInTools(inputs, component.name)) continue
             const pick = modelForKeys([...byName.values()], credentials)

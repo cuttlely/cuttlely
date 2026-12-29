@@ -2846,11 +2846,6 @@
         },
         {
             "from": "packages/ui/src/layout/MainLayout/Sidebar/MenuList/activeRoute.test.js",
-            "to": "packages/ui/src/layout/MainLayout/Sidebar/MenuList/NavGroup/index.jsx",
-            "reason": "Exercise the sidebar group heading in the existing active route regression test."
-        },
-        {
-            "from": "packages/ui/src/layout/MainLayout/Sidebar/MenuList/activeRoute.test.js",
             "to": "packages/ui/src/menu-items/dashboard.js"
         },
         {

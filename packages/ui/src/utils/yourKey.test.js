@@ -160,10 +160,50 @@ describe('template copies with your key', () => {
         expect(input).toEqual(before)
     })
 
-    it('fills the key and keeps the model when you have a key for it', () => {
+    it('fills the key and moves a retired model to a current one when you have a key for it', () => {
         const { flow } = templateForUse(conversation(), 'Chatflow', catalog, [openAI, xai])
-        expect(flow.nodes.find((node) => node.id === 'chatOpenAI_0').data.credential).toBe(openAI.id)
-        expect(templateForUse(conversation(), 'Chatflow', catalog, [openAI, openAI2]).flow).toEqual(conversation())
+        const card = flow.nodes.find((node) => node.id === 'chatOpenAI_0')
+        expect(card.data.credential).toBe(openAI.id)
+        expect(card.data.inputs.modelName).toBe('gpt-4.1-mini')
+        const several = templateForUse(conversation(), 'Chatflow', catalog, [openAI, openAI2]).flow
+        expect(several.nodes.find((node) => node.id === 'chatOpenAI_0').data.inputs.modelName).toBe('gpt-4.1-mini')
+    })
+
+    it('keeps a current model when you have a key for it', () => {
+        const input = conversation()
+        input.nodes.find((node) => node.id === 'chatOpenAI_0').data.inputs.modelName = 'gpt-4o-mini'
+        const { flow } = templateForUse(input, 'Chatflow', catalog, [openAI, xai])
+        expect(flow.nodes.find((node) => node.id === 'chatOpenAI_0').data.inputs.modelName).toBe('gpt-4o-mini')
+    })
+
+    it('leaves a local model that runs without a credential as the template ships it', () => {
+        const local = JSON.parse(fs.readFileSync(path.join(__dirname, '../../../server/marketplaces/chatflows/Local QnA.json'), 'utf8'))
+        const ollama = {
+            ...spec('chatOllama', 'ChatOllama', 'ollamaApi'),
+            credential: {
+                label: 'Connect Credential',
+                name: 'credential',
+                type: 'credential',
+                credentialNames: ['ollamaApi'],
+                optional: true
+            }
+        }
+        const { flow, note } = templateForUse(local, 'Chatflow', [...catalog, ollama], [openAI])
+        expect(flow).toEqual(local)
+        expect(note).toBe('')
+        const iterations = JSON.parse(
+            fs.readFileSync(path.join(__dirname, '../../../server/marketplaces/agentflowsv2/Iterations.json'), 'utf8')
+        )
+        const agentModels = (nodes) =>
+            nodes.flatMap((node) =>
+                Object.keys(node.data?.inputs || {})
+                    .filter((key) => key.endsWith('Model'))
+                    .map((key) => [node.id, key, node.data.inputs[key], node.data.inputs[key + 'Config']?.modelName])
+            )
+        const result = templateForUse(iterations, 'AgentflowV2', [...catalog, ollama], [openAI]).flow
+        const before = agentModels(iterations.nodes).filter((row) => row[2] === 'chatOllama')
+        expect(before.length).toBeGreaterThan(0)
+        expect(agentModels(result.nodes).filter((row) => row[2] === 'chatOllama')).toEqual(before)
     })
 
     it('copies as shipped with no chat model key', () => {
