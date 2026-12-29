@@ -187,7 +187,7 @@ export const templateWithYourKey = (flow, specs, credentials = [], { keepLocalMo
             if (id) {
                 data.credential = id
                 data.inputs = { ...(data.inputs || {}), [FLOWISE_CREDENTIAL_ID]: id }
-                changed.push({ from: data.label || data.name, to: data.label || data.name })
+                changed.push({ from: data.label || data.name, to: data.label || data.name, filledCard: data })
             }
             continue
         }
@@ -263,7 +263,7 @@ export const templateKeyNote = (changed = [], updated = []) => {
                 toProvider: to,
                 keyPicked
             })),
-        ...updated.map(({ from, to, provider }) => ({ provider, model: to, source: from, fromModel: from }))
+        ...updated.map(({ from, to, provider, keyPicked }) => ({ provider, model: to, source: from, fromModel: from, keyPicked }))
     ]
     const groups = new Map()
     for (const change of changes) {
@@ -273,15 +273,15 @@ export const templateKeyNote = (changed = [], updated = []) => {
     }
     const destinations = [...groups.values()]
     if (destinations.length > 1) {
-        const filled = changed.some(({ from, to, keyPicked }) => from === to || keyPicked)
         const entries = new Set(
-            changes.map(({ fromProvider, fromModel, toProvider, model }) => {
+            changes.map(({ fromProvider, fromModel, toProvider, model, keyPicked }) => {
                 const from = [fromProvider, fromModel].filter(Boolean).join(' ')
                 const to = [toProvider, model].filter(Boolean).join(' ')
-                return `${from} → ${to}`
+                const marker = keyPicked ? ' (using your key)' : toProvider ? ' (pick your key on the card)' : ''
+                return `${from} → ${to}${marker}`
             })
         )
-        return `This template now uses ${filled ? 'your key and ' : ''}updated models: ${[...entries].join('; ')}. Save to keep it.`
+        return `This template now uses updated models: ${[...entries].join('; ')}. Save to keep it.`
     }
 
     const hasSwitch = destinations.some(({ toProvider }) => toProvider)
@@ -340,7 +340,7 @@ export const agentflowWithYourKey = (flow, specs, credentials = []) => {
                 const credential = onlyFit(own)
                 if (credential) {
                     inputs[configKey] = { ...inputs[configKey], [FLOWISE_CREDENTIAL_ID]: credential }
-                    changed.push({ from: component.label, to: component.label })
+                    changed.push({ from: component.label, to: component.label, filledCard: node.data, configKey })
                 }
                 continue
             }
@@ -372,14 +372,18 @@ export const agentflowWithYourKey = (flow, specs, credentials = []) => {
 
 // Moves hosted chat models that the provider no longer lists to a current model of the same provider, whether or not
 // the person has a key yet. Runs on the unsaved copy after the key step, so it also covers a card that kept its model.
-const updateUnlistedModels = (flow) => {
+const updateUnlistedModels = (flow, changed) => {
     const updated = []
     if (!Array.isArray(flow?.nodes)) return updated
+    const filledInputs = new Set()
+    for (const { filledCard, configKey } of changed) {
+        if (filledCard) filledInputs.add(configKey ? filledCard.inputs[configKey] : filledCard.inputs)
+    }
     const move = (holder, componentName) => {
         if (!holder || LOCAL_CHAT_MODELS.has(componentName)) return
         const current = currentModelFor(componentName, holder.modelName)
         if (!current || current === holder.modelName) return
-        updated.push({ from: holder.modelName, to: current, provider: componentName })
+        updated.push({ from: holder.modelName, to: current, provider: componentName, keyPicked: filledInputs.has(holder) })
         holder.modelName = current
     }
     for (const node of flow.nodes) {
@@ -401,6 +405,6 @@ export const templateForUse = (flow, type, specs, credentials = []) => {
     const keys = Array.isArray(credentials) ? credentials : []
     const result =
         type === 'AgentflowV2' ? agentflowWithYourKey(copy, specs, keys) : templateWithYourKey(copy, specs, keys, { keepLocalModels: true })
-    const updated = updateUnlistedModels(result.flow)
+    const updated = updateUnlistedModels(result.flow, result.changed)
     return { flow: result.flow, note: templateKeyNote(result.changed, updated) }
 }
