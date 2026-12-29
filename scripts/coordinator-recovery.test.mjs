@@ -25,6 +25,49 @@ async function until(check, label, timeout = 90000) {
     assert.fail('Timed out waiting for ' + label)
 }
 
+test('only a recovery boot retries a PostgreSQL settings statement timeout', { skip: skipReason }, async (t) => {
+    const db = await createTestDatabase()
+    const admin = new Client(db.connection)
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'settings-timeout-'))
+    t.after(async () => {
+        await admin.end()
+        await db.cleanup()
+        fs.rmSync(home, { recursive: true, force: true })
+    })
+    await admin.connect()
+    const { host, port, user, password, database } = db.connection
+    const env = dataEnv(home, 0, {
+        HOME: home,
+        DATABASE_TYPE: 'postgres',
+        DATABASE_HOST: host,
+        DATABASE_PORT: String(port),
+        DATABASE_USER: user,
+        DATABASE_PASSWORD: password,
+        DATABASE_NAME: database,
+        CUTTLELY_APP_DATABASE_STORES: 'true',
+        CUTTLELY_SECRETKEY_OVERWRITE: randomUUID()
+    })
+    const load = async (recovery) => {
+        const cli = spawn(process.execPath, ['packages/server/dist/settings/env-cli.js', 'start'], {
+            cwd: root,
+            env: { ...env, CUTTLELY_COORDINATOR_RECOVERY: recovery },
+            stdio: 'ignore',
+            timeout: 15000
+        })
+        return (await once(cli, 'close'))[0]
+    }
+    assert.equal(await load('0'), 0)
+    // SELECT 1 still succeeds while the settings worker hits its statement timeout.
+    await admin.query('BEGIN')
+    await admin.query('LOCK TABLE public.cuttlely_server_settings IN ACCESS EXCLUSIVE MODE')
+    assert.equal(await load('0'), 3)
+    assert.equal(await load('1'), 77)
+    await admin.query('ROLLBACK')
+    assert.equal(await load('1'), 0)
+    env.CUTTLELY_SECRETKEY_OVERWRITE = randomUUID()
+    assert.equal(await load('1'), 3)
+})
+
 test(
     'the launcher replaces the PostgreSQL owner after loss, outage, stall and interrupted rollback',
     { skip: skipReason, timeout: 360000 },
