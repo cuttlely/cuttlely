@@ -2,17 +2,16 @@
 
 <a id="analyst-mode"></a>
 
-Open a saved [agent team](./harnesses.md)’s canvas. If you land on the team page, select **Open canvas**. Use **Postgres (MCP)** to give a specialist a place to query data. The sandbox can create and update its own tables. A connection to your PostgreSQL data is read-only.
+Open a saved [agent team](./harnesses.md)’s canvas. If you land on the team page, select **Open canvas**. Use **Postgres (MCP)** to give a specialist read-only access to selected PostgreSQL data.
 
 ## Quick start
 
 1. Open **Add Nodes**, search for `analyst`, and add **Postgres (MCP)** from **Database**. Connect its output to the **Tools and data** input of a **Harness Specialist**.
-2. Select the Postgres (MCP) card and look at **Data source**.
-    - **Sandbox.** Leave **Database connection** empty and confirm the **Sandbox** badge before trying a question that creates sample rows.
-    - **Read-only database.** The badge can appear even when **Database connection** is empty if the server has a default reporting database. To use a specific PostgreSQL database, choose a saved connection with a dedicated read-only login. Pick the tables or views under **What it can see**. [Restrict the table list](../reference/analyst.md#pick-the-tables-and-views-the-analyst-sees).
-    - **Not connected.** Choose a connection, or ask your administrator whether the sandbox is enabled.
-3. Under **Tools it can use**, select **Run SQL queries (QUERY)** for a database connection or **Run SQL in the practice store (QUERY)** for a sandbox. New cards start with this action selected. Saved cards keep their existing choices.
-4. Select **Save Harness**, then open **Chat**. With a sandbox, try asking “Create a sample tasks table with three rows, then show only the open tasks.” With a read-only connection, ask a question answerable from one of your selected tables. Use the **Run** card to confirm that the specialist called the tool.
+2. Select the **Postgres (MCP)** card. Under **Data source → Database connection**, choose a saved PostgreSQL connection with a dedicated read-only login. If you need one, choose **Create New** in the dropdown, enter a name and the read-only **Postgres URL**, and select **Add**. Confirm the **Read-only database** badge.
+3. Under **What it can see**, pick at least one table or view under **Tables and views**. Select **Run SQL queries (QUERY)** under **Tools it can use**. New cards start with the query action selected. Saved cards keep their existing choices. See [how table selection is enforced](../reference/analyst.md#pick-the-tables-and-views-the-analyst-sees).
+4. Select **Save Harness**, then open **Chat**. Ask a question answerable from one of your selected tables. Expand the specialist’s row on the **Run** card to confirm it called the query tool.
+
+An empty **Database connection** can show **Sandbox**, **Not connected**, or **Read-only database** when the server supplies a reporting connection. **Sandbox** identifies a practice store. Native agent teams require a PostgreSQL reporting connection and a saved table selection to run free SQL. See the [Native runtime reference](../reference/kraken-native-runtime.md#testing-a-team-that-searches-local-documents).
 
 Use [Query Lab](./query-lab.md) to review a specialist’s table list against a live catalog. For storage defaults, guard rules and limits, see the [Analyst nodes reference](../reference/analyst.md). [Developer setup](../reference/analyst.md#developer-setup) covers building from source and starting SQLite locally.
 

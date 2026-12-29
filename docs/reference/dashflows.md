@@ -2,7 +2,7 @@
 
 [Open the Dashflows task guide](../how-to/dashflows.md) for the steps to get started.
 
-Open **Grasp → Open Dashflows**. In Classic, choose **Data & dashboards → Dashflows**. A new dashboard starts with a visual canvas. Type a question for the whole dashboard, or pick a chart and ask for just that chart.
+Open **Grasp → Open Dashflows**. In Classic, choose **Data & Dashboards → Dashflows**. A new dashboard starts with a visual canvas. Type a question for the whole dashboard, or pick a chart and ask for just that chart.
 
 ## Getting started
 
@@ -247,7 +247,7 @@ Existing saved queries and spreadsheet dashboards work without enabling new SQL 
 1. In the same workspace, open the harness and select the specialist's **Postgres (MCP)** node.
 2. Select a saved read-only credential in **Database connection**. Under **Tables and views**, explicitly select at least one approved table or view. An empty selection provides no SQL dataset connection.
 3. Under **What it can see**, check **Allow team SQL datasets in Dashflows**. The switch starts off on new harness Postgres cards in Studio and `project init --catalog`, and stays disabled until a saved connection and at least one selected table or view exist, with **Block all tables** off. Existing saved grants stay unchanged; a saved on setting can still be turned off while setup is incomplete. The setting applies to every selected table and view. Use a separate node if authors need a narrower selection.
-4. Save and publish the harness. Open **Grasp → SQL datasets** (Classic: **Data & dashboards → SQL datasets**), choose the harness and select **Check connections again** if the list was empty.
+4. Save and publish the harness. Open **Grasp → SQL datasets** (Classic: **Data & Dashboards → SQL datasets**), choose the harness and select **Check connections again** if the list was empty.
 
 SQL authoring requires the team's **dashflows:author-sql** grant and the pinned-query feature. If no tables appear, have an admin verify the published node, workspace access to the saved credential and the server setting `CUTTLELY_PINNED_QUERIES`.
 
@@ -343,7 +343,7 @@ Use **Archive dashboard** to retire a dashboard. Archive is reversible: **Restor
 
 ## First harness acceptance test
 
-**Use GTM command center** creates a 12-card view with open pipeline, YTD booked ACV, deals in motion, realized retention, forecast churn, unknown deal values, YTD gross renewal ACV, pipeline composition, quarterly booked trajectory, pipeline risk, recorded renewal drivers and the clickable watchlist. All cards bind to source fields. The pipeline lens offers Next 30/60/90 days, This quarter, Next quarter and Custom dates. Refresh prepares all five periods across ALL, AMER, EMEA and APJ (20 combinations). Selecting a prepared period or region switches the pipeline cards locally in the browser, in the advanced builder, team views and legacy public views, without an API call or source execution. Custom dates remain a builder action that saves and refreshes the draft. Other cohorts retain their own periods. Compact KPI display is rounded for readability, and ACV amounts display two decimal places in metrics, tables and hovers. Source evidence retains the original bytes. No currency code or conversion is inferred.
+**Use GTM command center** creates a 12-card GTM view: open pipeline, YTD booked ACV, deals in motion, realized retention, forecast churn, unknown deal values, YTD gross renewal ACV, pipeline composition, quarterly booked trajectory, pipeline risk, recorded renewal drivers and the clickable watchlist. All cards bind to source fields; no hard-coded business values are included. The pipeline lens offers Next 30/60/90 days, This quarter, Next quarter and Custom dates. Refresh prepares all five periods across ALL, AMER, EMEA and APJ (20 combinations). Selecting a prepared period or region switches the pipeline cards locally in the browser, in the advanced builder, team views and legacy public views, without an API call or source execution. Custom dates remain a builder action that saves and refreshes the draft. Other cohorts retain their own periods. Compact KPI display is rounded for readability; ACV amounts display two decimal places in metrics, tables and hovers, while source evidence retains the original bytes. No currency code or conversion is inferred.
 
 The four reviewed single-row aggregate queries (pipeline, YTD sales, realized retention and annual forecast churn) have exact statement-fingerprint contracts in `packages/harness/dashflow-source-contracts.mjs`. SQL or parameter-definition changes invalidate the exception. Pipeline totals and risk/type summaries cover the full cohort before pagination; paged deal details are a disclosed selection and cannot independently use this exception. Aggregate completeness does not establish business semantics, freshness or currency. The quarterly trajectory includes partial buckets and is labeled accordingly; the original source comparison certificate stays in evidence. Regional booking coverage is incomplete, so regional numbers must not be presented as a reconciled global allocation. Forecast churn is distinct from realized churn and pipeline ACV.
 
@@ -351,7 +351,7 @@ Passive dashboard reads use the saved snapshot only (in `dashflows.sqlite`, or i
 
 Custom dates cannot be exhaustively prepared: builder edits still use the workspace- and dashboard-scoped six-hour source cache and query missing results. Manual Refresh bypasses that cache. The durable query cache holds at most 64 bounded entries per dashboard, separate from the frozen prepared views; its expiry does not make published dropdowns execute queries. Pipeline periods use UTC half-open boundaries; quarter presets mean the current and next calendar quarters at snapshot preparation time. A running worker renews its lease every 15 seconds; a lost worker becomes interrupted within 90 seconds. Deploy/shutdown detection interrupts the current worker without clearing another process’s refresh.
 
-The source harness can support regional renewal blockers, account health and executive or QBR reports, current account ACV, renewal exposure, realized churn context, pipeline outlook, product adoption and utilization, recorded risk patterns, and technical document retrieval and native document outputs. Keep account identity resolution, current account value, renewal value, forecast risk and realized churn distinct. These measures use different levels of detail.
+The source harness supports regional renewal blockers, account health and executive/QBR reports, current account ACV, renewal exposure, realized churn context, pipeline outlook, product adoption/utilization, recorded risk patterns, and technical-document retrieval/native document outputs. These measures have different grains and must not be combined indiscriminately. Account identity resolution, current account value, renewal value, forecast risk and realized churn remain distinct.
 
 The renewal-risk source supports three cohort cards from the existing quarter account-risk source: distinct accounts at risk, renewal opportunities in scope and nine recorded driver-text categories. The query covers the current UTC quarter's open, non-omitted renewals with High, Moderate or Slight Risk and valid active account identities. It aggregates the full eligible cohort before returning one envelope. Categories overlap and cannot be added; prevalence is not a churn probability or causal finding. Missing feedback evidence does not prove absent customer engagement.
 
@@ -361,7 +361,7 @@ Click a returned account name for its stored evidence. For supported opportunity
 
 No SQL, customer rows, account identifiers or credentials are embedded in the preset.
 
-The read-only acceptance check covered the renewal risk aggregate envelope and completeness flag, watchlist account IDs and count metadata, and source results for pipeline, YTD sales, retention, forecast churn and quarterly ACV. It verified local snapshot materialization and durable storage, and completed a health report through the asynchronous harness API for an exact account ID returned by the watchlist. Deployed Dashflows endpoints, scheduling and sharing were outside the scope of that check. Synthetic tests cover storage, authorization, UI and publication behavior.
+The read-only acceptance check verified the renewal-risk aggregate envelope and completeness flag, watchlist account IDs and count metadata, and source results for pipeline, YTD sales, retention, forecast churn and quarterly ACV. All seven query results passed local materialization and durable storage for the 12-card command center using seven executions. The asynchronous harness API completed a health report for an exact account ID returned by the watchlist. The check covered the query-result contract and local snapshot storage. Synthetic tests cover storage, authorization, UI and publication behavior separately. Deployment, scheduling and sharing were outside the live check.
 
 Local coverage:
 
@@ -373,7 +373,7 @@ node scripts/live-e2e/dashflows-ui.mjs # UI dev server required; synthetic fixtu
 pnpm verify
 ```
 
-Postgres (MCP) checks source pin stamps at execution. The dashboard also checks the returned pin receipt, complete-result flags and display field shape before materialization.
+Source pin stamps are checked by the existing Postgres (MCP) implementation at execution; the dashboard additionally checks the returned pin receipt, complete-result flags and display field shape before materialization.
 
 ## Visual showcase
 

@@ -1,6 +1,6 @@
 # Dashflows
 
-Open **Data & dashboards → Dashflows** in Classic or **Grasp → Open Dashflows** in New UI. Dashflows is on by default. Your workspace role determines what you can open, edit and share.
+Open **Data & Dashboards → Dashflows** in Classic or **Grasp → Open Dashflows** in New UI. Dashflows is on by default. Your workspace role determines what you can open, edit and share.
 
 ## Getting started
 
@@ -13,13 +13,15 @@ Administrators can [manage Dashflows availability](../reference/dashflows.md#get
 
 ## Build from PostgreSQL
 
-Choose **Build from PostgreSQL** to create a count or sum from an approved source. Pick a table or view, choose the measure and optional breakdown, then review the values before selecting **Create private draft**. A team source can refresh from the database. A private snapshot is a one-time import.
+1. On the empty canvas, choose **Build from PostgreSQL**. Select **Team source** to use a published connection, or **Private snapshot** for a one-time import if you’re the organization owner.
+2. Pick a table or view and select **Choose fields**. Choose a count or sum and an optional breakdown.
+3. Select **Preview dashboard**, review the values, then select **Create private draft**. A team source can refresh from the database.
 
 This path requires dashboard design and SQL author permissions and the pinned-query feature. See [source permissions and preview limits](../reference/dashflows.md#build-from-postgresql).
 
 ## Reusable SQL datasets
 
-Open **SQL datasets** under **Data & dashboards** in Classic or under **Grasp** in New UI when you want to reuse a tested SQL query across cards. Pick an **Agent team**, choose an approved connection and test the query with sample inputs before you select **Test and save version**. When no connections appear, see [how to enable a published source](../reference/dashflows.md#reusable-sql-datasets).
+Open **SQL datasets** under **Data & Dashboards** in Classic or under **Grasp** in New UI when you want to reuse a tested SQL query across cards. Pick an **Agent team**, enter a **Dataset title**, and choose an **Approved connection**. Enter a SELECT with a literal LIMIT in **Read-only SQL**. For a parameterized query, add the parameter definitions and sample values under **Optional inputs**. Select **Preview SQL** and check the results before selecting **Test and save version**. When no connections appear, see [how to enable a published source](../reference/dashflows.md#reusable-sql-datasets).
 
 In the card’s measure builder, **Advanced: edit SQL** opens the bounded SQL expression behind the visual calculation.
 

@@ -80,8 +80,8 @@ With no key saved yet, the template's xAI Grok node has no credential. The first
 ![The template canvas in the dark theme with a red message at the bottom: The xAI Grok chat model on Harness Prime needs a credential. Select one on that node and save the harness.](../images/harnesses/save-rejected-grok-credential.png)
 
 1. Hold the pointer over the **xAI Grok** node and select the trash icon in the small toolbar beside it. The node is removed.
-2. Select **+** (**Add Node**) at the top left. Type `ChatOpenAI` in **Search nodes**.
-3. Drag **OpenAI** from **Chat Models** onto the canvas.
+2. Select **+** (**Add Nodes**) at the top left. Type `ChatOpenAI` in **Search nodes**.
+3. Select **OpenAI** under **Chat Models** to add it to the canvas.
 
     ![The Add Nodes panel on the harness canvas in the dark theme, with ChatOpenAI in the search box. Under Chat Models it lists OpenAI, OpenAI Custom Model, and Azure OpenAI.](../images/harnesses/add-node-openai.png)
 
@@ -89,18 +89,18 @@ With no key saved yet, the template's xAI Grok node has no credential. The first
 
     ![The harness canvas in the dark theme. The OpenAI node at the left is joined by a line to the Chat Model input of Harness Prime.](../images/harnesses/openai-connected.png)
 
-5. On the OpenAI node, open **Connect Credential** and select your credential. **Model Name** starts at `gpt-4o-mini (latest)`. Choose another model there if you want one.
+5. On the OpenAI node, open **Connect Credential** and select your credential. Choose a model under **Model Name**.
 
     ![Connect Credential open on the OpenAI node, in the dark theme. The list shows OpenAI main and - Create New -.](../images/harnesses/openai-credential-pick.png)
 
 ## Turn on the analyst's database tool
 
-The template stores no action on Postgres (MCP). Until you pick one, the analyst has no database tool.
+The template stores no action on Postgres (MCP). Until you pick one, the analyst has no database tool. For a local Native template copy without a reporting connection, remove the Postgres (MCP) card before testing the researcher's sample note. To keep the card, configure it before testing the team.
 
-1. On **Postgres (MCP)**, open **Tools it can use**.
-2. Select **QUERY**.
+1. On the existing **Postgres (MCP)** card, select a saved read-only connection and at least one table or view. See the [Analyst quickstart](../how-to/analyst.md#quick-start).
+2. Under **Tools it can use**, select **Run SQL queries (QUERY)**.
 
-With `CUTTLELY_ANALYST=auto` the description under the field starts with `Run one SQL statement in the isolated analyst store`, and **Database connection** reads `Auto mode: isolated analyst store, no credential needed`. See the [Postgres (MCP) card reference](./analyst.md#the-postgres-mcp-card) for the other data source modes.
+The practice-store mode pictured below uses `CUTTLELY_ANALYST=auto`. The description under the field starts with `Run one SQL statement in the isolated analyst store`, and **Database connection** reads `Auto mode: isolated analyst store, no credential needed`. See the [Postgres (MCP) card reference](./analyst.md#the-postgres-mcp-card) for data source modes and Native requirements.
 
 ![The PostgreSQL MCP node in the dark theme, with QUERY selected under Available Actions. Connect Credential reads Auto mode: isolated analyst store, no credential needed, and the QUERY description is below the field. Tables and views says isolated analyst storage has nothing to pick.](../images/harnesses/postgres-mcp-query.png)
 
@@ -206,7 +206,7 @@ The reply starts with a **Run** card, then the answer.
 
 ![The canvas chat after a document question, in the dark theme. The Run card says Harness Prime sent work to researcher, with Route, Specialists, Handoff, and Profile times. The researcher row shows done, OpenAI gpt-5.6-luna, 1 tool. Below it the answer says the researcher reads the sample note from an in-memory store and the vectors were built with Local Hash Embeddings, with no provider key.](../images/harnesses/canvas-chat-researcher.png)
 
-3. Ask a database question, for example: `Use the analyst database. Create a tasks table with id, title, and status. Insert three tasks: draft agenda (open), book room (done), send invites (open). Show the open tasks.`
+3. If you configured a read-only database connection for the analyst, ask a question about one of the selected tables. The practice-store run pictured below used a sample tasks table and listed its open tasks.
 
 ![The canvas chat after the database question, in the dark theme. The Run card says Harness Prime sent work to analyst, and the analyst row shows done, OpenAI gpt-5.6-luna, 3 tools. The answer is a table with title and status: draft agenda open, and send invites open.](../images/harnesses/canvas-chat-analyst.png)
 

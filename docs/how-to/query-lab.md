@@ -14,7 +14,7 @@ Open **Build → Harness · Agent Team** in Classic or **Studio → Harness · A
 
 1. Select a specialist and tick the tables or views it may read. This list is its **scope**. **Using saved tables** means the specialist is using the table list on the connected database node. Use **Select all shown** or **Unselect shown** to change the visible list together.
 2. Select **Review changes**, check the plan, then select **Apply changes**. The checkboxes stage edits, and Apply updates the canvas.
-3. Select **Save** to keep the changes and try an in-scope and out-of-scope question in the draft chat. Select **Publish** from the header when ready for Live. If Save already updates Live, Query Lab tells you.
+3. Select **Save** to keep the changes. Switch to **Canvas** and open **Chat** to try a question about a table you selected and one about a table you left out. Select **Publish** from the header when ready for Live. If Save already updates Live, Query Lab tells you.
 
 To deny access to every table, select **Block all tables** before reviewing changes. If no tables are checked, tick one to enable the button, then select **Block all tables** before applying anything. Review, apply and save the empty scope. An older unmanaged connection with an empty list can still read all tables its login can access.
 
@@ -95,15 +95,15 @@ CREATE VIEW fixture.orders (order_id, net) AS
 VALUES (1, 11::numeric), (2, 12::numeric), (3, 12::numeric);
 ```
 
-1. [Enable Query Lab](#configuring-query-lab), refresh the catalog and map only `fixture.orders` to a test specialist. Preview, apply and save the mapping.
-2. Enable **semantic contracts**. Create a metric named **Net revenue** with ID `net-revenue`. Choose the connected specialist and the PostgreSQL source. Use `SUM(net)`, one row per `order_id`, USD, no filters and no joins. Specify that null amounts are excluded. Choose an owner.
+1. [Enable Query Lab](#configuring-query-lab), refresh the catalog and map only `fixture.orders` to a test specialist. Review, apply and save the table selection.
+2. In Query Lab, turn on **Enable semantic contracts** and choose **Add metric**. Set **Metric label** to `Net revenue` and **Metric ID** to `net-revenue`. Use the connected specialist ID and PostgreSQL connection alias. Under the metric, add the schema `fixture` and relation `orders`. Use `SUM(net)` for **Expression**, `order_id` for **Grain entity keys**, and `USD` for **Unit**. Set the null policy to exclude null amounts and leave filters and joins empty. Set the **Owner ID**, then select **Validate** and **Save draft**.
 3. Save and test the [pinned query](./pinned-queries.md) below. It returns 23 because `DISTINCT` removes a repeated amount. It still passes an execution test.
 
 ```sql
 SELECT SUM(DISTINCT net) AS net FROM fixture.orders LIMIT 10
 ```
 
-4. [Add the expected result](#check-the-rows-a-saved-query-returns) using the linked example and the real node and pin IDs. Enable **Show approved metric sources**. Have a person review and approve the contract, then run the case. Look for **Different**.
+4. Return to Query Lab and enable **Check expected results** and **Show approved metric sources**. [Add the expected result](#check-the-rows-a-saved-query-returns) using the linked example and the real node and pin IDs. Review and approve the contract, then run the case. Look for **Different**.
 5. Change the saved statement to `SELECT SUM(net) AS net FROM fixture.orders LIMIT 10`. Retest the pin, save the harness and review any changed approval evidence before rerunning the same case. The expected result is the decimal string `"35"`.
 6. [Inspect the evidence](#trace-a-metric-to-its-sources) for the corrected pin. The view uses literal values, so the source ends at `fixture.orders`. On real tables, also check refunds, missing amounts and date boundaries before trusting the metric for reporting.
 

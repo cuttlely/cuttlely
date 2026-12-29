@@ -14,6 +14,8 @@ Install first. A laptop install is [Docker](../how-to/docker.md) and stays on SQ
 
 ## Developer setup
 
+The following source setup includes examples for the practice store. For a Native agent team, use the [read-only quickstart](../how-to/analyst.md#quick-start) to configure a PostgreSQL reporting connection and selected tables before testing in chat.
+
 This path is a fresh checkout, SQLite, and a real OpenAI key saved in the app. Do not put the key in the shell or in git.
 
 Node 24 (`.nvmrc` is `v24.15.0`), pnpm pinned by `packageManager` to 10.33.4. Corepack uses that pin. From the repo root:
@@ -96,6 +98,8 @@ The badge asks the server and shows one of these:
 -   **Sandbox.** No connection, and the server runs `CUTTLELY_ANALYST=auto`, so the analyst uses its own storage. **Tables and views** is not shown, because there is nothing to pick.
 -   **Connection not usable.** The Postgres URL on the connection or on the server is one a query would refuse, for example not a valid `postgres://` URL or the application database. Choose another connection.
 -   **Not connected.** No connection, and the server has neither. Choose a connection; the badge checks again by itself. **Check again** is there to retry after the server settings change or the check fails.
+
+The badge describes the card's data source. Native agent teams can run free SQL with an eligible PostgreSQL reporting connection and a saved table selection. The practice store remains a separate mode.
 
 When the server cannot answer, the badge is not shown. When a list on the card cannot load, a yellow note under the field says why, with **Retry**.
 

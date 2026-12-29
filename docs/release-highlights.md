@@ -24,15 +24,15 @@ Opt in to [Query Lab](./how-to/query-lab.md) in Harness Studio, [test every pinn
 
 ## New in 2.5.7
 
-Dashflows Visual Studio adds a **Saved queries** palette with scaled mini-previews, full-catalog search, a resizable Components rail, and an edit-in-place card inspector. [Dashflows](./how-to/dashflows.md).
+Dashflows Visual Studio adds a **Saved queries** palette with scaled mini-previews, full-catalog search, a resizable Components rail, and an edit-in-place card inspector. [Start from saved queries](./reference/dashflows.md#start-from-saved-queries).
 
 ## New in 2.5.6
 
-Add summary-to-detail card [drilldown](./how-to/dashflows.md) across Dashflow cards, plus the December 21 bundled model catalog refresh.
+Add summary-to-detail card [drilldown](./reference/dashflows.md#summary-to-detail-card-drill-down) across Dashflow cards, plus the December 21 bundled model catalog refresh.
 
 ## New in 2.5.5
 
-Published dashboards and public dashboard links open in [Reading view](./how-to/dashflows.md), where donut legends show every slice and trendline charts are taller.
+Published dashboards and public dashboard links open in [Reading view](./reference/dashflows.md#design-on-the-canvas), where donut legends show every slice and trendline charts are taller.
 
 ## New in 2.5.4
 

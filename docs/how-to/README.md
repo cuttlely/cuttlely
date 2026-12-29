@@ -6,16 +6,16 @@ New to Cuttlely? Use the workspace you were invited to or [self-host Cuttlely](.
 
 The task guides below use the Cuttlely 2.7.3 interface. The self-host launcher installs the current stable release, 2.7.2. If your workspace runs that release, use the [Cuttlely 2.7.2 guides](https://github.com/cuttlely/cuttlely/blob/v2.7.2/docs/how-to/README.md).
 
-| I want to…                             | Start with…                                                                                          |
-| -------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Build a team of AI specialists         | [Agent Teams](./harnesses.md). Start from a template, connect a model and try a question.            |
-| Give a specialist a database           | [Analyst nodes](./analyst.md). Attach Postgres (MCP) and choose a sandbox or a read-only connection. |
-| Choose which tables a specialist reads | [Query Lab](./query-lab.md). Review and save a table list for a specialist in an existing team.      |
-| Make a dashboard                       | [Dashflows](./dashflows.md). Open the sample sales dashboard without a database or model key.        |
+| I want to…                             | Start with…                                                                                       |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Build a team of AI specialists         | [Agent Teams](./harnesses.md). Start from a template, connect a model and try a question.         |
+| Give a specialist a database           | [Analyst nodes](./analyst.md). Attach Postgres (MCP) and select tables on a read-only connection. |
+| Choose which tables a specialist reads | [Query Lab](./query-lab.md). Review and save a table list for a specialist in an existing team.   |
+| Make a dashboard                       | [Dashflows](./dashflows.md). Open the sample sales dashboard without a database or model key.     |
 
 For a single chat or a fixed workflow, see [Canvas cards](./canvas.md). For data loading, start with [ETL](./etl.md).
 
-In Classic, start under **Build** or **Data & dashboards**. In New UI, look under **Studio** and **Grasp**. Both layouts have **Help → Docs** and **Help → Tutorials**. Switch layouts with **Use the New UI** in the account menu or Appearance.
+In Classic, start under **Build** or **Data & Dashboards**. In New UI, look under **Studio** and **Grasp**. Both layouts have **Help → Docs** and **Help → Tutorials**. Switch layouts with **Use the New UI** in the account menu or Appearance.
 
 See [release highlights](../release-highlights.md) for feature changes and [Upgrading](../upgrading.md) before moving an existing installation to a newer release.
 

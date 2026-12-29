@@ -2,11 +2,13 @@
 
 Use this reference to set up other data sources, review scope changes and define and verify a semantic contract. [Choose tables for a specialist](../how-to/query-lab.md) for the basic workflow.
 
+Query Lab is an opt-in mode inside Harness Studio, beside **Canvas**. It helps harness builders inspect PostgreSQL, Snowflake, Salesforce, BigQuery and Databricks catalogs, choose tables, partitioned tables, views, and materialized views for each specialist, and request bounded model suggestions before applying changes to the harness graph.
+
 ## Opt-in requirements
 
 Query Lab starts off on each team. Viewers without update permission can open the harness, while setup and Query Lab actions require update permission. In [Harness Configuration](../how-to/query-lab.md#configuring-query-lab), choose **Enable without AI** for catalog browsing, scope edits and manual contract editing. Suggestions and **Propose** require an assistant. **Use workspace assistant** appears after the owner [sets the default in Server Settings](../how-to/server-settings.md#query-lab-assistant). A workspace assistant does not replace an existing harness model or grant access to tables.
 
-To use a different model, open **Advanced · Use a different model for this harness**. Select the provider, a compatible credential and the model, then **Test model** and **Save and enable**. Existing overrides stay in place until you replace them.
+If this harness needs a separate model, open **Advanced · Use a different model for this harness**. Select the provider, a compatible credential and the model, then **Test model** and **Save and enable**. Existing overrides stay in place unless you explicitly replace them.
 
 For a single chart using a PostgreSQL login, you can [start directly in Dashflows](../how-to/dashflows.md#build-from-postgresql). Start in Query Lab when you need a reusable specialist scope.
 
@@ -94,7 +96,7 @@ Use a separate specialist for each source. Add a **Snowflake · Query Lab**, **S
 | Salesforce | My Domain prefix such as `company` for `company.my.salesforce.com`, up to 20 approved object API names separated by commas and an OAuth access token                          | `sfdc.Opportunity` |
 
 1. Keep **Read selected fields** selected. Open Query Lab, refresh the catalog and select the relations for the connected specialist.
-2. Preview and apply the mapping, then save the harness. An empty mapping grants no reads. After rotating a credential, refresh and reapply the selection.
+2. Select **Review changes**, then **Apply changes** and **Save**. An empty mapping grants no reads. After rotating a credential, refresh and reapply the selection.
 3. Ask the specialist which fields are available on the selected relation, then request a few specific fields. The tool can describe one relation or request up to 50 fields and 100 rows. Capped samples cannot establish business totals. A provider returning a partial page or an unfinished statement produces a retrieval error.
 4. For an optional metric, choose the corresponding connection alias. Use the exact field name from the catalog or a single aggregate such as `SUM(Amount)`. Remote definitions support one relation and no filters. Salesforce, BigQuery and Databricks joins are unavailable. The specialist receives a structured field selection. It cannot submit arbitrary SQL or SOQL.
 
@@ -128,7 +130,7 @@ Before any graph change takes effect, select **Review changes** and review the p
 -   **Shared pin-free node with unmapped consumer:** if a shared `PostgreSQL (MCP)` node still has another unmapped consumer, Query Lab clones the node for the managed specialist rather than silently adopting the manual selection.
 -   **Shared pin-free node with diverging scopes:** if two specialists share one `PostgreSQL (MCP)` node with different scopes and no saved pinned queries, **Review changes** offers an explicit **Split by scope** confirmation that clones the node and rewires only the listed specialist(s).
 -   **Shared node with pinned queries (`409 SHARED_NODE_HAS_PINS`):** if a shared `PostgreSQL (MCP)` node already has saved pinned queries, Query Lab refuses automatic splitting and explains how to separate connections or migrate pins first.
--   **Save and publish:** Follow the [mapping steps](../how-to/query-lab.md#mapping-relations-per-specialist) to test a saved scope in Draft and make it active in Live. Of the supported databases, only an eligible PostgreSQL source with team-dataset approval can provide those tables to Dashflows.
+-   **Two-stage save:** **Apply changes** updates the local canvas and marks it dirty (`Applied changes need Save`); **Save** uses the standard Harness Studio save and draft/publish lifecycle. Specialists inherit their mapped scopes at runtime once saved (for Draft testing) and published (for Live traffic). After mapping changes are applied, save the harness, then publish from the header so Live uses the saved tables. When **Publish instantly** is on, Save updates Live. The header has no Publish button unless there is a saved draft to publish or discard. Dashflows can use those published tables only for an eligible PostgreSQL source after team-dataset approval. Snowflake, Salesforce, BigQuery and Databricks cannot. See the [mapping steps](../how-to/query-lab.md#mapping-relations-per-specialist).
 
 ## Requesting bounded model suggestions
 
@@ -136,7 +138,7 @@ Before any graph change takes effect, select **Review changes** and review the p
 2. The configured model receives a bounded excerpt of catalog metadata, including schema, relation and column names, types, comments and estimated row counts. It also receives which included relations are already selected, the specialist name, and either your question or bounded specialist role text. Role text can include the specialist's routing summary and instructions. The prompt excludes database rows and database credentials. Select **Cancel** to stop an in-flight suggestion request while it is still loading.
 3. Proposals arrive unchecked with plain-text rationales, confidence scores, and validated column citations.
 4. Choose **Select suggested** (or check individual proposals) and select **Apply to specialist** to stage proposals into local checkboxes (additive by default, with an explicit option to replace all checked relations).
-5. Finish with the [same review and save steps](../how-to/query-lab.md#mapping-relations-per-specialist) you use for a manual selection.
+5. Staging proposals does not save the harness. Finish with the [same review and save steps](../how-to/query-lab.md#mapping-relations-per-specialist) you use for a manual selection.
 
 ## Verifying mapped scopes with Q&A
 
@@ -160,7 +162,7 @@ Saved Query Lab scopes materialize as ordinary `analystRelations` inputs on `Pos
 Verified exit and cancel paths:
 
 -   **Canvas | Query Lab mode switch:** switch freely in both directions. Unapplied local Query Lab checkbox edits are preserved when switching to **Canvas** and back to **Query Lab**.
--   **Reset selection:** restores the last applied selection and disables itself without discarding unrelated canvas edits.
+-   **Reset selection:** restores the last applied selection and disables itself. It reverts only local Query Lab checkbox edits without discarding unrelated canvas edits.
 -   **Query Lab header Cancel:** leaves Query Lab. If table choices, applied but unsaved table changes, or semantic contract edits are pending, choose **Keep editing** or **Discard and exit**. Discard restores the table settings to what they were before the first unsaved Query Lab Apply, removes split clones and restores their original connections. Saved queries that Apply marked for re-testing get their tested status back only if they have not since been edited or re-tested. Other Canvas edits stay intact. If the Canvas was clean before the first Apply and only Query Lab applies have marked it unsaved since, the rollback restores it to clean; otherwise it stays marked unsaved. Cancel exits directly when there are no Query Lab changes to discard, including after Save.
 -   **Harness Configuration dialog:** close from **Canvas** or **Query Lab** (including **Advanced → Query Lab**) using the **X** in the dialog title, **Escape**, or clicking outside the dialog.
 -   **Suggestion assistant drawer (narrow viewports):** close with the drawer close button, **Escape**, or by clicking outside the drawer.
