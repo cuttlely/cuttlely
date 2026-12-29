@@ -71,6 +71,21 @@ const uniqueId = (name, taken) => {
     return `${name}_${index}`
 }
 
+const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+const rebindNodeRefs = (flow, oldId, newId) => {
+    const pattern = new RegExp('(\\{\\{\\s*)' + escapeRegExp(oldId) + '(?=[.\\s}])', 'g')
+    const rebind = (value) => {
+        if (typeof value === 'string') return value.replace(pattern, '$1' + newId)
+        if (Array.isArray(value)) return value.map(rebind)
+        if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, rebind(item)]))
+        return value
+    }
+    for (const node of flow.nodes) {
+        if (node.id !== newId && node.data?.inputs) node.data.inputs = rebind(node.data.inputs)
+    }
+}
+
 // A harness template ships with a chat model card that has no key. Give it the person's key: when they have a key
 // for the card as it is, fill in the key if exactly one fits; when they have none for it but have a key for
 // another chat model, swap the card for that model (same place, same links). Returns the flow and what changed.
@@ -130,6 +145,7 @@ export const templateWithYourKey = (flow, specs, credentials = []) => {
             }
             if (typeof edge?.id === 'string') edge.id = edge.id.split(oldId).join(newId)
         }
+        rebindNodeRefs(flow, oldId, newId)
         changed.push({
             from: data.label || data.name,
             to: pick.component.label,
@@ -149,4 +165,53 @@ export const templateKeyNote = (changed = []) => {
         return `This template now uses ${swap.to}${model} instead of ${swap.from}, ${key}. Save to keep it.`
     }
     return changed.length ? 'Your key is filled in on the chat model card. Save to keep it.' : ''
+}
+
+export const agentflowWithYourKey = (flow, specs, credentials = []) => {
+    const changed = []
+    if (!Array.isArray(flow?.nodes) || !credentials.length) return { flow, changed }
+    const byName = specs instanceof Map ? specs : new Map((specs || []).map((spec) => [spec.name, spec]))
+    for (const node of flow.nodes) {
+        const inputs = node?.data?.inputs
+        if (!inputs) continue
+        for (const key of Object.keys(inputs)) {
+            if (!key.endsWith('Model')) continue
+            const component = byName.get(inputs[key])
+            if (!isChatModel(component)) continue
+            const configKey = key + 'Config'
+            if (inputs[configKey]?.[FLOWISE_CREDENTIAL_ID]) continue
+            const own = keysFor(component, credentials)
+            if (own.length) {
+                const credential = onlyFit(own)
+                if (credential) {
+                    inputs[configKey] = { ...inputs[configKey], [FLOWISE_CREDENTIAL_ID]: credential }
+                    changed.push({ from: component.label, to: component.label })
+                }
+                continue
+            }
+            const pick = modelForKeys([...byName.values()], credentials)
+            if (!pick) continue
+            const name = pick.component.name
+            const data = normalizeNodeData(
+                { id: name + '_0', name, inputs: pick.modelName ? { modelName: pick.modelName } : {} },
+                pick.component
+            )
+            inputs[key] = name
+            inputs[configKey] = { ...data.inputs, [key]: name, ...(pick.credential ? { [FLOWISE_CREDENTIAL_ID]: pick.credential } : {}) }
+            changed.push({
+                from: component.label,
+                to: pick.component.label,
+                modelName: pick.modelName,
+                keyPicked: Boolean(pick.credential)
+            })
+        }
+    }
+    return { flow, changed }
+}
+
+export const templateForUse = (flow, type, specs, credentials) => {
+    const copy = structuredClone(flow)
+    if (type === 'Harness') return { flow: copy, note: '' }
+    const result = type === 'AgentflowV2' ? agentflowWithYourKey(copy, specs, credentials) : templateWithYourKey(copy, specs, credentials)
+    return { flow: result.flow, note: templateKeyNote(result.changed) }
 }

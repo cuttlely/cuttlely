@@ -5,11 +5,22 @@ import { useNavigate } from 'react-router-dom'
 import { Box, Button, Collapse, Divider, Link, Stack, Typography } from '@mui/material'
 
 import { PermissionButton } from '@/ui-component/button/RBACButtons'
+import { TemplateAccess } from '@/views/workspace-ui/WorkspaceNavigation'
 import AppHero from '@/ui-component/flow/AppHero'
-import { BRING_YOUR_FLOWS_URL, BUILD_CHOICES, BUILD_CHOOSER_KEY, GLOSSARY, chooserIsOpen } from '@/ui-component/flow/buildChoices'
+import {
+    BRING_YOUR_FLOWS_URL,
+    BUILD_CHOICES,
+    BUILD_CHOOSER_KEY,
+    GLOSSARY,
+    STARTER_TEMPLATES,
+    starterUse,
+    chooserIsOpen
+} from '@/ui-component/flow/buildChoices'
 
-const WhichFlow = ({ pinned = false, hero = false }) => {
+const WhichFlow = ({ pinned = false, hero = false, kind }) => {
     const navigate = useNavigate()
+    const starters = STARTER_TEMPLATES[kind]
+    const choice = BUILD_CHOICES.find((item) => item.id === kind)
     const [dismissed, setDismissed] = useState(() => localStorage.getItem(BUILD_CHOOSER_KEY) === '1')
     const [namesOpen, setNamesOpen] = useState(false)
     const expanded = chooserIsOpen({ dismissed, pinned })
@@ -74,6 +85,58 @@ const WhichFlow = ({ pinned = false, hero = false }) => {
                     </PermissionButton>
                 ))}
             </Box>
+            {starters && (
+                <TemplateAccess>
+                    <Box data-testid='starter-templates' sx={{ mt: 2 }}>
+                        <Typography variant='subtitle1' sx={{ fontWeight: 600 }}>
+                            Or start from a working example
+                        </Typography>
+                        <Typography variant='body2' sx={{ mt: 0.5, mb: 1.5 }}>
+                            Each one opens as your own copy. Nothing is saved until you save it.
+                        </Typography>
+                        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1 }}>
+                            {starters.map((starter) => (
+                                <PermissionButton
+                                    key={starterUse(starter)}
+                                    permissionId='templates:marketplace'
+                                    variant='outlined'
+                                    aria-label={'Use the ' + starter.templateName + ' example'}
+                                    onClick={() => navigate('/marketplaces?use=' + encodeURIComponent(starterUse(starter)))}
+                                    sx={{
+                                        textTransform: 'none',
+                                        justifyContent: 'flex-start',
+                                        textAlign: 'left',
+                                        whiteSpace: 'normal',
+                                        height: 'auto',
+                                        px: 1.5,
+                                        py: 1
+                                    }}
+                                >
+                                    <Box>
+                                        <Typography variant='body2' sx={{ fontWeight: 600 }}>
+                                            {starter.templateName}
+                                        </Typography>
+                                        <Typography variant='body2'>{starter.does}</Typography>
+                                        <Typography variant='caption' color='text.secondary' display='block'>
+                                            You&apos;ll need: {starter.needs}
+                                        </Typography>
+                                    </Box>
+                                </PermissionButton>
+                            ))}
+                        </Box>
+                    </Box>
+                </TemplateAccess>
+            )}
+            {starters && (
+                <PermissionButton
+                    permissionId='templates:marketplace,templates:custom'
+                    variant='text'
+                    onClick={() => navigate('/marketplaces?type=' + starters[0].type)}
+                    sx={{ mt: 1, textTransform: 'none' }}
+                >
+                    Browse all {choice.product} templates
+                </PermissionButton>
+            )}
             <Stack direction='row' alignItems='center' sx={{ gap: 1, mt: 1.5, flexWrap: 'wrap' }}>
                 <Button size='small' onClick={() => setNamesOpen((open) => !open)} sx={{ textTransform: 'none' }}>
                     {namesOpen ? 'Hide the names' : 'Which should I use?'}
@@ -105,7 +168,8 @@ const WhichFlow = ({ pinned = false, hero = false }) => {
 
 WhichFlow.propTypes = {
     pinned: PropTypes.bool,
-    hero: PropTypes.bool
+    hero: PropTypes.bool,
+    kind: PropTypes.oneOf(['harness', 'chatflow', 'agentflow', 'etl'])
 }
 
 export default WhichFlow

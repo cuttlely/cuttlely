@@ -1,7 +1,18 @@
 import fs from 'fs'
 import path from 'path'
 
-import { keysFor, modelForKeys, modelsForKeys, onlyFit, templateKeyNote, templateWithYourKey } from './yourKey'
+import { normalizeCanvasFlow, specsByName } from './normalizeCanvasFlow'
+import { healImportedFlow } from './edgeRefs'
+import {
+    agentflowWithYourKey,
+    templateForUse,
+    keysFor,
+    modelForKeys,
+    modelsForKeys,
+    onlyFit,
+    templateKeyNote,
+    templateWithYourKey
+} from './yourKey'
 
 const spec = (name, label, credentialName, modelDefault) => ({
     name,
@@ -85,5 +96,138 @@ describe('use your own key', () => {
         const { flow, changed } = templateWithYourKey(template(), specs, [openAI, openAI2])
         expect(flow.nodes.find((node) => node.data.category === 'Chat Models').data.credential).toBeUndefined()
         expect(templateKeyNote(changed)).toContain('pick your key on the card')
+    })
+})
+
+const conversation = () =>
+    JSON.parse(fs.readFileSync(path.join(__dirname, '../../../server/marketplaces/chatflows/Conversation Chain.json'), 'utf8'))
+const catalog = specs.map((item) =>
+    item.category === 'Chat Models'
+        ? { ...item, version: 1, baseClasses: [item.type, 'BaseChatModel', 'BaseLanguageModel', 'Runnable'] }
+        : item
+)
+
+describe('template copies with your key', () => {
+    it('keeps the consumer reference attached when a model card changes', () => {
+        const { flow } = templateWithYourKey(conversation(), catalog, [xai])
+        expect(flow.nodes.find((node) => node.id === 'conversationChain_0').data.inputs.model).toBe('{{chatXAI_0.data.instance}}')
+    })
+
+    it("a swapped model is still the chain's model after the normal import repair", () => {
+        const { flow } = templateForUse(conversation(), 'Chatflow', catalog, [xai])
+        const normalized = normalizeCanvasFlow(flow, specsByName(catalog))
+        const healed = healImportedFlow(normalized.nodes, normalized.edges, catalog, { canvasType: 'CHATFLOW' })
+        const chain = healed.nodes.find((node) => node.id === 'conversationChain_0')
+        expect(chain.data.inputs.model).toBe('{{chatXAI_0.data.instance}}')
+        const modelId = chain.data.inputs.model.match(/\{\{([^.]+)/)[1]
+        expect(healed.nodes.find((node) => node.id === modelId).data.name).toBe('chatXAI')
+        expect(chain.data.inputs.memory).toBe('{{bufferMemory_0.data.instance}}')
+        expect(JSON.stringify(healed.nodes)).not.toContain('chatOpenAI_0')
+        expect(healed.attention).toEqual([])
+        expect(healed.edges.find((edge) => edge.targetHandle === 'conversationChain_0-input-model-BaseChatModel').source).toBe('chatXAI_0')
+    })
+
+    it('rebinds references in lists and nested values, and nothing else', () => {
+        const flow = conversation()
+        const inputs = {
+            list: ['{{chatOpenAI_0.data.instance}}', { nested: '{{ chatOpenAI_0.data.instance }}' }],
+            json: '{"model":"{{chatOpenAI_0.data.instance}}"}',
+            other: '{{chatOpenAI_01.data.instance}}',
+            text: 'chatOpenAI_0'
+        }
+        flow.nodes.push({ id: 'consumer', data: { name: 'consumer', inputs } })
+        const { flow: result } = templateForUse(flow, 'Chatflow', catalog, [xai])
+        expect(result.nodes.find((node) => node.id === 'consumer').data.inputs).toEqual({
+            list: ['{{chatXAI_0.data.instance}}', { nested: '{{ chatXAI_0.data.instance }}' }],
+            json: '{"model":"{{chatXAI_0.data.instance}}"}',
+            other: '{{chatOpenAI_01.data.instance}}',
+            text: 'chatOpenAI_0'
+        })
+        expect(inputs.list[0]).toBe('{{chatOpenAI_0.data.instance}}')
+    })
+
+    it("templateForUse swaps a chatflow's OpenAI card for xAI when xAI is the only key", () => {
+        const input = conversation()
+        const before = structuredClone(input)
+        const { flow, note } = templateForUse(input, 'Chatflow', catalog, [xai])
+        expect(flow.nodes.find((node) => node.id === 'chatXAI_0').data).toMatchObject({
+            name: 'chatXAI',
+            inputs: { modelName: 'grok-4.7', FLOWISE_CREDENTIAL_ID: xai.id }
+        })
+        expect(flow.edges.find((edge) => edge.source === 'chatXAI_0').target).toBe('conversationChain_0')
+        expect(note).toContain('xAI Grok')
+        expect(note).toContain('ChatOpenAI')
+        expect(input).toEqual(before)
+    })
+
+    it('fills the key and keeps the model when you have a key for it', () => {
+        const { flow } = templateForUse(conversation(), 'Chatflow', catalog, [openAI, xai])
+        expect(flow.nodes.find((node) => node.id === 'chatOpenAI_0').data.credential).toBe(openAI.id)
+        expect(templateForUse(conversation(), 'Chatflow', catalog, [openAI, openAI2]).flow).toEqual(conversation())
+    })
+
+    it('copies as shipped with no chat model key', () => {
+        const input = conversation()
+        const result = templateForUse(input, 'Chatflow', catalog, [github])
+        expect(result).toEqual({ flow: input, note: '' })
+        expect(result.flow).not.toBe(input)
+    })
+
+    it('leaves an agent-team template to the canvas', () => {
+        const input = template()
+        expect(templateForUse(input, 'Harness', catalog, [openAI])).toEqual({ flow: input, note: '' })
+    })
+
+    it('agentflowWithYourKey moves llmModel and agentModel to your model', () => {
+        const flow = {
+            nodes: [
+                {
+                    id: 'llm',
+                    data: {
+                        inputs: {
+                            llmModel: 'chatGoogleGenerativeAI',
+                            llmModelConfig: { llmModel: 'chatGoogleGenerativeAI', temperature: 0.2 },
+                            agentModel: 'chatOpenAI',
+                            agentModelConfig: { agentModel: 'chatOpenAI' },
+                            conditionAgentModel: 'chatOpenAI',
+                            conditionAgentModelConfig: { FLOWISE_CREDENTIAL_ID: 'keep', temperature: 0.8 },
+                            prompt: 'Translate this',
+                            unrelatedModel: 'notACatalogModel'
+                        }
+                    }
+                }
+            ],
+            edges: []
+        }
+        const models = [...catalog, spec('chatGoogleGenerativeAI', 'Google', 'googleApi')]
+        const before = structuredClone(flow)
+        const { flow: result, changed } = agentflowWithYourKey(flow, models, [xai])
+        const inputs = result.nodes[0].data.inputs
+        for (const key of ['llmModel', 'agentModel']) {
+            expect(inputs[key]).toBe('chatXAI')
+            expect(inputs[key + 'Config']).toMatchObject({ [key]: 'chatXAI', modelName: 'grok-4.7', FLOWISE_CREDENTIAL_ID: xai.id })
+        }
+        expect(inputs.conditionAgentModelConfig).toEqual(before.nodes[0].data.inputs.conditionAgentModelConfig)
+        expect(Object.keys(inputs)).toEqual(Object.keys(before.nodes[0].data.inputs))
+        expect(inputs.prompt).toBe('Translate this')
+        expect(inputs.unrelatedModel).toBe('notACatalogModel')
+        expect(changed).toHaveLength(2)
+    })
+
+    it('Agentflow copies keep a supported model, fill one key, and leave several keys for selection', () => {
+        const input = {
+            nodes: [{ data: { inputs: { llmModel: 'chatOpenAI', llmModelConfig: { llmModel: 'chatOpenAI', temperature: 0.3 } } } }],
+            edges: []
+        }
+        const before = structuredClone(input)
+        const { flow, note } = templateForUse(input, 'AgentflowV2', catalog, [openAI])
+        expect(flow.nodes[0].data.inputs.llmModelConfig).toEqual({
+            ...input.nodes[0].data.inputs.llmModelConfig,
+            FLOWISE_CREDENTIAL_ID: openAI.id
+        })
+        expect(note).toBeTruthy()
+        expect(templateForUse(input, 'AgentflowV2', catalog, [openAI, openAI2])).toEqual({ flow: input, note: '' })
+        expect(templateForUse(input, 'AgentflowV2', catalog, [])).toEqual({ flow: input, note: '' })
+        expect(input).toEqual(before)
     })
 })

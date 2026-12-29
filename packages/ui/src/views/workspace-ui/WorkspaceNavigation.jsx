@@ -35,6 +35,13 @@ export function BrandIcon({ area, size = 23 }) {
 
 BrandIcon.propTypes = { area: PropTypes.object.isRequired, size: PropTypes.number }
 
+export function TemplateAccess({ children }) {
+    const { hasPermission } = useAuth()
+    return hasPermission('templates:marketplace') ? children : null
+}
+
+TemplateAccess.propTypes = { children: PropTypes.node }
+
 export function useWorkspaceNavigation() {
     const auth = useAuth()
     const { config } = useConfig()

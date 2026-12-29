@@ -3,14 +3,14 @@ import ReactFlow, { Controls, Background, ReactFlowProvider, useNodesState, useE
 import 'reactflow/dist/style.css'
 import '@/views/canvas/index.css'
 
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
 import { SET_COMPONENT_NODES, SET_NODE_PACK_INDEX } from '@/store/actions'
 import nodesApi from '@/api/nodes'
 import useApi from '@/hooks/useApi'
 
 // material-ui
-import { Toolbar, Box, AppBar } from '@mui/material'
+import { Toolbar, Box, AppBar, Alert, Button } from '@mui/material'
 import { useTheme } from '@mui/material/styles'
 
 // project imports
@@ -23,7 +23,13 @@ import { CanvasPanelContext } from '@/store/context/CanvasPanelContext'
 import { flowContext } from '@/store/context/ReactFlowContext'
 import { isNewLook, panelNode } from '@/utils/canvasLook'
 import { isLegacyTemplate } from '@/utils/legacyAgentflows'
-import { templatePreviewProps } from './templatePreview'
+import { loadTemplate, templatePreviewProps } from './templatePreview'
+
+import marketplacesApi from '@/api/marketplaces'
+import credentialsApi from '@/api/credentials'
+import { useAuth } from '@/hooks/useAuth'
+import { templateForUse } from '@/utils/yourKey'
+import { enqueueSnackbar as enqueueSnackbarAction } from '@/store/actions'
 
 // icons
 import {
@@ -49,9 +55,27 @@ const MarketplaceCanvas = () => {
     const getPackIndexApi = useApi(nodesApi.getNodePackIndex)
 
     const { state } = useLocation()
-    const flowData = state?.flowData
-    const name = state?.name
-    const type = state?.type
+    const { id } = useParams()
+    const [query] = useSearchParams()
+    const [template, setTemplate] = useState(state?.flowData ? state : undefined)
+    const { hasPermission } = useAuth()
+    const flowData = template?.flowData
+    const name = template?.name || template?.templateName
+    const type = template?.type
+    const addressType = query.get('type')
+    const addressName = query.get('name')
+
+    useEffect(() => {
+        let active = true
+        setTemplate(state?.flowData ? state : undefined)
+        loadTemplate({ id, type: addressType, name: addressName }, state, marketplacesApi, hasPermission).then((loaded) => {
+            if (active) setTemplate(loaded)
+        })
+        return () => {
+            active = false
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [id, addressType, addressName, state])
 
     // ==============================|| ReactFlow ||============================== //
 
@@ -111,8 +135,18 @@ const MarketplaceCanvas = () => {
     // Legacy agentflow (V1) templates are preview only, so no new legacy flow is made from them.
     const legacy = isLegacyTemplate({ type, flowData: parsedFlow })
 
-    const onChatflowCopy = (flowData) => {
+    const onUseTemplate = async (flowData, type) => {
         if (legacy) return
+        let note = ''
+        try {
+            const [keys, models] = await Promise.all([credentialsApi.getAllCredentials(), nodesApi.getNodesByCategory('Chat Models')])
+            const adapted = templateForUse(flowData, type, models.data || [], keys.data || [])
+            flowData = adapted.flow
+            note = adapted.note
+        } catch {
+            // Keep the shipped copy when model or credential access is unavailable.
+        }
+        if (note) dispatch(enqueueSnackbarAction({ message: note, options: { key: Date.now() + Math.random(), variant: 'info' } }))
         const isAgentCanvas = (flowData?.nodes || []).some(
             (node) => node.data.category === 'Multi Agents' || node.data.category === 'Sequential Agents'
         )
@@ -120,6 +154,22 @@ const MarketplaceCanvas = () => {
         const canvas = type === 'Harness' ? 'harnesscanvas' : type === 'ETL' ? 'etlcanvas' : isAgentCanvas ? 'agentcanvas' : 'canvas'
         navigate(`/${canvas}`, { state: { templateFlowData } })
     }
+
+    if (template === undefined)
+        return (
+            <Box role='status' sx={{ p: 3 }}>
+                Loading template…
+            </Box>
+        )
+    if (template === null)
+        return (
+            <Alert severity='warning' data-testid='template-missing' sx={{ m: 3 }}>
+                This template could not be found. It may have been removed, or the link is incomplete.
+                <Button component={Link} to='/marketplaces'>
+                    Browse templates
+                </Button>
+            </Alert>
+        )
 
     return (
         <>
@@ -139,7 +189,7 @@ const MarketplaceCanvas = () => {
                             flowData={parsedFlow}
                             legacy={legacy}
                             templateType={type}
-                            onChatflowCopy={(nextFlow) => onChatflowCopy(nextFlow)}
+                            onChatflowCopy={(nextFlow) => onUseTemplate(nextFlow, type)}
                         />
                     </Toolbar>
                 </AppBar>
