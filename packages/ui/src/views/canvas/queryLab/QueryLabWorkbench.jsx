@@ -77,8 +77,11 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
     const contractEditorRef = useRef(null)
     const rollbackRef = useRef(null)
     const rollbackCanvasRef = useRef(null)
+    const discardExitTimerRef = useRef(null)
     const [cancelDialogOpen, setCancelDialogOpen] = useState(false)
     const [contractDirty, setContractDirty] = useState(false)
+
+    useEffect(() => () => clearTimeout(discardExitTimerRef.current), [])
 
     const ql = useQueryLab({
         chatflowId: chatflow?.id,
@@ -113,7 +116,7 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
 
     // Lets the canvas page save or discard unapplied selection edits when the user leaves with them pending.
     const latest = useRef({})
-    latest.current = { ql, handleApplyPlan, contractEditorRef }
+    latest.current = { ql, handleApplyPlan, contractEditorRef, onExit }
     useImperativeHandle(
         ref,
         () => ({
@@ -174,7 +177,7 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
     }
 
     const handleDiscardAndExit = () => {
-        // Commit the clean pending flags before navigation reads the Canvas leave guard.
+        // Restore the graph and pending flags before leaving.
         flushSync(() => {
             ql.discardSelectionEdits()
             contractEditorRef.current?.discardDraft()
@@ -191,7 +194,13 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
             }
             setCancelDialogOpen(false)
         })
-        onExit?.()
+        // The host mirrors Redux and pending flags through effects. Let those renders
+        // update the router blocker before navigation; unrelated edits still block.
+        clearTimeout(discardExitTimerRef.current)
+        discardExitTimerRef.current = setTimeout(() => {
+            discardExitTimerRef.current = null
+            latest.current.onExit?.()
+        }, 0)
     }
 
     const handleSave = async () => {

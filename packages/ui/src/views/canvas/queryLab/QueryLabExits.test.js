@@ -29,13 +29,31 @@ jest.mock('@/api/queryLab', () => ({
     })
 }))
 
-import { createElement, createRef } from 'react'
+import PropTypes from 'prop-types'
+import { createElement, createRef, useEffect, useState } from 'react'
 import { act } from 'react-dom/test-utils'
 import { createRoot } from 'react-dom/client'
+import { Provider, useDispatch, useSelector } from 'react-redux'
+import { combineReducers, createStore } from 'redux'
+import { createMemoryRouter, RouterProvider, useNavigate } from 'react-router-dom'
 import { ThemeProvider, createTheme } from '@mui/material/styles'
 
 import queryLabApi from '@/api/queryLab'
+import canvasReducer, { initialState } from '@/store/reducers/canvasReducer'
+import { REMOVE_DIRTY, SET_DIRTY } from '@/store/actions'
+import { usePrompt } from '@/utils/usePrompt'
 import QueryLabWorkbench from './QueryLabWorkbench'
+
+// The memory router only needs these Request fields for routes without loaders.
+if (typeof globalThis.Request === 'undefined') {
+    globalThis.Request = class {
+        constructor(input, init = {}) {
+            this.url = typeof input === 'string' ? input : input.url
+            this.method = init.method || 'GET'
+            this.signal = init.signal
+        }
+    }
+}
 
 const theme = createTheme()
 const flush = () =>
@@ -84,10 +102,44 @@ const settings = {
     llm: { provider: 'chatOpenAI', model: 'gpt-4o-mini', credentialId: 'c1', temperature: 0 }
 }
 
+// Mirror the Canvas host's Redux subscription, effect-backed canvasDataStore,
+// pending edit flags and real router guard, rather than checking mutable props.
+function GuardedCanvas({ editJsonDirty = false }) {
+    const dispatch = useDispatch()
+    const canvas = useSelector((state) => state.canvas)
+    const [canvasDataStore, setCanvasDataStore] = useState(canvas)
+    const [graph, setGraph] = useState({ nodes, edges })
+    const [selectionDirty, setSelectionDirty] = useState(false)
+    const [contractDirty, setContractDirty] = useState(false)
+    const navigate = useNavigate()
+    useEffect(() => setCanvasDataStore(canvas), [canvas])
+    usePrompt(
+        'You have unsaved changes! Do you want to navigate away?',
+        canvasDataStore.isDirty || selectionDirty || contractDirty || editJsonDirty
+    )
+    return createElement(QueryLabWorkbench, {
+        chatflow: { id: 'cf-1' },
+        queryLabSettings: settings,
+        ...graph,
+        isDirty: canvasDataStore.isDirty,
+        editorRevision: canvas.editRev,
+        onApplyGraphUpdate: (updated) => {
+            setGraph(updated)
+            dispatch({ type: SET_DIRTY })
+        },
+        onRestoreClean: () => dispatch({ type: REMOVE_DIRTY }),
+        onPendingSelectionEditsChange: setSelectionDirty,
+        onPendingContractEditsChange: setContractDirty,
+        onExit: () => navigate(-1)
+    })
+}
+GuardedCanvas.propTypes = { editJsonDirty: PropTypes.bool }
+
 describe('Query Lab narrow suggestion drawer and pending selection edits (issue #830)', () => {
     let container
     let root
     let previewResponse
+    let router
 
     beforeEach(() => {
         jest.clearAllMocks()
@@ -122,7 +174,11 @@ describe('Query Lab narrow suggestion drawer and pending selection edits (issue 
 
     afterEach(() => {
         act(() => root.unmount())
+        router?.dispose()
+        router = null
         container.remove()
+        jest.useRealTimers()
+        jest.restoreAllMocks()
     })
 
     const renderWorkbench = (props = {}) =>
@@ -258,7 +314,12 @@ describe('Query Lab narrow suggestion drawer and pending selection edits (issue 
         await flush()
     }
     const tickTable = () => click(byId('ql-select-filtered'))
-    const confirmExit = () => click(byId('ql-cancel-confirm'))
+    const confirmExit = async () => {
+        await click(byId('ql-cancel-confirm'))
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 0))
+        })
+    }
     const beginApplied = async (imperative = false, { isDirty = false, editorRevision = 17 } = {}) => {
         const initialNodes = nodes.map((node) =>
             node.id === 'pg_1'
@@ -318,6 +379,59 @@ describe('Query Lab narrow suggestion drawer and pending selection edits (issue 
         expect(byId('ql-cancel-dialog')).toBeNull()
         renderWorkbench()
         expect(byId('ql-cancel')).toBeNull()
+    })
+
+    test.each([
+        ['a clean Canvas', false, false, false, false, false],
+        ['a clean Canvas with pending selections', false, false, false, true, false],
+        ['a Canvas already dirty before Apply', true, false, false, false, true],
+        ['a Canvas edited after Apply', false, true, false, false, true],
+        ['unrelated JSON edits', false, false, true, false, true]
+    ])(
+        'list entry: Discard and exit with %s uses the committed leave guard',
+        async (_label, initiallyDirty, editAfterApply, editJsonDirty, pendingSelection, shouldPrompt) => {
+            jest.useFakeTimers()
+            const confirm = jest.spyOn(window, 'confirm').mockReturnValue(false)
+            const store = createStore(combineReducers({ canvas: canvasReducer }), { canvas: { ...initialState, isDirty: initiallyDirty } })
+            router = createMemoryRouter(
+                [
+                    { path: '/harnesses', element: createElement('div', null, 'Agent teams') },
+                    { path: '/harnesscanvas/:id', element: createElement(GuardedCanvas, { editJsonDirty }) }
+                ],
+                { initialEntries: ['/harnesses', '/harnesscanvas/cf-1?studio=queryLab'], initialIndex: 1 }
+            )
+            act(() => {
+                root.render(
+                    createElement(Provider, { store }, createElement(ThemeProvider, { theme }, createElement(RouterProvider, { router })))
+                )
+            })
+            await flush()
+            await tickTable()
+            await click(byId('ql-preview-sync'))
+            await click(byId('ql-apply-mapping-changes'))
+            expect(store.getState().canvas.isDirty).toBe(true)
+            if (editAfterApply) act(() => store.dispatch({ type: SET_DIRTY }))
+            // Also exercise the effects which copy unapplied selections to the host.
+            if (pendingSelection) await click(byId('ql-clear-filtered'))
+            await click(byId('ql-cancel'))
+            await click(byId('ql-cancel-confirm'))
+            act(() => jest.advanceTimersByTime(0))
+            await flush()
+            expect(store.getState().canvas.isDirty).toBe(initiallyDirty || editAfterApply)
+            expect(confirm).toHaveBeenCalledTimes(shouldPrompt ? 1 : 0)
+            expect(router.state.location.pathname).toBe(shouldPrompt ? '/harnesscanvas/cf-1' : '/harnesses')
+        }
+    )
+
+    test('unmount cancels a pending discard exit', async () => {
+        jest.useFakeTimers()
+        const { onExit } = await beginApplied()
+        await click(byId('ql-cancel'))
+        await click(byId('ql-cancel-confirm'))
+        expect(onExit).not.toHaveBeenCalled()
+        act(() => root.render(null))
+        act(() => jest.advanceTimersByTime(0))
+        expect(onExit).not.toHaveBeenCalled()
     })
 
     test('Cancel with pending edits confirms, discards, exits', async () => {
