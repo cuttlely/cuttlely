@@ -3,12 +3,12 @@ import { createElement } from 'react'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import { MemoryRouter } from 'react-router-dom'
-import client from '@/api/client'
-import { useConfig } from '@/store/context/ConfigContext'
 import DatasetEditor from './DatasetEditor'
 
 jest.mock('@/api/client', () => ({ get: jest.fn(), post: jest.fn() }))
 jest.mock('@/store/context/ConfigContext', () => ({ useConfig: jest.fn() }))
+const client = jest.requireMock('@/api/client')
+const { useConfig } = jest.requireMock('@/store/context/ConfigContext')
 jest.mock('./AccountReport', () => ({ accountIdentity: () => null }))
 
 const store = {
