@@ -8,7 +8,7 @@ import { useConfig } from '@/store/context/ConfigContext'
 import { accentText, mutedText } from './accent'
 import { toolIcon } from './WorkspaceTools'
 import { groupTools } from './toolGroups'
-import { activeArea, areas, home, settings, visibleTool } from './navigation'
+import { activeArea, areas, areaSubtitles, help, home, settings, visibleTool } from './navigation'
 
 const focus = { '&.Mui-focusVisible, &:focus-visible': { outline: '2px solid currentColor', outlineOffset: 2 } }
 
@@ -68,6 +68,7 @@ export default function WorkspaceNavigation({ onNavigate }) {
                             component={Link}
                             to={area.path}
                             selected={isActive}
+                            title={introductions[area.slug]}
                             aria-current={isActive ? 'location' : undefined}
                             onClick={onNavigate}
                             sx={(theme) => ({
@@ -75,7 +76,7 @@ export default function WorkspaceNavigation({ onNavigate }) {
                                 borderRadius: 2,
                                 borderInlineStart: '3px solid',
                                 borderColor: isActive ? area.accent : 'transparent',
-                                '&.Mui-selected': { bgcolor: alpha(area.accent, theme.palette.mode === 'dark' ? 0.23 : 0.09) },
+                                '&.Mui-selected': { bgcolor: theme.palette.action.selected },
                                 mb: 0.4,
                                 py: 0.8,
                                 minHeight: 46,
@@ -85,7 +86,12 @@ export default function WorkspaceNavigation({ onNavigate }) {
                             <ListItemIcon sx={(theme) => ({ minWidth: 34, color: accentText(theme, area.accent) })}>
                                 <BrandIcon area={area} size={20} />
                             </ListItemIcon>
-                            <ListItemText primary={area.title} primaryTypographyProps={{ fontWeight: isActive ? 700 : 550 }} />
+                            <ListItemText
+                                primary={area.title}
+                                primaryTypographyProps={{ fontWeight: isActive ? 700 : 550 }}
+                                secondary={areaSubtitles[area.slug]}
+                                secondaryTypographyProps={{ sx: { color: mutedText, fontSize: 12 } }}
+                            />
                             <Typography variant='caption' sx={{ color: mutedText, fontSize: 12 }}>
                                 {area.action}
                             </Typography>
@@ -148,13 +154,42 @@ export default function WorkspaceNavigation({ onNavigate }) {
             >
                 Settings
             </Button>
+            <HelpLinks onNavigate={onNavigate} />
         </Box>
     )
 }
 
 WorkspaceNavigation.propTypes = { onNavigate: PropTypes.func }
 
+export function HelpLinks({ onNavigate }) {
+    return (
+        <Box component='nav' aria-label='Help' sx={{ p: 1.5, borderTop: 1, borderColor: 'divider' }}>
+            <Typography component='h2' variant='caption' sx={{ color: 'text.secondary', px: 1.5 }}>
+                Help
+            </Typography>
+            <List disablePadding>
+                {help.map(({ title, url }) => (
+                    <ListItemButton
+                        key={title}
+                        component='a'
+                        href={url}
+                        target='_blank'
+                        rel='noopener noreferrer'
+                        aria-label={`${title} (opens in a new tab)`}
+                        onClick={onNavigate}
+                        sx={{ ...focus, borderRadius: 1.5 }}
+                    >
+                        <ListItemText primary={title} />
+                    </ListItemButton>
+                ))}
+            </List>
+        </Box>
+    )
+}
+HelpLinks.propTypes = { onNavigate: PropTypes.func }
+
 const introductions = {
+    unite: 'Your home page: pick up recent work or start something new.',
     studio: 'Build agent teams, connect data and design workflows.',
     chromata: 'Inspect runs, specialist activity and execution history.',
     anchor: 'Test answers, compare evaluations and inspect evidence.',

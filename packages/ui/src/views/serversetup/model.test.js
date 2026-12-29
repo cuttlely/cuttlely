@@ -98,12 +98,20 @@ describe('server setup page', () => {
 
     it('puts the service name from the server into the help text', () => {
         const help = setupCodeHelp('bakery-web')
-        expect(help.command).toBe("docker compose logs bakery-web | grep 'Setup code'")
-        expect(help.before).toContain('✅ Cuttlely is ready')
-        expect(help.after).toContain('Render: Dashboard → Logs.')
-        expect(setupCodeHelp('').command).toContain('docker compose logs the service')
-        const joined = `${help.before} ${help.command} ${help.after}`
-        expect(joined).not.toContain('`')
+        expect(help.methods[0].code).toBe("docker compose logs bakery-web | grep 'Setup code'")
+        expect(help.intro).toContain('one-time setup code')
+        expect(help.methods[2].note).toContain('Open the Render Dashboard')
+        expect(setupCodeHelp('').methods[0].code).toContain('docker compose logs the service')
+        expect(JSON.stringify(help)).not.toContain('`')
+    })
+
+    it('lists Docker, npx / CLI and Render as separate methods', () => {
+        const { methods } = setupCodeHelp('cuttlely')
+        expect(methods.map(({ id }) => id)).toEqual(['docker', 'cli', 'render'])
+        expect(methods.map(({ title }) => title)).toEqual(['Docker Compose', 'npx / CLI', 'Render'])
+        expect(methods[1].code).toBe('npx cuttlely logs')
+        expect(methods[2].code).toBe('Setup code')
+        for (const method of methods) expect(method.note.length).toBeGreaterThan(0)
     })
 
     it('renders the docker command as code with no backtick characters', () => {
@@ -113,7 +121,7 @@ describe('server setup page', () => {
         const visible = html.replace(/&#x27;/g, "'").replace(/&amp;/g, '&')
         expect(html).toContain('<code')
         expect(visible).toContain("docker compose logs bakery-web | grep 'Setup code'")
-        expect(visible).toContain('✅ Cuttlely is ready')
+        expect(visible).toContain('one-time setup code')
         expect(html).not.toContain('`')
         expect(visible).not.toContain('`')
     })

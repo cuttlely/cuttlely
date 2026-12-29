@@ -47,7 +47,7 @@ export function WorkspaceUiPreference({ onChange }) {
         <ListItemButton
             role='switch'
             aria-checked={enabled}
-            aria-label='Classic / New UI'
+            aria-label='Use the New UI'
             onClick={() => {
                 onChange?.()
                 setEnabled(!enabled)
@@ -57,7 +57,14 @@ export function WorkspaceUiPreference({ onChange }) {
             <ListItemIcon sx={{ minWidth: 32 }}>
                 <IconLayoutDashboard size={20} />
             </ListItemIcon>
-            <ListItemText primary='Classic / New UI' secondary={enabled ? 'New UI' : 'Classic'} />
+            <ListItemText
+                primary='Use the New UI'
+                secondary={
+                    enabled
+                        ? 'On. Navigation is grouped by area: Studio, Chromata, Anchor, Grasp, SQWD. Turn off to return to the Classic sidebar.'
+                        : 'Off. You are using the Classic sidebar. Turn on to try the new navigation. Your flows and data stay the same.'
+                }
+            />
             <Box aria-hidden='true' sx={{ pointerEvents: 'none' }}>
                 <Switch checked={enabled} tabIndex={-1} size='small' inputProps={{ tabIndex: -1 }} />
             </Box>

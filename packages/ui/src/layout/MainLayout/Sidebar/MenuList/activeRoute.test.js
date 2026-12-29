@@ -8,6 +8,57 @@ const groups = (group) => (group.children || []).flatMap((child) => (child.child
 const admin = groups(dashboard).find((group) => group.type === 'collapse')
 
 describe('Sidebar active item', () => {
+    it('groups the sidebar into four sections, then Admin', () => {
+        expect(dashboard.children.map(({ id, title }) => [id, title])).toEqual([
+            ['primary', 'Build'],
+            ['data', 'Data & dashboards'],
+            ['quality', 'Test & monitor'],
+            ['connections', 'Connect & secure'],
+            ['management', 'Admin']
+        ])
+        const ids = dashboard.children.slice(0, 4).flatMap((group) => group.children.map((item) => item.id))
+        expect(ids).toEqual([
+            'harnesses',
+            'agentflows',
+            'chatflows',
+            'assistants',
+            'marketplaces',
+            'dashflows',
+            'dashflows-sql',
+            'etl',
+            'document-stores',
+            'executions',
+            'datasets',
+            'evaluators',
+            'evaluations',
+            'usage',
+            'tools',
+            'credentials',
+            'variables',
+            'apikey'
+        ])
+        expect(new Set(ids).size).toBe(18)
+    })
+
+    it('explains look-alike items with a caption', () => {
+        const captions = Object.fromEntries(allItems.filter((item) => item.caption).map(({ id, caption }) => [id, caption]))
+        expect(captions).toEqual({
+            harnesses: 'A lead agent with specialists that your app calls by name',
+            agentflows: 'Step-by-step workflows on a visual canvas',
+            chatflows: 'A single chat assistant or simple AI app',
+            assistants: 'Ready-made assistants with their own instructions',
+            'dashflows-sql': 'Saved read-only SQL queries that feed Dashflows cards',
+            'document-stores': 'Files and pages your agents can search',
+            datasets: 'Test questions and expected answers for evaluations',
+            marketplaces: 'Working examples you can copy and change'
+        })
+        expect(new Set(Object.values(captions)).size).toBe(8)
+    })
+
+    it('every grouped item still carries a permission', () => {
+        for (const item of allItems) expect(item.permission).toEqual(expect.any(String))
+    })
+
     it('marks only Server Settings on the Server settings page, whatever was clicked before', () => {
         expect(activeOn('/server-settings')).toEqual(['serverSettings'])
         expect(isGroupActive(admin, '/server-settings')).toBe(true)

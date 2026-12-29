@@ -29,7 +29,7 @@ export default function CanvasWorkspaceMenu({ team }) {
                         close()
                     }}
                 >
-                    Classic / New UI · {enabled ? 'New UI' : 'Classic'}
+                    Use the New UI · {enabled ? 'On' : 'Off'}
                 </MenuItem>
                 <MenuItem component={Link} to='/settings/appearance' onClick={close}>
                     Appearance settings

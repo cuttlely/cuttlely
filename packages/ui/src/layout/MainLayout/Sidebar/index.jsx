@@ -11,7 +11,7 @@ import { BrowserView, MobileView } from 'react-device-detect'
 
 // project imports
 import MenuList from './MenuList'
-import WorkspaceNavigation from '@/views/workspace-ui/WorkspaceNavigation'
+import WorkspaceNavigation, { HelpLinks } from '@/views/workspace-ui/WorkspaceNavigation'
 import { useWorkspaceUi } from '@/views/workspace-ui/preference'
 import LogoSection from '../LogoSection'
 import CloudMenuList from '@/layout/MainLayout/Sidebar/CloudMenuList'
@@ -56,12 +56,14 @@ const Sidebar = ({ drawerOpen, drawerToggle, window }) => {
                             }}
                         >
                             <MenuList />
+                            <HelpLinks onNavigate={matchUpMd ? undefined : drawerToggle} />
                             <CloudMenuList />
                         </PerfectScrollbar>
                     </BrowserView>
                     <MobileView>
                         <Box sx={{ px: 2 }}>
                             <MenuList />
+                            <HelpLinks onNavigate={matchUpMd ? undefined : drawerToggle} />
                             <CloudMenuList />
                         </Box>
                     </MobileView>
