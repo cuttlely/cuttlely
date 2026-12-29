@@ -42,7 +42,6 @@ import VersionHistoryDrawer from '@/views/canvas/VersionHistoryDrawer'
 import CanvasWorkspaceMenu from '@/views/workspace-ui/CanvasWorkspaceMenu'
 import PublishDialog from '@/views/canvas/PublishDialog'
 import QueryLabModeSwitch from './queryLab/QueryLabModeSwitch'
-import { queryLabMissingReason } from './queryLab/copy'
 import EditCanvasJsonDialog from './EditCanvasJsonDialog'
 import HarnessScheduleDialog from '@/views/harnesses/HarnessScheduleDialog'
 import { canvasKindFromFlags, serializeEditableCanvas } from './editCanvasJson'
@@ -721,7 +720,10 @@ const CanvasHeader = ({
                 alignItems='center'
                 sx={{ width: '100%', flexWrap: { xs: 'wrap', md: 'nowrap' }, rowGap: 1 }}
             >
-                <Stack flexDirection='row' sx={{ width: '100%', maxWidth: { xs: '100%', md: '50%' }, minWidth: 0 }}>
+                <Stack
+                    flexDirection='row'
+                    sx={{ width: '100%', maxWidth: { xs: '100%', md: isHarnessCanvas && !queryLabVisible ? '34%' : '50%' }, minWidth: 0 }}
+                >
                     <Box>
                         <ButtonBase title='Back' sx={{ borderRadius: '50%' }}>
                             <Avatar
@@ -894,20 +896,29 @@ const CanvasHeader = ({
                     </Box>
                 </Stack>
                 {isHarnessCanvas && !queryLabVisible && (
-                    <Stack direction='row' alignItems='center' spacing={1} sx={{ ml: 1.5, maxWidth: 420 }} flexWrap='wrap' useFlexGap>
+                    <Stack
+                        direction='row'
+                        alignItems='center'
+                        spacing={1}
+                        sx={{ ml: 1.5, flex: '1 1 300px', minWidth: 260, maxWidth: 560 }}
+                    >
                         <Button
-                            disabled={saveQueueBusy || !chatflow?.id}
-                            onClick={() => onSettingsItemClick('queryLabSetup')}
+                            disabled={saveQueueBusy}
+                            onClick={() => (chatflow?.id ? onSettingsItemClick('queryLabSetup') : onSaveChatflowClick())}
                             data-testid='ql-setup-button'
                         >
-                            Set up Query Lab
+                            {chatflow?.id ? 'Set up Query Lab' : 'Save harness'}
                         </Button>
-                        <Typography variant='caption' color='text.secondary' data-testid='ql-missing-reason'>
-                            {queryLabMissingReason({
-                                saved: Boolean(chatflow?.id),
-                                enabled: false,
-                                specialistCount: queryLabSpecialistCount
-                            })}
+                        <Typography
+                            variant='caption'
+                            sx={{ lineHeight: 1.3, whiteSpace: 'normal', color: 'text.primary' }}
+                            data-testid='ql-missing-reason'
+                        >
+                            {!chatflow?.id
+                                ? 'Query Lab is off. Save this harness first, then turn it on here.'
+                                : queryLabSpecialistCount === 0
+                                ? 'Query Lab is off. Turn it on, then add a specialist.'
+                                : 'Query Lab is off. Turn it on to pick the tables this team can query.'}
                         </Typography>
                     </Stack>
                 )}

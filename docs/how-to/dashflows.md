@@ -244,7 +244,7 @@ Existing saved queries and spreadsheet dashboards work without enabling new SQL 
 
 1. In the same workspace, open the harness and select the specialist's **PostgreSQL MCP** node.
 2. Select a saved read-only credential in **Connect Credential**. Under **Tables and views**, explicitly select at least one approved table or view. An empty selection provides no SQL dataset connection.
-3. Under **What it can see**, check **Allow team SQL datasets in Dashflows**. The switch starts on when you add a new Postgres node to a harness. An older or imported node needs an explicit saved grant. The setting applies to every selected table and view. Use a separate node if authors need a narrower selection.
+3. Under **What it can see**, check **Allow team SQL datasets in Dashflows**. The switch starts off on new harness Postgres cards in Studio and `project init --catalog`, and stays disabled until a saved connection and at least one selected table or view exist, with **Block all tables** off. Existing saved grants stay unchanged; a saved on setting can still be turned off while setup is incomplete. The setting applies to every selected table and view. Use a separate node if authors need a narrower selection.
 4. Save and publish the harness. Return to **Dashflows → SQL datasets**, choose the harness and select **Check connections again** if the list was empty.
 
 SQL authoring requires the team's **dashflows:author-sql** grant and the pinned-query feature. If no tables appear, have an admin verify the published node, workspace access to the saved credential and the server setting `CUTTLELY_PINNED_QUERIES`.

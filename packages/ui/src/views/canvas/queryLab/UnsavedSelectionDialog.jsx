@@ -25,10 +25,10 @@ const UnsavedSelectionDialog = ({
         <DialogContent>
             <DialogContentText>
                 {contractDirty && selectionDirty
-                    ? 'You have unapplied relation selections and an unsaved contract draft. Save draft keeps the contract and applies the selection edits before leaving. Discard drops both. Cancel stays on the page.'
+                    ? 'You have unapplied table selections and an unsaved contract draft. Save draft keeps the contract and applies the selection edits before leaving. Discard drops both. Cancel stays on the page.'
                     : contractDirty
                     ? 'You edited the semantic contract but did not save the draft. Save draft stores it before leaving. Discard drops the edits. Cancel stays on the page.'
-                    : 'You changed relation selections in Query Lab but did not apply them. Save applies the selection edits and saves the harness before leaving. Discard leaves without them.'}
+                    : 'You changed table selections in Query Lab but did not apply them. Save applies the selection edits and saves the harness before leaving. Discard leaves without them.'}
             </DialogContentText>
             {error && (
                 <Alert severity='warning' variant='outlined' sx={{ mt: 1.5 }} data-testid='ql-unsaved-selection-error'>

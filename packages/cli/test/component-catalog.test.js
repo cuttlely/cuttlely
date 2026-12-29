@@ -60,7 +60,7 @@ test('catalog examples retain typed connections, multi-output choices and indepe
 
 test('Postgres uses Studio defaults for the selected canvas only', () => {
     const postgres = (kind) => components(kind).find((spec) => spec.name === 'postgreSQLMCP').example.data.inputs
-    assert.equal(postgres('HARNESS').allowDashflowDatasets, true)
+    assert.equal(postgres('HARNESS').allowDashflowDatasets, false)
     assert.equal(postgres('CHATFLOW').allowDashflowDatasets, false)
     assert.deepEqual(JSON.parse(postgres('CHATFLOW').mcpActions), ['query'])
 })

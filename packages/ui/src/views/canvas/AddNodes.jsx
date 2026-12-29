@@ -9,6 +9,7 @@ import {
     AccordionSummary,
     AccordionDetails,
     Box,
+    Button,
     ClickAwayListener,
     Divider,
     InputAdornment,
@@ -39,6 +40,7 @@ import BuildWithAIDialog from '@/ui-component/dialog/BuildWithAIDialog'
 import { BUILD_BUTTON } from '@/utils/buildWithAI'
 import { visibleInPalette } from '@/utils/nodePalette'
 import { searchNodes } from '@/utils/nodeSearch'
+import { setStarterDismissed } from '@/utils/canvasStarter'
 import { displayLabel, regroupForPalette } from '@/utils/nodeDisplayNames'
 
 // icons
@@ -93,6 +95,7 @@ const AddNodes = ({ nodesData, isAgentCanvas, isHarnessCanvas, isEtlCanvas, buil
     const theme = useTheme()
     const customization = useSelector((state) => state.customization)
     const dispatch = useDispatch()
+    const currentUserId = useSelector((state) => state.auth?.isAuthenticated && state.auth.user?.id)
 
     const [searchValue, setSearchValue] = useState('')
     const [nodes, setNodes] = useState({})
@@ -543,6 +546,32 @@ const AddNodes = ({ nodesData, isAgentCanvas, isHarnessCanvas, isEtlCanvas, buil
                                         }}
                                     >
                                         <Box sx={{ p: 2, pt: 0 }}>
+                                            {searchValue.trim() && Object.keys(nodes).length === 0 && (
+                                                <Box role='status' data-testid='add-nodes-empty' sx={{ py: 2, color: 'text.primary' }}>
+                                                    <Typography variant='h5'>No nodes match “{searchValue}”</Typography>
+                                                    <Typography variant='body2' color='text.secondary' sx={{ mt: 1 }}>
+                                                        Try a shorter word, or pick a suggestion:
+                                                    </Typography>
+                                                    <Stack direction='row' useFlexGap flexWrap='wrap' spacing={1} sx={{ my: 1.5 }}>
+                                                        {(isHarnessCanvas
+                                                            ? ['specialist', 'database', 'Query Lab', 'chat model']
+                                                            : isAgentCanvasV2
+                                                            ? ['agent', 'LLM', 'tool']
+                                                            : ['chat model', 'tool', 'memory']
+                                                        ).map((term) => (
+                                                            <Chip
+                                                                key={term}
+                                                                label={term}
+                                                                variant='outlined'
+                                                                onClick={() => filterSearch(term)}
+                                                            />
+                                                        ))}
+                                                    </Stack>
+                                                    <Button variant='outlined' color='inherit' onClick={() => filterSearch('')}>
+                                                        Clear search
+                                                    </Button>
+                                                </Box>
+                                            )}
                                             <List
                                                 sx={{
                                                     width: '100%',
@@ -740,6 +769,20 @@ const AddNodes = ({ nodesData, isAgentCanvas, isHarnessCanvas, isEtlCanvas, buil
                                             </List>
                                         </Box>
                                     </PerfectScrollbar>
+                                    {(isHarnessCanvas || isAgentCanvasV2) && (
+                                        <Box sx={{ p: 1, borderTop: 1, borderColor: 'divider' }}>
+                                            <Button
+                                                fullWidth
+                                                sx={{ color: 'text.primary', '&:hover': { bgcolor: 'action.hover' } }}
+                                                onClick={() => {
+                                                    setStarterDismissed(currentUserId, isHarnessCanvas ? 'harness' : 'agentflow', false)
+                                                    setOpen(false)
+                                                }}
+                                            >
+                                                Show starter guide
+                                            </Button>
+                                        </Box>
+                                    )}
                                 </MainCard>
                             </ClickAwayListener>
                         </Paper>

@@ -21,8 +21,10 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Fixed
 
+-   Add searchable node suggestions, clearer Postgres settings in both card looks, dismissible canvas starter guides with working examples, readable Query Lab setup guidance and open-space node placement (#886, #889). New harness Postgres cards in Studio and `project init --catalog` now start with team SQL datasets off; the switch stays disabled until a saved connection and selected tables exist. Existing saved settings stay unchanged.
 -   Vertex AI chat nodes with Region left blank use the global endpoint for newer Claude models, including custom model names. Older regional Claude models keep the provider default, and explicit Region selections take precedence.
 -   Version History GitHub copying offers explicit review and comparison of proven version-file clashes, with final queued outcomes and overwrite acknowledgement before copying resumes (#774). Foreign files remain protected. The duplicate-message fix (#772) first ships in this release.
+-   The SQL datasets page labels its agent team picker, explains how SQL datasets differ from Dashflows and Datasets, offers a way to connect a database or open an agent team when there is nothing to choose, and keeps **Back to Dashflows** available in every state. When pinned queries are off, it says how a server owner turns them on and lets saved versions be read without previewing or saving. Query Lab explains its steps once, uses plain labels, keeps the table selection buttons visible, shows one clear next step including **Connect database credential**, and adds **Cancel**, which undoes table changes applied but not saved and leaves Query Lab without a reload (#884, #885).
 
 ## [2.7.2] - 2026-12-24
 

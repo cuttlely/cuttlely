@@ -64,6 +64,39 @@ export const layoutSize = (node) => {
     return { width: width > 0 ? width : estimate.width, height: height > 0 ? height : estimate.height }
 }
 
+// Keep an open drop point; otherwise search nearby rectangles in a stable order.
+export function freeSpot(position, size, nodes, gap = 24) {
+    const obstacles = asArray(nodes)
+        .filter((node) => node && !node.parentNode && !node.parentId)
+        .map((node) => ({ ...pointOf(node), ...layoutSize(node) }))
+    const free = (point) =>
+        obstacles.every(
+            (box) =>
+                point.x + size.width + gap <= box.x ||
+                point.x >= box.x + box.width + gap ||
+                point.y + size.height + gap <= box.y ||
+                point.y >= box.y + box.height + gap
+        )
+    if (free(position)) return position
+    const directions = [
+        [1, 0],
+        [0, 1],
+        [-1, 0],
+        [0, -1],
+        [1, -1],
+        [1, 1],
+        [-1, 1],
+        [-1, -1]
+    ]
+    for (let ring = 1; ring <= 12; ring += 1) {
+        for (const [dx, dy] of directions) {
+            const point = { x: position.x + dx * ring * (size.width + gap), y: position.y + dy * ring * 120 }
+            if (free(point)) return point
+        }
+    }
+    return { x: Math.max(...obstacles.map((box) => box.x + box.width)) + gap, y: position.y }
+}
+
 const isChief = (node) => node?.data?.name === 'harnessChief'
 const isSpecialist = (node) => node?.data?.name === 'harnessSpecialist'
 const isHarness = (node) => isChief(node) || isSpecialist(node) || node?.data?.category === 'Harness'

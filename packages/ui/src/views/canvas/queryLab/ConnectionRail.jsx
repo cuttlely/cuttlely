@@ -2,16 +2,17 @@ import PropTypes from 'prop-types'
 import { Alert, Box, Button, Chip, Divider, List, ListItemButton, ListItemText, Stack, Typography } from '@mui/material'
 import { ONE_CONNECTION_NOTICE } from './model'
 import { QUERY_LAB_INHERITED_EXPLAIN, QUERY_LAB_NO_SPECIALIST } from './copy'
+import { statusChipSx } from './statusChip'
 
 const STATUS_META = {
-    'scope-required': { label: 'Scope required', color: 'warning' },
-    manual: { label: 'Manual', color: 'default' },
-    inherited: { label: 'Inherited', color: 'success' },
-    'pending-sync': { label: 'Pending sync', color: 'warning' },
-    'split-required': { label: 'Split required', color: 'warning' },
-    'no-relations': { label: 'No relations', color: 'default' },
-    'missing-connection': { label: 'Missing connection', color: 'error' },
-    'multiple-connections': { label: 'Multiple connections', color: 'error' }
+    'scope-required': { label: 'Choose tables', color: 'warning' },
+    manual: { label: 'Set on Canvas', color: 'default', tip: 'This table list is edited on the database node, not in Query Lab.' },
+    inherited: { label: 'Using saved tables', color: 'success', tip: QUERY_LAB_INHERITED_EXPLAIN },
+    'pending-sync': { label: 'Needs apply', color: 'warning' },
+    'split-required': { label: 'Needs review', color: 'warning' },
+    'no-relations': { label: 'No tables', color: 'default' },
+    'missing-connection': { label: 'No database', color: 'error' },
+    'multiple-connections': { label: 'Too many databases', color: 'error' }
 }
 
 const ConnectionRail = ({
@@ -33,7 +34,7 @@ const ConnectionRail = ({
     return (
         <Box
             component='aside'
-            aria-label='Connections and specialists'
+            aria-label='Databases and specialists'
             data-testid='query-lab-connection-rail'
             sx={{
                 width: { xs: '100%', md: 260 },
@@ -53,7 +54,7 @@ const ConnectionRail = ({
             <Box>
                 <Stack direction='row' alignItems='center' justifyContent='space-between' sx={{ mb: 0.75 }}>
                     <Typography variant='overline' sx={{ fontWeight: 700 }}>
-                        Query Lab connections
+                        Databases
                     </Typography>
                     {selectedPostgresNodeId && (
                         <Button
@@ -71,8 +72,8 @@ const ConnectionRail = ({
 
                 {postgresNodes.length === 0 ? (
                     <Typography variant='body2' color='text.secondary'>
-                        Add a PostgreSQL, Snowflake, Salesforce, BigQuery or Databricks connection on the Canvas and wire it to a
-                        specialist.
+                        No database yet. On Canvas, add a database node (PostgreSQL, Snowflake, Salesforce, BigQuery or Databricks) and
+                        connect it to a specialist.
                     </Typography>
                 ) : (
                     <List dense disablePadding>
@@ -108,9 +109,8 @@ const ConnectionRail = ({
                                                     <Chip
                                                         size='small'
                                                         variant='outlined'
-                                                        color={pg.credentialId ? 'success' : 'warning'}
-                                                        label={pg.credentialId ? 'Configured' : 'Unavailable'}
-                                                        sx={{ height: 18, fontSize: '0.68rem' }}
+                                                        label={pg.credentialId ? 'Connected' : 'Needs credential'}
+                                                        sx={(theme) => statusChipSx(theme, pg.credentialId ? 'success' : 'warning')}
                                                     />
                                                 </Stack>
                                             }
@@ -125,7 +125,7 @@ const ConnectionRail = ({
                                             onClick={() => onConnectCredential(pg.nodeId)}
                                             data-testid={`ql-connect-credential-${pg.nodeId}`}
                                         >
-                                            Connect existing credential
+                                            Connect database credential
                                         </Button>
                                     )}
                                 </Box>
@@ -199,11 +199,10 @@ const ConnectionRail = ({
                                                 <Chip
                                                     size='small'
                                                     variant='outlined'
-                                                    color={meta.color}
                                                     label={meta.label}
-                                                    title={sp.status === 'inherited' ? QUERY_LAB_INHERITED_EXPLAIN : undefined}
+                                                    title={meta.tip}
                                                     data-testid={`ql-specialist-status-${sp.nodeId}`}
-                                                    sx={{ height: 18, fontSize: '0.68rem', flexShrink: 0 }}
+                                                    sx={(theme) => ({ ...statusChipSx(theme, meta.color), flexShrink: 0 })}
                                                 />
                                             </Stack>
                                         }
@@ -216,8 +215,8 @@ const ConnectionRail = ({
                                                 )}
                                                 <Typography variant='caption' color='text.secondary'>
                                                     {sp.isUnrestrictedManual
-                                                        ? 'All readable relations (manual)'
-                                                        : `${sp.mappedCount} ${sp.mappedCount === 1 ? 'relation' : 'relations'}`}
+                                                        ? 'Can read every table'
+                                                        : `${sp.mappedCount} ${sp.mappedCount === 1 ? 'table' : 'tables'}`}
                                                 </Typography>
                                             </Box>
                                         }
@@ -235,7 +234,7 @@ const ConnectionRail = ({
                 )}
                 {activeSpecialist?.status === 'scope-required' && (
                     <Alert severity='info' variant='outlined' sx={{ mt: 1 }} data-testid='ql-scope-required'>
-                        Select at least one relation, preview the changes and apply the scope before running queries.
+                        Tick at least one table, then review and apply before this specialist can run queries.
                     </Alert>
                 )}
                 {activeSpecialist?.status === 'multiple-connections' && (
