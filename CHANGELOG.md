@@ -12,7 +12,7 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 -   Self-serve enterprise renewal evaluation runner, synthetic PostgreSQL fixtures and guide with reference contract checks and traceable dashboard evidence.
 -   Capability maturity reference with CI coverage, preview live-check limits and operational practices, linked from Enterprise, Platform, releases and the docs index.
--   Clearer navigation groups, area descriptions, Help links and next steps for empty pages; separate setup-code instructions; visible starter examples, direct template links and model defaults that use available credentials; Cancel and close controls for tool and evaluation dialogs (#890, #891, #896, #898).
+-   Clearer navigation groups, area descriptions, Help links and next steps for empty pages; separate setup-code instructions. Starter examples are visible and support direct template links. The Chatflows examples start on OpenAI and fill in a single matching key. If you have no OpenAI key, they can switch to another supported provider you have a key for. The supported providers are OpenAI, Anthropic, xAI, Google Gemini, Mistral, Groq, DeepSeek and OpenRouter. Tool and evaluation dialogs have Cancel and close controls (#890, #891, #896, #898).
 
 ### Changed
 
@@ -22,6 +22,7 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Fixed
 
+-   ETL search suggestions find matching nodes. Postgres shows **Block all tables** in settings, including Custom Assistant tools. On the top-level Chatflow and Agentflow canvas, cards keep free drop points in both canvas looks, and sticky notes avoid overlapping nearby cards. Query Lab uses the current saved-table action names. Dashboard Back and **+ New dashboard** stay in the app after autosave, and browser Back can reopen the saved dashboard. Starter cards explain when the provider can switch. Template notes list each model change as its own entry when there are multiple destinations.
 -   Add searchable node suggestions, clearer Postgres settings in both card looks, dismissible canvas starter guides with working examples, readable Query Lab setup guidance and open-space node placement (#886, #889). New harness Postgres cards in Studio and `project init --catalog` now start with team SQL datasets off; the switch stays disabled until a saved connection and selected tables exist. Existing saved settings stay unchanged.
 -   Vertex AI chat nodes with Region left blank use the global endpoint for newer Claude models, including custom model names. Older regional Claude models keep the provider default, and explicit Region selections take precedence.
 -   Version History GitHub copying offers explicit review and comparison of proven version-file clashes, with final queued outcomes and overwrite acknowledgement before copying resumes (#774). Foreign files remain protected. The duplicate-message fix (#772) first ships in this release.

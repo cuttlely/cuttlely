@@ -5,6 +5,7 @@ import PropTypes from 'prop-types'
 import { Dialog, DialogContent } from '@mui/material'
 import PerfectScrollbar from 'react-perfect-scrollbar'
 import NodeInputHandler from '@/views/canvas/NodeInputHandler'
+import { displayParam, isPostgresPanel } from '@/utils/postgresPanel'
 import { HIDE_CANVAS_DIALOG, SHOW_CANVAS_DIALOG } from '@/store/actions'
 
 const AdditionalParamsDialog = ({ show, dialogProps, onCancel }) => {
@@ -56,7 +57,9 @@ const AdditionalParamsDialog = ({ show, dialogProps, onCancel }) => {
                                     Boolean(dialogProps.lockedInputNames?.length && dialogProps.lockedInputNames.includes(inputParam.name))
                                 }
                                 key={index}
-                                inputParam={inputParam}
+                                inputParam={
+                                    isPostgresPanel(data) && inputParam.name === 'analystDenyAll' ? displayParam(inputParam) : inputParam
+                                }
                                 data={data}
                                 isAdditionalParams={true}
                             />

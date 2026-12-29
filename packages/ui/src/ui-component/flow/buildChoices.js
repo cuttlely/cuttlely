@@ -42,6 +42,10 @@ export const BUILD_CHOICES = [
     }
 ]
 
+const CHATFLOW_STARTER_MODEL = 'A chat model credential for OpenAI, Anthropic, xAI, Google Gemini, Mistral, Groq, DeepSeek or OpenRouter.'
+const CHATFLOW_STARTER_SWITCH =
+    'The example starts on OpenAI and fills in your OpenAI key if you have exactly one. If you have no OpenAI key, it can switch to another listed provider you have a key for.'
+
 export const STARTER_TEMPLATES = {
     harness: [
         {
@@ -62,13 +66,13 @@ export const STARTER_TEMPLATES = {
             type: 'Chatflow',
             templateName: 'Conversation Chain',
             does: 'A basic chat assistant that remembers the conversation.',
-            needs: 'A chat model credential (set to OpenAI; it switches to a model you have a key for).'
+            needs: `${CHATFLOW_STARTER_MODEL} ${CHATFLOW_STARTER_SWITCH}`
         },
         {
             type: 'Chatflow',
             templateName: 'Tool Agent',
             does: 'A chat assistant that can use a calculator and web search.',
-            needs: 'A chat model credential (set to OpenAI; it switches to a model you have a key for) and a SerpAPI credential.'
+            needs: `${CHATFLOW_STARTER_MODEL} You also need a SerpAPI credential. ${CHATFLOW_STARTER_SWITCH}`
         }
     ],
     agentflow: [

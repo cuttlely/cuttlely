@@ -1,11 +1,65 @@
 import { initNode } from '@/utils/nodePlacement'
 import { withNewNodeDefaults } from './newNodeDefaults'
-import { estimateNodeSize, freeSpot } from './tidyHarnessLayout'
+import { freeSpot, layoutSize } from './tidyHarnessLayout'
+
+export function fixedNodeSize(data) {
+    // An empty Agentflow note uses the textarea's intrinsic width plus card padding.
+    if (data?.name === 'stickyNoteAgentflow') {
+        return { width: 230, height: 62 }
+    }
+    if (data?.type === 'StickyNote' || data?.name === 'stickyNote') {
+        return { width: 300, height: 42 }
+    }
+    if (data?.type === 'Iteration' || data?.name === 'iterationAgentflow') {
+        return { width: 300, height: 250 }
+    }
+}
+
+const pendingDrop = Symbol('pendingDrop')
+export const isPendingDrop = (node) => node[pendingDrop] === true
+
+export function placeCanvasNode(data, position, existing) {
+    const size = fixedNodeSize(data)
+    if (size) {
+        return {
+            ...size,
+            position: freeSpot(
+                position,
+                size,
+                existing.filter((node) => !isPendingDrop(node))
+            )
+        }
+    }
+    // React Flow keeps cards without dimensions hidden. Track placement in memory until the card measures.
+    return { position, [pendingDrop]: true }
+}
+
+// Standard cards size to their content. Settle each drop once its first measurement arrives.
+export function placeMeasuredDrops(nodes, { estimateMissing = false } = {}) {
+    const ready = (node) => isPendingDrop(node) && (estimateMissing || (node.width > 0 && node.height > 0))
+    if (!nodes?.some(ready)) return nodes
+    const placed = [...nodes]
+    nodes.forEach((node, index) => {
+        if (!ready(node)) return
+        const size = layoutSize(node)
+        const position =
+            node.parentNode || node.parentId
+                ? node.position
+                : freeSpot(
+                      node.position,
+                      size,
+                      placed.filter((other) => !isPendingDrop(other))
+                  )
+        placed[index] = { ...node, ...size, position }
+        delete placed[index][pendingDrop]
+    })
+    return placed
+}
 
 // Initialise the private catalog object before measuring the card that will be drawn.
 export function placeNewNode(nodeData, newNodeId, position, existing, { isHarness } = {}) {
     const data = withNewNodeDefaults(initNode(nodeData, newNodeId), isHarness)
-    return { data, position: freeSpot(position, estimateNodeSize(data), existing) }
+    return { data, ...placeCanvasNode(data, position, existing) }
 }
 
 export function starterSteps(kind, nodes = [], edges = [], saved = false) {

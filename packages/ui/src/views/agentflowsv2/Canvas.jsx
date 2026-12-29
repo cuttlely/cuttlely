@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useCallback, useContext } from 'react'
-import ReactFlow, { addEdge, Controls, MiniMap, Background, ReactFlowProvider, useNodesState, useEdgesState } from 'reactflow'
+import ReactFlow, { addEdge, Controls, MiniMap, Background, ReactFlowProvider, useEdgesState } from 'reactflow'
 import 'reactflow/dist/style.css'
 import './index.css'
 import { useReward } from 'react-rewards'
@@ -28,7 +28,8 @@ import ConnectionLine from './ConnectionLine'
 import StickyNote from './StickyNote'
 import CanvasHeader from '@/views/canvas/CanvasHeader'
 import CanvasStarterChecklist from '@/views/canvas/CanvasStarterChecklist'
-import { freeSpot, layoutSize } from '@/utils/tidyHarnessLayout'
+import { placeCanvasNode } from '@/utils/canvasStarter'
+import useCanvasDropPlacement from '@/hooks/useCanvasDropPlacement'
 import { useAuth } from '@/hooks/useAuth'
 import { untrustFlow } from '@/utils/importVerify'
 import CanvasLoadGuard, {
@@ -180,7 +181,7 @@ const AgentflowCanvas = () => {
 
     // ==============================|| ReactFlow ||============================== //
 
-    const [nodes, setNodes, onNodesChange] = useNodesState()
+    const [nodes, setNodes, applyNodesChange] = useCanvasDropPlacement()
     // Keyboard Delete and Backspace emit remove changes. Those go through deleteNode and deleteEdge. The pipeline
     // canvas uses the chatflow handler, which does the same.
     // New look: a click on a card opens its settings in a side panel instead of the dialog.
@@ -195,10 +196,10 @@ const AgentflowCanvas = () => {
     const deleteQueue = useMemo(() => createCanvasDeleteQueue((batch) => deleteSelectionRef.current?.(batch)), [])
     const handleNodesChange = useCallback(
         (changes) => {
-            if (applyingDelete?.current) onNodesChange(changes)
-            else deleteQueue.nodes(changes, onNodesChange)
+            if (applyingDelete?.current) applyNodesChange(changes)
+            else deleteQueue.nodes(changes, applyNodesChange)
         },
-        [applyingDelete, deleteQueue, onNodesChange]
+        [applyingDelete, applyNodesChange, deleteQueue]
     )
     const handleEdgesChange = useCallback(
         (changes) => {
@@ -838,9 +839,8 @@ const AgentflowCanvas = () => {
                     x: position.x - parentNode.position.x,
                     y: position.y - parentNode.position.y
                 }
-            } else {
-                newNode.position = freeSpot(position, layoutSize({ data }), nodes)
             }
+            Object.assign(newNode, placeCanvasNode(data, newNode.position, parentNode ? [] : nodes))
 
             setSelectedNode(newNode)
             setNodes((nds) => {

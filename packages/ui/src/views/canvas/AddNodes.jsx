@@ -553,7 +553,9 @@ const AddNodes = ({ nodesData, isAgentCanvas, isHarnessCanvas, isEtlCanvas, buil
                                                         Try a shorter word, or pick a suggestion:
                                                     </Typography>
                                                     <Stack direction='row' useFlexGap flexWrap='wrap' spacing={1} sx={{ my: 1.5 }}>
-                                                        {(isHarnessCanvas
+                                                        {(isEtlCanvas
+                                                            ? ['loader', 'splitter', 'embeddings', 'vector store']
+                                                            : isHarnessCanvas
                                                             ? ['specialist', 'database', 'Query Lab', 'chat model']
                                                             : isAgentCanvasV2
                                                             ? ['agent', 'LLM', 'tool']

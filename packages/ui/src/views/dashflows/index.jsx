@@ -416,13 +416,16 @@ export default function DashFlows({ published = false, publicLink = false }) {
 function TeamDashFlows({ published }) {
     const team = useSelector((state) => JSON.stringify([state.auth.user?.activeWorkspaceId, state.auth.user?.id]))
     const { id } = Router.useParams()
+    const location = Router.useLocation()
     const { hasPermission } = useAuth()
     if (!published && !id && !hasPermission('dashflows:design,dashflows:publish,dashflows:manage,chatflows:update'))
         return <PublishedDashboards key={team} />
     return (
         <DashFlowsEnabled
             visual={!new URLSearchParams(window.location.search).has('advanced')}
-            key={team + ':' + (id || 'new')}
+            // A same-path New dashboard link needs a fresh studio after the first draft save.
+            // The saved address uses replaceState so routing to it here would interrupt the active studio.
+            key={team + ':' + (id || (new URLSearchParams(location.search).has('advanced') ? 'new' : 'new:' + location.key))}
             published={published}
         />
     )

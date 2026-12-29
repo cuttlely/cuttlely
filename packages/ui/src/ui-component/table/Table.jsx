@@ -1,10 +1,14 @@
 import PropTypes from 'prop-types'
 import { TableContainer, Table, TableHead, TableCell, TableRow, TableBody, Paper, Chip, Stack, Typography } from '@mui/material'
 import { TooltipWithParser } from '@/ui-component/tooltip/TooltipWithParser'
+import { displayParam } from '@/utils/postgresPanel'
 
 export const TableViewOnly = ({ columns, rows, sx }) => {
     // Helper function to safely render cell content
     const renderCellContent = (key, row) => {
+        if (key === 'label' && row.name === 'analystDenyAll') {
+            return displayParam({ name: row.name, label: row.label }).label
+        }
         if (row[key] === null || row[key] === undefined) {
             return ''
         } else if (key === 'enabled') {

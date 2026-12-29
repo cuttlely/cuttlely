@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useCallback, useContext, lazy, Suspense } from 'react'
-import ReactFlow, { addEdge, Controls, Background, ReactFlowProvider, useNodesState, useEdgesState } from 'reactflow'
+import ReactFlow, { addEdge, Controls, Background, ReactFlowProvider, useEdgesState } from 'reactflow'
 import 'reactflow/dist/style.css'
 
 import { useDispatch, useSelector, useStore } from 'react-redux'
@@ -26,6 +26,7 @@ import TidyLayoutButton from './TidyLayoutButton'
 import CanvasHeader from './CanvasHeader'
 import CanvasStarterChecklist from './CanvasStarterChecklist'
 import { placeNewNode } from '@/utils/canvasStarter'
+import useCanvasDropPlacement from '@/hooks/useCanvasDropPlacement'
 import { detachManagedPostgresNode, isHarnessSpecialistNode, parseQueryLabSettings, queryLabVisible } from './queryLab/model'
 import { queryLabMissingReason, queryLabRequestedFromSearch } from './queryLab/copy'
 import UnsavedSelectionDialog from './queryLab/UnsavedSelectionDialog'
@@ -261,7 +262,7 @@ const Canvas = () => {
 
     // ==============================|| ReactFlow ||============================== //
 
-    const [nodes, setNodes, onNodesChange] = useNodesState()
+    const [nodes, setNodes, applyNodesChange] = useCanvasDropPlacement()
     const [edges, setEdges, onEdgesChange] = useEdgesState()
     const queryLabSpecialistCount = useMemo(() => (Array.isArray(nodes) ? nodes.filter(isHarnessSpecialistNode).length : 0), [nodes])
     bindCanvasState(setNodes, setEdges)
@@ -272,10 +273,10 @@ const Canvas = () => {
     const deleteQueue = useMemo(() => createCanvasDeleteQueue((batch) => deleteSelectionRef.current?.(batch)), [])
     const handleNodesChange = useCallback(
         (changes) => {
-            if (applyingDelete?.current) onNodesChange(changes)
-            else deleteQueue.nodes(changes, onNodesChange)
+            if (applyingDelete?.current) applyNodesChange(changes)
+            else deleteQueue.nodes(changes, applyNodesChange)
         },
-        [applyingDelete, deleteQueue, onNodesChange]
+        [applyingDelete, deleteQueue, applyNodesChange]
     )
     const handleEdgesChange = useCallback(
         (changes) => {
@@ -978,9 +979,8 @@ const Canvas = () => {
             const placed = placeNewNode(nodeData, newNodeId, position, existing, { isHarness: isHarnessCanvas })
             const newNode = {
                 id: newNodeId,
-                position: placed.position,
-                type: nodeData.type !== 'StickyNote' ? 'customNode' : 'stickyNote',
-                data: placed.data
+                ...placed,
+                type: nodeData.type !== 'StickyNote' ? 'customNode' : 'stickyNote'
             }
 
             setSelectedNode(newNode)

@@ -18,6 +18,10 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { ThemeProvider, createTheme } from '@mui/material/styles'
 
 import AddNodes from './AddNodes'
+import fs from 'fs'
+import path from 'path'
+import { searchNodes } from '@/utils/nodeSearch'
+import { visibleInPalette } from '@/utils/nodePalette'
 
 const theme = createTheme()
 
@@ -166,4 +170,30 @@ describe('Add Nodes search field', () => {
             localStorage.clear()
         }
     })
+})
+
+test('every ETL empty-search suggestion finds palette nodes in the shipped catalog', async () => {
+    jest.useFakeTimers()
+    try {
+        const nodes = JSON.parse(fs.readFileSync(path.join(__dirname, '../../../../cli/lib/project/components.json'), 'utf8')).map(
+            (entry) => entry.data
+        )
+        const categories = new Set(['ETL', 'Document Loaders', 'Text Splitters', 'Embeddings', 'Vector Stores'])
+        const palette = nodes.filter((node) => categories.has(node.category) && node.name !== 'vectorStoreToDocument')
+        await openPanel({ isEtlCanvas: true, nodesData: nodes })
+        const input = screen.getByRole('textbox', { name: 'Search nodes' })
+        for (const term of ['loader', 'splitter', 'embeddings', 'vector store']) {
+            fireEvent.change(input, { target: { value: 'zzzzzzzzzzzz' } })
+            await act(async () => jest.advanceTimersByTime(500))
+            const chip = within(screen.getByTestId('add-nodes-empty')).getByRole('button', { name: term })
+            const matches = searchNodes(palette, term).filter((node) => visibleInPalette(node, term))
+            expect(matches.length).toBeGreaterThan(0)
+            fireEvent.click(chip)
+            await act(async () => jest.advanceTimersByTime(500))
+            expect(screen.queryByTestId('add-nodes-empty')).toBeNull()
+            expect(screen.getAllByText(matches[0].label).length).toBeGreaterThan(0)
+        }
+    } finally {
+        jest.useRealTimers()
+    }
 })
