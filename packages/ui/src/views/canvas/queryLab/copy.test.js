@@ -112,3 +112,9 @@ describe('Query Lab novice copy', () => {
         expect(queryLabPublishHint({ saveUpdatesLive: true })).not.toMatch(/Publish from the header/)
     })
 })
+
+it('explains the saved-table badge using the current review and apply actions', () => {
+    expect(QUERY_LAB_INHERITED_EXPLAIN).toBe(
+        '“Using saved tables” means this specialist already uses the saved table list on its connected database node. Checking tables here does not change that list until you choose Review changes and then Apply changes.'
+    )
+})

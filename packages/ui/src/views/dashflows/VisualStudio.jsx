@@ -160,30 +160,14 @@ const sameBinding = (a, b) =>
     a &&
     ['source', 'hash', 'params', 'aggregateSql', 'lookup', 'rowsPath', 'comparison', 'selectionCountPath'].every((k) => isEqual(a[k], b[k]))
 
-function RouterAppLink({ to, onClick, reloadWhenPathnameDiffersFrom, children, ...rest }) {
-    const { pathname } = Router.useLocation()
-    const reloadDocument = Boolean(reloadWhenPathnameDiffersFrom && pathname !== reloadWhenPathnameDiffersFrom)
-    return (
-        <Router.Link to={to} onClick={onClick} reloadDocument={reloadDocument} {...rest}>
-            {children}
-        </Router.Link>
-    )
-}
-RouterAppLink.propTypes = {
-    to: PropTypes.string.isRequired,
-    onClick: PropTypes.func,
-    reloadWhenPathnameDiffersFrom: PropTypes.string,
-    children: PropTypes.node
-}
-
-function AppLink({ to, onClick, reloadWhenPathnameDiffersFrom, children, ...rest }) {
+function AppLink({ to, onClick, children, ...rest }) {
     const inRouter = Router.useInRouterContext()
     return inRouter ? (
-        <RouterAppLink to={to} onClick={onClick} reloadWhenPathnameDiffersFrom={reloadWhenPathnameDiffersFrom} {...rest}>
+        <Router.Link to={to} onClick={onClick} {...rest}>
             {children}
-        </RouterAppLink>
+        </Router.Link>
     ) : (
-        <a href={to} {...rest}>
+        <a href={to} onClick={onClick} {...rest}>
             {children}
         </a>
     )
@@ -191,7 +175,6 @@ function AppLink({ to, onClick, reloadWhenPathnameDiffersFrom, children, ...rest
 AppLink.propTypes = {
     to: PropTypes.string.isRequired,
     onClick: PropTypes.func,
-    reloadWhenPathnameDiffersFrom: PropTypes.string,
     children: PropTypes.node
 }
 
@@ -1447,7 +1430,6 @@ export default function VisualStudio(props) {
                         aria-label='Back to Dashflows'
                         title='Back to Dashflows'
                         to={record || published ? '/dashflows?dashboards=1' : '/workspace/grasp'}
-                        reloadWhenPathnameDiffersFrom={record && !published ? url(record.id) : undefined}
                         onClick={confirmExit}
                     >
                         <IconArrowLeft size={19} />
@@ -2138,7 +2120,7 @@ export default function VisualStudio(props) {
                         {panel === 'recent' && (
                             <>
                                 {record && (
-                                    <AppLink to='/dashflows' reloadWhenPathnameDiffersFrom={url(record.id)} onClick={confirmExit}>
+                                    <AppLink to='/dashflows' replace={false} onClick={confirmExit}>
                                         + New dashboard
                                     </AppLink>
                                 )}

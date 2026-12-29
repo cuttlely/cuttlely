@@ -613,7 +613,7 @@ describe('dashboard templates and Fill this dashboard', () => {
         expect(reads()).toBe(1)
     })
 
-    it('Back link reloads only when a saved draft is still mounted at /dashflows, not on published or routed views', async () => {
+    it('Back uses client-side navigation for a saved draft at /dashflows and for published or routed views', async () => {
         const saved = { id: 'saved-1', definition: { ...definition, title: 'Saved' } }
         const renderAt = (path, props) =>
             render(
@@ -637,7 +637,7 @@ describe('dashboard templates and Fill this dashboard', () => {
         expect(backA.getAttribute('href')).toBe('/dashflows?dashboards=1')
         const evA = new MouseEvent('click', { bubbles: true, cancelable: true })
         backA.dispatchEvent(evA)
-        expect(evA.defaultPrevented).toBe(false)
+        expect(evA.defaultPrevented).toBe(true)
         viewA.unmount()
 
         const viewB = renderAt('/dashboards/saved-1', { editable: false, published: true })

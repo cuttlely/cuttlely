@@ -1,6 +1,7 @@
 import fs from 'fs'
 import path from 'path'
 
+import { CREDENTIAL_INPUT } from './canvasSave'
 import { normalizeCanvasFlow, specsByName } from './normalizeCanvasFlow'
 import { healImportedFlow } from './edgeRefs'
 import {
@@ -10,6 +11,7 @@ import {
     modelForKeys,
     modelsForKeys,
     onlyFit,
+    PREFERRED_CHAT_MODELS,
     templateKeyNote,
     templateWithYourKey
 } from './yourKey'
@@ -494,11 +496,20 @@ describe('template copies switch only to fully configured chat models', () => {
         for (const node of flow.nodes || []) {
             const data = node.data || {}
             const inputs = data.inputs || {}
-            if (data.category === 'Chat Models') rows.push({ component: data.name, inputs })
+            if (data.category === 'Chat Models') {
+                rows.push({
+                    component: data.name,
+                    label: data.label || data.name,
+                    inputs,
+                    credential: data.credential || inputs[CREDENTIAL_INPUT]
+                })
+            }
             for (const key of Object.keys(inputs)) {
-                if (key.endsWith('Model') && typeof inputs[key] === 'string' && catalog.some((item) => item.name === inputs[key])) {
-                    rows.push({ component: inputs[key], inputs: inputs[key + 'Config'] || {} })
-                }
+                if (!key.endsWith('Model')) continue
+                const descriptor = catalog.find((item) => item.name === inputs[key])
+                if (!descriptor) continue
+                const config = inputs[key + 'Config'] || {}
+                rows.push({ component: descriptor.name, label: descriptor.label, inputs: config, credential: config[CREDENTIAL_INPUT] })
             }
         }
         return rows
@@ -618,4 +629,185 @@ describe('template copies switch only to fully configured chat models', () => {
             }
         }
     })
+
+    it('lists each distinct model change for every shipped template with multiple destinations', () => {
+        const supported = new Set(PREFERRED_CHAT_MODELS.map(([name]) => name))
+        const credentialTypes = [
+            ...new Set(catalog.filter((item) => supported.has(item.name)).flatMap((item) => item.credential?.credentialNames || []))
+        ]
+        expect(credentialTypes).toHaveLength(8)
+        const keys = credentialTypes.map((credentialName) => ({ id: 'key-' + credentialName, credentialName }))
+        const pairs = keys.flatMap((key, i) => keys.slice(i + 1).map((other) => [key, other]))
+        const triples = keys.flatMap((key) =>
+            keys.filter((other) => other !== key).map((other) => [key, { ...key, id: key.id + '-2' }, other])
+        )
+        const cases = [[], ...keys.map((key) => [key]), ...pairs, ...triples]
+        const checked = { withKeys: 0, withoutKeys: 0, needsKey: 0 }
+        for (const [folder, extension, type] of [
+            ['packages/server/marketplaces/chatflows', '.json', 'Chatflow'],
+            ['packages/server/marketplaces/agentflowsv2', '.json', 'AgentflowV2'],
+            ['samples/chatflows', '.chatflow.json', 'Chatflow'],
+            ['samples/harnesses', '.canvas.json', 'Harness'],
+            ['samples/etl', '.pipeline.json', 'ETL']
+        ]) {
+            const dir = path.join(root, folder)
+            for (const file of fs.readdirSync(dir).filter((name) => name.endsWith(extension))) {
+                const record = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'))
+                const shipped = typeof record.flowData === 'string' ? JSON.parse(record.flowData) : record.flowData || record
+                const before = modelRows(shipped)
+                for (const credentials of cases) {
+                    const { flow, note } = templateForUse(shipped, type, catalog, credentials)
+                    const after = modelRows(flow)
+                    const where = { file, keys: credentials.map((key) => key.credentialName) }
+                    expect({ ...where, modelCount: after.length }).toEqual({ ...where, modelCount: before.length })
+                    const destinations = new Set()
+                    const entries = new Set()
+                    const modelName = ({ inputs }) => inputs.customModel || inputs.modelName || inputs.model || ''
+                    for (const [index, original] of before.entries()) {
+                        const target = after[index]
+                        const fromModel = modelName(original)
+                        const toModel = modelName(target)
+                        const switched = original.component !== target.component
+                        if (!switched && fromModel === toModel) continue
+                        destinations.add(JSON.stringify([target.component, toModel]))
+                        const from = switched ? [original.label, fromModel].filter(Boolean).join(' ') : fromModel
+                        const to = switched ? [target.label, toModel].filter(Boolean).join(' ') : toModel
+                        const receivedKey = !original.credential && credentials.some(({ id }) => id === target.credential)
+                        const marker = receivedKey
+                            ? ' (using your key)'
+                            : switched && !target.credential
+                            ? ' (pick your key on the card)'
+                            : ''
+                        entries.add(`${from} → ${to}${marker}`)
+                    }
+                    if (destinations.size < 2) continue
+                    checked[credentials.length ? 'withKeys' : 'withoutKeys']++
+                    if ([...entries].some((entry) => entry.endsWith(' (pick your key on the card)'))) checked.needsKey++
+                    const prefix = 'This template now uses updated models: '
+                    const suffix = '. Save to keep it.'
+                    expect({
+                        ...where,
+                        prefix: note.slice(0, prefix.length),
+                        entries: note.slice(prefix.length, -suffix.length).split('; ').sort(),
+                        suffix: note.slice(-suffix.length)
+                    }).toEqual({
+                        ...where,
+                        prefix,
+                        entries: [...entries].sort(),
+                        suffix
+                    })
+                }
+            }
+        }
+        expect(checked.withKeys).toBeGreaterThan(0)
+        expect(checked.withoutKeys).toBeGreaterThan(0)
+        expect(checked.needsKey).toBeGreaterThan(0)
+    })
+})
+
+describe('template change note lists', () => {
+    const agentflow = (name) =>
+        JSON.parse(fs.readFileSync(path.join(__dirname, '../../../server/marketplaces/agentflowsv2', name + '.json'), 'utf8'))
+    const catalog = () =>
+        JSON.parse(fs.readFileSync(path.join(__dirname, '../../../cli/lib/project/components.json'), 'utf8')).map(({ data }) => ({
+            ...data,
+            inputs: data.inputParams
+        }))
+
+    it('lists each updated model in Agents Handoff without keys', () => {
+        const { note } = templateForUse(agentflow('Agents Handoff'), 'AgentflowV2', catalog(), [])
+        expect(note).toBe(
+            'This template now uses updated models: gemini-2.0-flash → gemini-2.5-flash; claude-3-7-sonnet-latest → claude-haiku-4-5; llama-3.2-3b-preview → llama-3.3-70b-versatile. Save to keep it.'
+        )
+    })
+
+    it('names every provider changed in Agents Handoff with one saved OpenAI key', () => {
+        const { note } = templateForUse(agentflow('Agents Handoff'), 'AgentflowV2', catalog(), [openAI])
+        expect(note).toBe(
+            'This template now uses OpenAI (gpt-4.1-mini) instead of Google Gemini (gemini-2.0-flash), Anthropic Claude (claude-3-7-sonnet-latest) and Groq (llama-3.2-3b-preview), with your key. Save to keep it.'
+        )
+        expect(note.match(/Save to keep it\./g)).toHaveLength(1)
+    })
+
+    it('groups the provider switches and model update to the same destination in Agents Handoff with one Anthropic key', () => {
+        const { note } = templateForUse(agentflow('Agents Handoff'), 'AgentflowV2', catalog(), [
+            { id: 'key-anthropic', credentialName: 'anthropicApi' }
+        ])
+        expect(note).toBe(
+            'This template now uses Anthropic Claude (claude-haiku-4-5) with your key instead of OpenAI (gpt-4o-mini), Google Gemini (gemini-2.0-flash), Groq (llama-3.2-3b-preview) and claude-3-7-sonnet-latest. Save to keep it.'
+        )
+    })
+
+    it('lists each original model change in Agents Handoff with Anthropic and Groq keys', () => {
+        const { note } = templateForUse(agentflow('Agents Handoff'), 'AgentflowV2', catalog(), [
+            { id: 'key-anthropic', credentialName: 'anthropicApi' },
+            { id: 'key-groq', credentialName: 'groqApi' }
+        ])
+        expect(note).toBe(
+            'This template now uses updated models: OpenAI gpt-4o-mini → Anthropic Claude claude-haiku-4-5 (using your key); Google Gemini gemini-2.0-flash → Anthropic Claude claude-haiku-4-5 (using your key); claude-3-7-sonnet-latest → claude-haiku-4-5 (using your key); llama-3.2-3b-preview → llama-3.3-70b-versatile (using your key). Save to keep it.'
+        )
+    })
+
+    it('marks the Refund and General agents for key selection when Agents Handoff has two OpenAI keys and one Anthropic key', () => {
+        const anthropic = { id: 'key-anthropic', credentialName: 'anthropicApi' }
+        const { flow, note } = templateForUse(agentflow('Agents Handoff'), 'AgentflowV2', catalog(), [openAI, openAI2, anthropic])
+        const selections = flow.nodes
+            .filter(({ data }) => data.inputs?.agentModel)
+            .map(({ data }) => [data.label, data.inputs.agentModel, data.inputs.agentModelConfig[CREDENTIAL_INPUT]])
+        expect(selections).toEqual([
+            ['Refund Agent', 'chatOpenAI', undefined],
+            ['Sales Agent', 'chatAnthropic', anthropic.id],
+            ['General Agent', 'chatOpenAI', undefined]
+        ])
+        expect(note).toBe(
+            'This template now uses updated models: Google Gemini gemini-2.0-flash → OpenAI gpt-4.1-mini (pick your key on the card); Groq llama-3.2-3b-preview → OpenAI gpt-4.1-mini (pick your key on the card); claude-3-7-sonnet-latest → claude-haiku-4-5 (using your key). Save to keep it.'
+        )
+    })
+
+    it.each([
+        ['with your key', [openAI]],
+        ['with a key you pick on the card', [openAI, { ...openAI, id: 'another-openai-key' }]]
+    ])('joins provider changes and model updates in one note (%s)', (keyText, keys) => {
+        const flow = {
+            nodes: [
+                { id: 'a', data: { inputs: { agentModel: 'chatAnthropic', agentModelConfig: { modelName: 'claude-3-7-sonnet-latest' } } } },
+                {
+                    id: 'b',
+                    data: { name: 'chatOpenAI', category: 'Chat Models', credential: 'existing', inputs: { modelName: 'gpt-3.5-turbo' } }
+                }
+            ],
+            edges: []
+        }
+        const { note } = templateForUse(flow, 'AgentflowV2', specs, keys)
+        expect(note).toBe(
+            `This template now uses ChatOpenAI (gpt-4.1-mini) ${keyText} instead of ChatAnthropic (claude-3-7-sonnet-latest) and gpt-3.5-turbo. Save to keep it.`
+        )
+        expect(note.match(/This template now uses/g)).toHaveLength(1)
+        expect(note.match(/Save to keep it\./g)).toHaveLength(1)
+    })
+
+    it('lists distinct original models when two switches have the same provider and destination', () => {
+        const { note } = templateForUse(agentflow('Supervisor Worker'), 'AgentflowV2', catalog(), [
+            { id: 'key-anthropic', credentialName: 'anthropicApi' }
+        ])
+        expect(note).toBe(
+            'This template now uses Anthropic Claude (claude-haiku-4-5) instead of OpenAI (gpt-4o-mini), Google Gemini (gemini-2.5-flash-preview-05-20) and OpenAI (gpt-4.1), with your key. Save to keep it.'
+        )
+    })
+
+    it('puts a provider switch and two model updates in one list', () => {
+        const { note } = templateForUse(agentflow('Deep Research With Subagents'), 'AgentflowV2', catalog(), [
+            { id: 'key-gemini', credentialName: 'googleGenerativeAI' }
+        ])
+        expect(note).toBe(
+            'This template now uses Google Gemini (gemini-2.5-flash) with your key instead of Anthropic Claude (claude-sonnet-4-0), gemini-2.5-flash-preview-05-20 and gemini-2.0-flash-lite. Save to keep it.'
+        )
+    })
+})
+
+it('keeps the filled-in key sentence when Conversation Chain also updates its model', () => {
+    const { note } = templateForUse(conversation(), 'Chatflow', catalog, [openAI])
+    expect(note).toBe(
+        'Your key is filled in on the chat model card. This template now uses gpt-4.1-mini instead of gpt-3.5-turbo-16k, a current model. Save to keep it.'
+    )
 })

@@ -15,7 +15,7 @@ export const QUERY_LAB_CONTRACT_EXPLAIN =
     'A semantic contract is optional. It records business terms, approved metrics, and allowed joins. It does not grant table access. Table access stays in the specialist scope.'
 
 export const QUERY_LAB_INHERITED_EXPLAIN =
-    'Inherited means this specialist already uses the saved table list on its connected database node. Checking tables here does not change that list until you preview and apply.'
+    '“Using saved tables” means this specialist already uses the saved table list on its connected database node. Checking tables here does not change that list until you choose Review changes and then Apply changes.'
 
 export const QUERY_LAB_UPDATE_PERMISSION = 'Changing Query Lab needs update permission.'
 

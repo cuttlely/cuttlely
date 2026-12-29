@@ -80,6 +80,7 @@ const FIELD_TEXT = {
     credential: { label: 'Database connection' },
     mcpActions: { label: 'Tools it can use' },
     analystRelations: { label: 'Tables and views' },
+    analystDenyAll: { label: 'Block all tables' },
     allowDashflowDatasets: {
         hint: 'After publication, team SQL authors can query the selected tables and views. This requires a saved connection and at least one selected table or view.'
     },
@@ -99,14 +100,14 @@ export function isPostgresPanel(data) {
     return data?.name === POSTGRES_NODE
 }
 
-// A copy of the field with the on-screen label and placeholder. The original label stays in the tooltip.
+// Display fields are copies; the stored parameters keep their original wording.
 export function displayParam(param) {
     const text = FIELD_TEXT[param?.name]
     if (!text) return param
     const copy = { ...param }
     if (text.label && text.label !== param.label) {
         copy.label = text.label
-        copy.description = [param.description, `Saved as "${param.label}".`].filter(Boolean).join(' ')
+        if (param.name !== 'analystDenyAll') copy.description = [param.description, `Saved as "${param.label}".`].filter(Boolean).join(' ')
     }
     if (text.placeholder && !param.placeholder) copy.placeholder = text.placeholder
     return copy
