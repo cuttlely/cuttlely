@@ -199,6 +199,15 @@ export async function registerAppStoreSource<FileStore = unknown>(
                         failureListener?.(failure)
                     }
                 },
+                // Run on the exclusive lock holder before permitting an upgrade or resuming jobs.
+                // A single statement settles both records even if this connection drops during cleanup.
+                settleStoppedJobs: (query: AppStoreSource['query']) =>
+                    query(`WITH stopped AS (
+                        UPDATE execution SET state='TERMINATED', "stoppedDate"=now(), "updatedDate"=now()
+                        WHERE state='INPROGRESS' AND "coordinatorPid"=pg_backend_pid()
+                    )
+                    UPDATE schedule_trigger_log SET status='FAILED', error='Stopped for a storage upgrade.'
+                    WHERE status='RUNNING' AND substring(id::text, 15, 1)='5'`),
                 onJobsStopped: (stopped: boolean) => {
                     if (coordinator?.failure()) return
                     setStorageJobsStopped(stopped)

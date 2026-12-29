@@ -231,6 +231,37 @@ test('closing during a heartbeat retires its member and clears timers without a 
     assert.equal(fixture.queries.length, count)
 })
 
+test('startup refuses a coordinator routed to another backend between statements', { skip: skipReason }, async () => {
+    const source = await createTestSource()
+    const first = await source.session()
+    const second = await source.session()
+    let initial = true
+    const warnings = []
+    source.session = async () => ({
+        diagnostics: () => ({ backendPid: 2147483647 }),
+        async execute(sql, params) {
+            const session = initial ? first : second
+            initial = false
+            return session.execute(sql, params)
+        },
+        release() {}
+    })
+    try {
+        await assert.rejects(
+            startStorageUpgrade({ source, enabled: true, log: { warn: (message) => warnings.push(message) } }),
+            /session pooling/
+        )
+        assert.match(warnings[0], /Transaction pooling is unsupported/)
+        assert.throws(gate.assertOpen)
+    } finally {
+        first.release(true)
+        second.release(true)
+        pauseStorage(false)
+        gate.open()
+        await source.cleanup()
+    }
+})
+
 test('a failed coordinator startup never leaves a heartbeat timer or retries its reserved query', async (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] })
     let queries = 0,
@@ -1060,6 +1091,7 @@ test('loss during upgrade and rollback leaves only a fresh member able to resume
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'transition-loss-'))
     const prior = { CUTTLELY_DATA_DIR: process.env.CUTTLELY_DATA_DIR, CUTTLELY_ETL_DIR: process.env.CUTTLELY_ETL_DIR }
     prior.CUTTLELY_SECRETKEY_OVERWRITE = process.env.CUTTLELY_SECRETKEY_OVERWRITE
+    prior.CUTTLELY_HARNESS_QUEUE = process.env.CUTTLELY_HARNESS_QUEUE
     const source = await createTestSource()
     const failures = []
     let controller, interrupt, files
@@ -1217,11 +1249,28 @@ test('loss during upgrade and rollback leaves only a fresh member able to resume
                 const { beginHarnessRun } = await import('../../harness/history.mjs')
                 const { recordToolPhase } = await import('../../harness/queue-events.mjs')
                 const args = { name: 'fixture', chatId: 'interrupted', mode: 'router', input: 'test' }
+                process.env.CUTTLELY_HARNESS_QUEUE = 'external'
                 const admitted = enqueueHarnessJob(args)
                 const job = claimJob()
                 assert.equal(job.id, admitted.id)
                 beginHarnessRun({ ...args, id: job.payload.syncHistoryId })
                 recordToolPhase(job.id, { callId: 'check', name: 'tool', phase: 'dispatched' })
+                // The second retrieval slot claims a previewed head through a separate SQL path.
+                const { inspectHead, claimInspectedHead } = await import('../../harness/worker-overlap.mjs')
+                const selected = { entry: 'fixture.json', content: '{}' }
+                queue.prepare('INSERT INTO harness_records VALUES (?,?)').run(selected.entry, selected.content)
+                const second = enqueueHarnessJob({ ...args, chatId: 'second' })
+                const paired = claimInspectedHead(
+                    queue,
+                    inspectHead(queue, () => selected)
+                ).job
+                assert.equal(paired.id, second.id)
+                beginHarnessRun({ ...args, chatId: 'second', id: paired.payload.syncHistoryId })
+                const external = enqueueHarnessJob({ ...args, chatId: 'external' })
+                process.env.CUTTLELY_HARNESS_QUEUE = 'inline'
+                const runId = 'run_' + randomUUID()
+                beginHarnessRun({ ...args, chatId: 'waiting', id: runId })
+                const waiting = enqueueHarnessJob({ ...args, chatId: 'waiting', runId })
                 acquireTurn('fixture', 'interrupted')
                 beginAgentTurn('fixture', 'old', 'interrupted', 'one')
                 queue.exec('BEGIN IMMEDIATE')
@@ -1239,24 +1288,42 @@ test('loss during upgrade and rollback leaves only a fresh member able to resume
                         VALUES ('live', 'fixture', 'active', 'two', '[]', pg_backend_pid())`)
                     await peer.execute(`INSERT INTO cuttlely_harness_queue.jobs
                         (id,session_key,status,payload,created_at,updated_at,coordinator_pid)
-                        VALUES ('live','fixture:active','running','{}',1,1,pg_backend_pid())`)
+                        VALUES ('live','fixture:active','running','{}',1,1,pg_backend_pid()),
+                               ('waiting','fixture:peer','queued','{}',1,1,pg_backend_pid())`)
                     await start()
+                    const jobs = await source.query('SELECT id,status,error_code FROM cuttlely_harness_queue.jobs ORDER BY id')
+                    const byId = (a, b) => (a.id < b.id ? -1 : 1)
+                    const failed = (id) => ({ id, status: 'failed', error_code: 'worker_lost' })
                     assert.deepEqual(
-                        await source.query('SELECT id,status,error_code FROM cuttlely_harness_queue.jobs ORDER BY created_at'),
+                        jobs,
                         [
                             { id: 'live', status: 'running', error_code: null },
-                            { id: job.id, status: 'failed', error_code: 'worker_lost' }
-                        ]
+                            { id: 'waiting', status: 'queued', error_code: null },
+                            { id: external.id, status: 'queued', error_code: null },
+                            ...[job.id, paired.id, waiting.id].map(failed)
+                        ].sort(byId)
                     )
-                    assert.deepEqual(await source.query('SELECT id,status,error_code FROM cuttlely_harness_queue.run_history'), [
-                        { id: job.payload.syncHistoryId, status: 'failed', error_code: 'worker_lost' }
-                    ])
+                    assert.deepEqual(
+                        await source.query('SELECT id,status,error_code FROM cuttlely_harness_queue.run_history ORDER BY id'),
+                        [job.payload.syncHistoryId, paired.payload.syncHistoryId, runId].map(failed).sort(byId)
+                    )
                     const receipts = await source.query('SELECT event FROM cuttlely_harness_queue.job_events ORDER BY seq')
                     assert.deepEqual(
                         receipts.map(({ event }) => JSON.parse(event).phase),
                         ['dispatched', 'uncertain']
                     )
-                    await peer.execute("UPDATE cuttlely_harness_queue.jobs SET status='succeeded' WHERE id='live'")
+                    // Neither claim path may take the live web member's older inline request.
+                    const fresh = database()
+                    assert.equal(inspectHead(fresh, () => selected).id, external.id)
+                    assert.equal(claimJob().id, external.id)
+                    assert.equal(claimJob(), null)
+                    assert.equal(
+                        inspectHead(fresh, () => selected),
+                        undefined
+                    )
+                    const next = enqueueHarnessJob({ ...args, chatId: 'waiting' })
+                    assert.equal(claimJob().id, next.id)
+                    await peer.execute("UPDATE cuttlely_harness_queue.jobs SET status='succeeded' WHERE status IN ('running','queued')")
                     assert.equal(agentTurn('fixture', 'old'), null)
                     assert.equal(agentTurn('fixture', 'live').turnId, 'two')
                     assert.deepEqual(await source.query('SELECT * FROM cuttlely_harness_queue.turns'), [])

@@ -70,6 +70,7 @@ export async function startStorageUpgrade({
     blobTarget = 'postgres',
     versionHistory,
     onJobsStopped = () => {},
+    settleStoppedJobs,
     disconnect = () => {},
     onFailure = () => {},
     newPostgresApplication = false,
@@ -626,6 +627,7 @@ export async function startStorageUpgrade({
                 refuse('Stop other application instances and external workers for the storage change, then restart them afterwards.')
             if (action === 'resume-jobs') {
                 if (state.phase !== 'sqlite') refuse('Finish the storage change before resuming jobs.')
+                if (holdingStopLock && !stopComplete) await settleStoppedJobs?.(q)
                 await releaseJobPause()
                 return await status()
             }
@@ -659,6 +661,8 @@ export async function startStorageUpgrade({
                         stopQueueJobs(true)
                         interruptOpenRuns({ before: Date.now() + 1, message: 'Stopped for a storage upgrade.' })
                     }
+                    // The exclusive session lock blocks ordinary writers, including cancellation handlers.
+                    await settleStoppedJobs?.(q)
                     stopComplete = true
                 }
                 return await status()
@@ -981,6 +985,14 @@ export async function startStorageUpgrade({
         const [membership] = await q('SELECT pg_try_advisory_lock_shared(' + lock + ') AS ok, pg_backend_pid() AS pid')
         if (!membership.ok) refuse('Another instance is upgrading storage. Retry after it finishes.')
         memberPid = membership.pid
+        const connectionPid = member.diagnostics?.().backendPid
+        if (connectionPid && connectionPid !== memberPid)
+            log.warn?.(
+                'PostgreSQL reports a different backend PID. Verify that the application uses a direct connection or session pooling. Transaction pooling is unsupported.'
+            )
+        // A transaction pool can change backends or clear session locks between statements.
+        const [session] = await q(`SELECT pg_backend_pid()=$1 AND $1 IN (${liveMembers}) AS ok`, [memberPid])
+        if (!session.ok) refuse('PostgreSQL did not retain the coordinator session lock. Use a direct connection or session pooling.')
         // Wait for any final runtime helper transaction from a lost member before inspecting storage.
         await q("SELECT pg_advisory_xact_lock(hashtextextended('cuttlely-runtime-bootstrap',516))")
         if ((await q('SELECT to_regclass($1) AS control', [control]))[0].control) {

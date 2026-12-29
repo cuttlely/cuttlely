@@ -5,9 +5,13 @@ export const turnLeaseStatements = Object.freeze({
     release: 'DELETE FROM turns WHERE session_key = ? AND owner = ?'
 })
 
+export const claimOwnerSql = (memberPid) => (Number.isSafeInteger(memberPid) ? ', coordinator_pid = ' + memberPid : '')
+export const eligibleOwnerSql = (memberPid) =>
+    Number.isSafeInteger(memberPid) ? 'AND (coordinator_pid IS NULL OR coordinator_pid = ' + memberPid + ')' : ''
+
 export const claimQueuedJobSql = (memberPid) => `UPDATE jobs SET status = 'running', updated_at = ?
-    ${Number.isSafeInteger(memberPid) ? ', coordinator_pid = ' + memberPid : ''}
-    WHERE id = (SELECT id FROM jobs WHERE status = 'queued' ORDER BY created_at LIMIT 1)
+    ${claimOwnerSql(memberPid)}
+    WHERE id = (SELECT id FROM jobs WHERE status = 'queued' ${eligibleOwnerSql(memberPid)} ORDER BY created_at LIMIT 1)
       AND status = 'queued' RETURNING id, payload, cancel_requested`
 
 export const QUEUE_SCHEMA = `CREATE TABLE IF NOT EXISTS turns (

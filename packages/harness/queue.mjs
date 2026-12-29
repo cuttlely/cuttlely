@@ -160,7 +160,7 @@ export function reconcileAbandonedJobs() {
     try {
         const rows = db
             .prepare(
-                `SELECT id, payload FROM jobs WHERE status='running'
+                `SELECT id, payload FROM jobs WHERE status IN ('queued','running')
             AND coordinator_pid IS NOT NULL AND coordinator_pid NOT IN (${liveMembers})`
             )
             .all()
@@ -262,9 +262,15 @@ export function enqueueHarnessJob(args) {
     // so another process can settle that exact row without opting into background result retention.
     if (!admitted.runId) admitted.syncHistoryId = newRunId()
     const payload = JSON.stringify(admitted)
-    const insert = `INSERT INTO jobs (id, session_key, status, payload, cancel_requested, created_at, updated_at)
-                    SELECT ?, ?, 'queued', ?, 0, ?, ?`
+    // Inline requests depend on this process's local context, even while waiting for a slot.
+    // External requests stay unowned until a worker claims them.
+    const inlineOwner = queueMode() === 'inline' && database().memberPid
+    const insert = `INSERT INTO jobs (id, session_key, status, payload, cancel_requested, created_at, updated_at${
+        inlineOwner ? ', coordinator_pid' : ''
+    })
+                    SELECT ?, ?, 'queued', ?, 0, ?, ?${inlineOwner ? ', ?' : ''}`
     const params = [id, key, payload, now, now]
+    if (inlineOwner) params.push(inlineOwner)
     // The common case has no outstanding lease or job. A single conditional insert
     // establishes that fact and reserves the session under the database writer lock.
     const claimed = database()

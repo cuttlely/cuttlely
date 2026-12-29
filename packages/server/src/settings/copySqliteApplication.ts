@@ -119,10 +119,14 @@ async function copyTable(
         .prepare('PRAGMA table_info(' + identifier(name) + ')')
         .all()
         .map((row) => String(row.name))
-    if (!columns.length || columns.length !== local.length || columns.some((col) => !local.includes(col.name)))
+    // Only PostgreSQL executions carry a session owner. Include the null in full-row verification.
+    const owner = name === 'execution' ? 'coordinatorPid' : undefined
+    const sourceColumns = columns.filter((col) => col.name !== owner)
+    if (!sourceColumns.length || sourceColumns.length !== local.length || sourceColumns.some((col) => !local.includes(col.name)))
         throw new Error('The SQLite and PostgreSQL application columns differ.')
     const fields = columns.map((col) => identifier(col.name)).join(',')
-    const read = source.prepare('SELECT ' + fields + ' FROM ' + identifier(name))
+    const projection = columns.map((col) => (col.name === owner ? 'NULL AS ' : '') + identifier(col.name)).join(',')
+    const read = source.prepare('SELECT ' + projection + ' FROM ' + identifier(name))
     read.setReadBigInts(true)
     await runner.query('CREATE TEMP TABLE cuttlely_expected ON COMMIT DROP AS SELECT ' + fields + ' FROM ' + table + ' WITH NO DATA')
     let count = 0

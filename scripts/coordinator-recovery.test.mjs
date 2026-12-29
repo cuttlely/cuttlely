@@ -40,6 +40,69 @@ test(
     exercise(true)
 )
 
+async function createWorkspace(insert) {
+    const owner = await insert(
+        `INSERT INTO "user" (id,name,email,"createdBy","updatedBy") VALUES ($1,'Test','worker@example.invalid',$1,$1)`,
+        [randomUUID()]
+    )
+    const org = await insert(`INSERT INTO organization (name,"createdBy","updatedBy") VALUES ('Test',$1,$1)`, [owner])
+    return insert(`INSERT INTO workspace (name,"organizationId","createdBy","updatedBy") VALUES ('Test',$1,$2,$2)`, [org, owner])
+}
+
+test('Stop all jobs settles cancelled PostgreSQL executions and occurrences before resume', { skip: skipReason }, async (t) => {
+    const db = await createTestDatabase()
+    const { DataSource } = serverRequire('typeorm')
+    const { postgresMigrations } = serverRequire('./dist/database/migrations/postgres')
+    const { registerAppStoreSource, changeSideStores, closeSideStores, leaseScheduleOccurrence, writeStorageJob, recordExecutionOwner } =
+        serverRequire('./dist/utils/appStoreSource')
+    const { v5 } = serverRequire('uuid')
+    const data = new DataSource({ type: 'postgres', ...db.connection, username: db.connection.user, migrations: postgresMigrations })
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coordinator-stop-'))
+    const previous = process.env.CUTTLELY_DATA_DIR
+    process.env.CUTTLELY_DATA_DIR = dir
+    t.after(async () => {
+        if (previous === undefined) delete process.env.CUTTLELY_DATA_DIR
+        else process.env.CUTTLELY_DATA_DIR = previous
+        await closeSideStores()
+        if (data.isInitialized) await data.destroy()
+        await db.cleanup()
+        fs.rmSync(dir, { recursive: true, force: true })
+    })
+    await data.initialize()
+    await data.query('CREATE EXTENSION IF NOT EXISTS "uuid-ossp"')
+    await data.runMigrations()
+    await registerAppStoreSource(data, console)
+    const workspace = await createWorkspace(async (sql, values) => (await data.query(sql + ' RETURNING id', values))[0].id)
+    const occurrence = v5(randomUUID(), v5.URL)
+    const release = await leaseScheduleOccurrence(occurrence)
+    const id = randomUUID()
+    const legacy = randomUUID()
+    await writeStorageJob(data, async (tx) => {
+        await tx.query(
+            `INSERT INTO execution (id,"executionData",state,"agentflowId","sessionId","workspaceId")
+            VALUES ($1,'[]','INPROGRESS',$2,$3,$4),($5,'[]','INPROGRESS',$2,$3,$4)`,
+            [id, randomUUID(), randomUUID(), workspace, legacy]
+        )
+        await recordExecutionOwner(tx, id)
+        await tx.query(
+            `INSERT INTO schedule_trigger_log (id,"scheduleRecordId","triggerType","targetId","executionId",status,"scheduledAt","workspaceId")
+            VALUES ($1,$2,'AGENTFLOW',$3,$4,'RUNNING',now(),$5)`,
+            [occurrence, randomUUID(), randomUUID(), id, workspace]
+        )
+    })
+    assert.equal((await changeSideStores('stop-jobs', { confirm: 'STOP' })).stopComplete, false)
+    await assert.rejects(
+        writeStorageJob(data, () => assert.fail('ordinary write')),
+        /Storage jobs stopped/
+    )
+    await release()
+    assert.equal((await changeSideStores('check-stop')).stopComplete, true)
+    assert.deepEqual(await data.query('SELECT status FROM schedule_trigger_log WHERE id=$1', [occurrence]), [{ status: 'FAILED' }])
+    assert.deepEqual(await data.query('SELECT state FROM execution WHERE id=$1', [id]), [{ state: 'TERMINATED' }])
+    assert.deepEqual(await data.query('SELECT state FROM execution WHERE id=$1', [legacy]), [{ state: 'INPROGRESS' }])
+    assert.equal((await changeSideStores('resume-jobs')).jobsPaused, false)
+})
+
 function exercise(queueWorker) {
     return async (t) => {
         const db = await createTestDatabase({ maxConnections: 48 })
@@ -212,6 +275,8 @@ function exercise(queueWorker) {
             return pid
         }
         await start()
+        const insert = async (sql, values) => (await admin.query(sql + ' RETURNING id', values)).rows[0].id
+        const workspace = await createWorkspace(insert)
         if (queueWorker) {
             await stop()
             const { Queue } = serverRequire('bullmq')
@@ -266,16 +331,6 @@ function exercise(queueWorker) {
                     }
                 }
             `
-            )
-            const insert = async (sql, values) => (await admin.query(sql + ' RETURNING id', values)).rows[0].id
-            const owner = await insert(
-                `INSERT INTO "user" (id,name,email,"createdBy","updatedBy") VALUES ($1,'Test','worker@example.invalid',$1,$1)`,
-                [randomUUID()]
-            )
-            const org = await insert(`INSERT INTO organization (name,"createdBy","updatedBy") VALUES ('Test',$1,$1)`, [owner])
-            const workspace = await insert(
-                `INSERT INTO workspace (name,"organizationId","createdBy","updatedBy") VALUES ('Test',$1,$2,$2)`,
-                [org, owner]
             )
             const startNode = {
                 id: 'startAgentflow_0',
@@ -506,11 +561,21 @@ function exercise(queueWorker) {
         const workerBackend = (
             await admin.query('SELECT pid FROM pg_stat_activity WHERE pid=ANY($1) AND client_port=ANY($2)', [[first, second], workerPorts])
         ).rows[0].pid
+        const webBackend = first === workerBackend ? second : first
+        const nested = randomUUID()
+        const activeWeb = randomUUID()
+        await admin.query(
+            `INSERT INTO execution (id,"executionData",state,"agentflowId","sessionId","workspaceId","coordinatorPid")
+            VALUES ($1,'[]','INPROGRESS',$2,$3,$4,$5),($6,'[]','INPROGRESS',$2,$3,$4,$7)`,
+            [nested, randomUUID(), randomUUID(), workspace, workerBackend, activeWeb, webBackend]
+        )
         await terminate(workerBackend)
         await until(() => output.includes('Harness worker exited with status 77'), 'worker exit')
         await ready(2)
         assert.equal(serverPid(), web)
-        const webBackend = first === workerBackend ? second : first
+        await until(() => (output.match(/worker (\d+) node pool/g)?.length || 0) >= 2, 'replacement worker ready')
+        assert.deepEqual((await admin.query('SELECT state FROM execution WHERE id=$1', [nested])).rows, [{ state: 'TERMINATED' }])
+        assert.deepEqual((await admin.query('SELECT state FROM execution WHERE id=$1', [activeWeb])).rows, [{ state: 'INPROGRESS' }])
         const previous = await holders()
         assert.ok(previous.includes(webBackend))
         assert.equal(output.match(/Harness worker exited/g)?.length, 1)

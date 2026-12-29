@@ -74,6 +74,15 @@ test('verified primary copy preserves accounts, workspace-bound ciphertext and f
             workspace,
             1
         ])
+        const execution = randomUUID()
+        await sqlite.query('INSERT INTO execution (id,executionData,state,agentflowId,sessionId,workspaceId) VALUES (?,?,?,?,?,?)', [
+            execution,
+            '[]',
+            'FINISHED',
+            flow,
+            randomUUID(),
+            workspace
+        ])
         const localNode = JSON.stringify({
             nodes: [{ id: 'private-memory', data: { name: 'sqliteAgentMemory', inputs: { databaseFilePath: '/data/old-memory.sqlite' } } }]
         })
@@ -128,7 +137,15 @@ test('verified primary copy preserves accounts, workspace-bound ciphertext and f
             /copy failed/
         )
         assert.deepEqual(await source.query("SELECT tablename FROM pg_tables WHERE schemaname='public'"), [])
-        const report = await copySqliteApplication(file, { ...env, ...sourceGeneration, CUTTLELY_SECRETKEY_OVERWRITE: passphrase })
+        const copyEnv = { ...env, ...sourceGeneration, CUTTLELY_SECRETKEY_OVERWRITE: passphrase }
+        await sqlite.query('ALTER TABLE execution ADD COLUMN "coordinatorPid" integer')
+        await assert.rejects(copySqliteApplication(file, copyEnv), /copying and verifying execution/)
+        await sqlite.query('ALTER TABLE execution DROP COLUMN "coordinatorPid"')
+        const report = await copySqliteApplication(file, copyEnv)
+        assert.equal(report.execution, 1)
+        assert.deepEqual(await source.query('SELECT id,state,"coordinatorPid" FROM execution'), [
+            { id: execution, state: 'FINISHED', coordinatorPid: null }
+        ])
         const [converted] = await source.query('SELECT id,"workspaceId","encryptedData" FROM credential WHERE id=$1', [suppliedId])
         assert.equal(converted.id, suppliedId.toLowerCase())
         assert.equal(converted.workspaceId, workspace)
