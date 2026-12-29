@@ -40,6 +40,7 @@ import BuildWithAIDialog from '@/ui-component/dialog/BuildWithAIDialog'
 import { BUILD_BUTTON } from '@/utils/buildWithAI'
 import { visibleInPalette } from '@/utils/nodePalette'
 import { searchNodes } from '@/utils/nodeSearch'
+import { setStarterDismissed } from '@/utils/canvasStarter'
 import { displayLabel, regroupForPalette } from '@/utils/nodeDisplayNames'
 
 // icons
@@ -94,6 +95,7 @@ const AddNodes = ({ nodesData, isAgentCanvas, isHarnessCanvas, isEtlCanvas, buil
     const theme = useTheme()
     const customization = useSelector((state) => state.customization)
     const dispatch = useDispatch()
+    const currentUserId = useSelector((state) => state.auth?.isAuthenticated && state.auth.user?.id)
 
     const [searchValue, setSearchValue] = useState('')
     const [nodes, setNodes] = useState({})
@@ -767,6 +769,20 @@ const AddNodes = ({ nodesData, isAgentCanvas, isHarnessCanvas, isEtlCanvas, buil
                                             </List>
                                         </Box>
                                     </PerfectScrollbar>
+                                    {(isHarnessCanvas || isAgentCanvasV2) && (
+                                        <Box sx={{ p: 1, borderTop: 1, borderColor: 'divider' }}>
+                                            <Button
+                                                fullWidth
+                                                sx={{ color: 'text.primary', '&:hover': { bgcolor: 'action.hover' } }}
+                                                onClick={() => {
+                                                    setStarterDismissed(currentUserId, isHarnessCanvas ? 'harness' : 'agentflow', false)
+                                                    setOpen(false)
+                                                }}
+                                            >
+                                                Show starter guide
+                                            </Button>
+                                        </Box>
+                                    )}
                                 </MainCard>
                             </ClickAwayListener>
                         </Paper>

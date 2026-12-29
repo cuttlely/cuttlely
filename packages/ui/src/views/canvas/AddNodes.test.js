@@ -2,7 +2,7 @@
  * @jest-environment <rootDir>/src/__mocks__/jsdomCanvasEnvironment.js
  */
 const mockDispatch = jest.fn()
-const mockState = { customization: { isDarkMode: false } }
+const mockState = { customization: { isDarkMode: false }, auth: { isAuthenticated: true, user: { id: 'palette-user' } } }
 
 jest.mock('@/store/constant', () => ({ baseURL: 'http://localhost', AGENTFLOW_ICONS: [] }))
 
@@ -142,6 +142,28 @@ describe('Add Nodes search field', () => {
             for (const term of terms) expect(within(empty).getByRole('button', { name: term })).toBeTruthy()
         } finally {
             window.history.replaceState({}, '', '/')
+        }
+    })
+
+    test.each([
+        ['harness', '/harnesscanvas', { isHarnessCanvas: true }, { agentflow: true }],
+        ['agentflow', '/v2/agentcanvas', { isAgentCanvas: true }, { harness: true }]
+    ])('Show starter guide resets only the %s preference and closes the popper', async (_kind, path, props, remaining) => {
+        window.history.replaceState({}, '', path)
+        localStorage.setItem('cuttlely.canvasStarter.palette-user', JSON.stringify({ harness: true, agentflow: true }))
+        const listener = jest.fn()
+        window.addEventListener('cuttlely-canvas-starter', listener)
+        try {
+            await openPanel(props)
+            fireEvent.click(screen.getByRole('button', { name: 'Show starter guide' }))
+            expect(JSON.parse(localStorage.getItem('cuttlely.canvasStarter.palette-user'))).toEqual(remaining)
+            expect(listener).toHaveBeenCalledTimes(1)
+            await act(async () => jest.advanceTimersByTime(500))
+            expect(screen.queryByRole('textbox', { name: 'Search nodes' })).toBeNull()
+        } finally {
+            window.removeEventListener('cuttlely-canvas-starter', listener)
+            window.history.replaceState({}, '', '/')
+            localStorage.clear()
         }
     })
 })

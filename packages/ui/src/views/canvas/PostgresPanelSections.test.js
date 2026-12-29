@@ -2,7 +2,6 @@
 import { createElement } from 'react'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { ThemeProvider, createTheme } from '@mui/material/styles'
-import nodesApi from '@/api/nodes'
 import { actionText } from '@/utils/postgresPanel'
 import { modeDetail } from '@/utils/analystStatus'
 import PostgresPanelSections from './PostgresPanelSections'
@@ -24,6 +23,8 @@ jest.mock(
                 'data-option-text': inputParam.optionText?.({ name: 'query', label: 'QUERY', description: 'RAW' }).description
             })
 )
+
+const nodesApi = jest.requireMock('@/api/nodes').default
 
 const nodeFor = (inputs = {}, extra = {}) => ({
     id: 'pg-1',
