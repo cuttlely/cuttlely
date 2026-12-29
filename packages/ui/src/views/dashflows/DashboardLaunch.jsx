@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import PropTypes from 'prop-types'
 import { IconArrowUpRight, IconSparkles, IconUpload } from '@tabler/icons-react'
 import AiProposalProgress from './AiProposalProgress'
-import { reportStarters, reportTemplate, previewHelp } from './reportStarters'
+import { layoutStarters, reportStarters, reportTemplate, previewHelp } from './reportStarters'
 import './launch.css'
 
 const ideas = [
@@ -152,6 +152,13 @@ export default function DashboardLaunch({ harnesses, selected, choose, preview, 
                     ))}
                 </div>
             )}
+            <div className='df-report-choices' role='group' aria-label='Dashboard templates'>
+                {layoutStarters.map((starter) => (
+                    <a key={starter.id} href={'/dashflows?layout=' + starter.id} title={starter.does}>
+                        {starter.name}
+                    </a>
+                ))}
+            </div>
             {!harnesses.length && (
                 <div className='df-no-model'>
                     Choose <strong>Use my data</strong> for a file or saved dataset. Describe your dashboard first to use a workspace chat

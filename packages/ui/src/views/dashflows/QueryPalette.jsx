@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import PropTypes from 'prop-types'
 import { IconPlus, IconSearch } from '@tabler/icons-react'
-import { chartLabels } from './GuidedCard'
+import { chartLabels } from './business'
 import QueryPreviewThumb from './QueryPreviewThumb'
 import {
     columnRole,

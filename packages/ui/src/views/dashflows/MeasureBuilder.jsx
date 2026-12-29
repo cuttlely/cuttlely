@@ -77,10 +77,10 @@ export default function MeasureBuilder({ source, editor, onChange }) {
             <Button disabled={!measure} onClick={apply}>
                 Apply calculation
             </Button>
-            <Button onClick={() => setAdvanced(!advanced)}>{advanced ? 'Hide SQL' : 'Show SQL'}</Button>
+            <Button onClick={() => setAdvanced(!advanced)}>{advanced ? 'Hide SQL' : 'Advanced: edit SQL'}</Button>
             {advanced && (
                 <TextField
-                    label='Measure SQL'
+                    label='Calculation SQL'
                     multiline
                     minRows={2}
                     value={editor.aggregateSql || ''}
