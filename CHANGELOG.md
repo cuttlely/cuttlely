@@ -16,12 +16,16 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Changed
 
+-   Dashflows simplifies the card settings dialog, card wizard, start screen, Shape dialog and toolbar tooltips, keeps multiple empty chart boxes and non-overlapping cards on the canvas, and adds one-click dashboard templates (Executive KPI overview, Sales and revenue breakdown, Operations table and trends) that fill every box from one ready dataset in one undo step or carry into spreadsheet and sample-data dashboards (#887, #888, #895, #897).
+
 -   Refresh the bundled model catalog for December 28, 2026: add Claude Opus 5.6 and Claude Sonnet 5.6 to the Anthropic, Amazon Bedrock, Vertex AI, OpenRouter and CometAPI lists, update the OpenRouter prices for `deepseek/deepseek-v4.1-flash`, `deepseek/deepseek-v4-pro-0813`, `moonshotai/kimi-k3` and `z-ai/glm-5.3` to the public OpenRouter model API, and show Adaptive Thinking for Claude Opus 5.6, Claude Sonnet 5.6 and Claude Fable 5.2 in the Anthropic chat node. Always-on thinking models (Claude Fable 5, Fable 5.1, Fable 5.2, Opus 5.5, Opus 5.6, Sonnet 5.5 and Sonnet 5.6) use adaptive thinking by default and ignore saved manual thinking budgets; explicit effort still requires Adaptive Thinking to be enabled.
 
 ### Fixed
 
+-   Add searchable node suggestions, clearer Postgres settings in both card looks, dismissible canvas starter guides with working examples, readable Query Lab setup guidance and open-space node placement (#886, #889). New harness Postgres cards in Studio and `project init --catalog` now start with team SQL datasets off; the switch stays disabled until a saved connection and selected tables exist. Existing saved settings stay unchanged.
 -   Vertex AI chat nodes with Region left blank use the global endpoint for newer Claude models, including custom model names. Older regional Claude models keep the provider default, and explicit Region selections take precedence.
 -   Version History GitHub copying offers explicit review and comparison of proven version-file clashes, with final queued outcomes and overwrite acknowledgement before copying resumes (#774). Foreign files remain protected. The duplicate-message fix (#772) first ships in this release.
+-   The SQL datasets page labels its agent team picker, explains how SQL datasets differ from Dashflows and Datasets, offers a way to connect a database or open an agent team when there is nothing to choose, and keeps **Back to Dashflows** available in every state. When pinned queries are off, it says how a server owner turns them on and lets saved versions be read without previewing or saving. Query Lab explains its steps once, uses plain labels, keeps the table selection buttons visible, shows one clear next step including **Connect database credential**, and adds **Cancel**, which undoes table changes applied but not saved and leaves Query Lab without a reload (#884, #885).
 
 ## [2.7.2] - 2026-12-24
 

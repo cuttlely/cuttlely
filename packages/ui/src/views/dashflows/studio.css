@@ -394,3 +394,35 @@
     line-height: 1.3;
     overflow-wrap: anywhere;
 }
+
+.df-dialog[data-df-theme].MuiPaper-root {
+    background: var(--df-surface);
+    background-image: none;
+    color: var(--df-ink);
+    border: 1px solid var(--df-edge);
+}
+.df-dialog[data-df-theme] :is(.MuiDialogTitle-root, summary, legend, h3, p, label) {
+    color: var(--df-ink);
+}
+.df-dialog[data-df-theme] :is(.MuiFormHelperText-root, .df-dialog-sub) {
+    color: var(--df-muted);
+}
+
+.df-report-choices a {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--df-edge, currentColor);
+    background: var(--df-surface, transparent);
+    color: var(--df-ink, inherit);
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 500;
+}
+.df-report-choices a:hover,
+.df-report-choices a:focus-visible {
+    border-color: var(--df-accent, currentColor);
+    color: var(--df-accent, inherit);
+}

@@ -1,11 +1,13 @@
 import PropTypes from 'prop-types'
 import { useState } from 'react'
 import { ONE_CONNECTION_NOTICE } from './model'
-import { QUERY_LAB_CHECKED_TABLES_EXPLAIN, queryLabOrderedPath, queryLabPublishHint, queryLabSaveUpdatesLive } from './copy'
+import { queryLabPublishHint, queryLabSaveUpdatesLive } from './copy'
+import { statusChipSx } from './statusChip'
 import { Alert, Box, Button, Checkbox, Chip, FormControlLabel, Stack, Typography } from '@mui/material'
 
 const SyncPreview = ({
     plan,
+    primaryKey,
     syncPreviewMeta,
     hasPendingSelectionEdits = false,
     appliedNeedsSave = false,
@@ -50,19 +52,19 @@ const SyncPreview = ({
     const hasDraft = Boolean(draftStatus?.draft)
     const saveUpdatesLive = queryLabSaveUpdatesLive(draftStatus)
     const saveStateLabel = hasPendingSelectionEdits
-        ? 'Selections not applied yet'
+        ? 'Changes not applied yet'
         : appliedNeedsSave
         ? 'Applied changes need Save'
         : isDirty
         ? 'Unsaved canvas changes'
         : hasDraft
         ? 'Saved draft. Publish from the header when ready.'
-        : 'Live saved'
+        : 'Saved and live'
 
     return (
         <Box
             component='section'
-            aria-label='Sync preview and save controls'
+            aria-label='Review and save'
             data-testid='ql-sync-preview'
             sx={{
                 borderTop: '1px solid',
@@ -71,9 +73,6 @@ const SyncPreview = ({
                 bgcolor: 'background.paper'
             }}
         >
-            <Typography variant='body2' color='text.secondary' sx={{ mb: 1 }} data-testid='ql-sync-ordered-path'>
-                {queryLabOrderedPath({ saveUpdatesLive })} {QUERY_LAB_CHECKED_TABLES_EXPLAIN}
-            </Typography>
             <Stack
                 direction={{ xs: 'column', md: 'row' }}
                 justifyContent='space-between'
@@ -83,18 +82,18 @@ const SyncPreview = ({
             >
                 <Stack direction='row' spacing={1} alignItems='center' flexWrap='wrap' useFlexGap>
                     <Typography variant='subtitle2' sx={{ fontWeight: 700 }}>
-                        Sync preview
+                        Review changes
                     </Typography>
                     <Chip
                         size='small'
                         variant='outlined'
-                        color={appliedNeedsSave ? 'warning' : hasDraft ? 'info' : 'success'}
+                        sx={(theme) => statusChipSx(theme, appliedNeedsSave ? 'warning' : hasDraft ? 'info' : 'success')}
                         label={saveStateLabel}
                         data-testid='ql-save-state-chip'
                     />
                     {syncPreviewMeta && (
                         <Typography variant='caption' color='text.secondary'>
-                            Verified relations: {syncPreviewMeta.verifiedRelations ?? 0} · Affected pins:{' '}
+                            Tables checked: {syncPreviewMeta.verifiedRelations ?? 0} · Saved queries affected:{' '}
                             {syncPreviewMeta.affectedPins ?? 0}
                         </Typography>
                     )}
@@ -107,25 +106,26 @@ const SyncPreview = ({
                         disabled={!hasPendingSelectionEdits}
                         onClick={onDiscardSelectionEdits}
                         data-testid='ql-discard-selection-edits'
+                        title='Go back to the last applied tables. You stay in Query Lab.'
                         sx={{ textTransform: 'none' }}
                     >
-                        Discard selection edits
+                        Reset selection
                     </Button>
                     {onPreviewSync && (
                         <Button
                             size='small'
-                            variant='outlined'
+                            variant={primaryKey === 'review' ? 'contained' : 'outlined'}
                             disabled={previewLoading || blockers.length > 0 || connectionBlocked}
                             onClick={onPreviewSync}
                             data-testid='ql-preview-sync'
                             sx={{ textTransform: 'none' }}
                         >
-                            {previewLoading ? 'Previewing…' : '1. Preview sync'}
+                            {previewLoading ? 'Checking…' : 'Review changes'}
                         </Button>
                     )}
                     <Button
                         size='small'
-                        variant='contained'
+                        variant={primaryKey === 'apply' ? 'contained' : 'outlined'}
                         disabled={!canApply || previewLoading}
                         onClick={() => {
                             onApplyPlan?.(plan)
@@ -134,24 +134,24 @@ const SyncPreview = ({
                         data-testid='ql-apply-mapping-changes'
                         sx={{ textTransform: 'none' }}
                     >
-                        2. Apply mapping changes
+                        Apply changes
                     </Button>
                     <Button
                         size='small'
-                        variant='outlined'
+                        variant={primaryKey === 'save' ? 'contained' : 'outlined'}
                         disabled={saveBusy || (!isDirty && !appliedNeedsSave)}
                         onClick={onSaveHarness}
                         data-testid='ql-save-harness'
                         sx={{ textTransform: 'none' }}
                     >
-                        {saveBusy ? 'Saving…' : '3. Save harness'}
+                        {saveBusy ? 'Saving…' : 'Save'}
                     </Button>
                 </Stack>
             </Stack>
 
             {previewError && (
                 <Alert severity='error' variant='outlined' sx={{ mb: 1 }} data-testid='ql-preview-error'>
-                    {previewError.message || 'Sync preview failed.'}
+                    {previewError.message || 'Could not check the changes.'}
                 </Alert>
             )}
             {pinJobRunning && (
@@ -222,8 +222,8 @@ const SyncPreview = ({
                         <Typography key={ch.nodeId} variant='caption' color='text.secondary' sx={{ fontFamily: 'monospace' }}>
                             Node {ch.nodeId}:{' '}
                             {ch.after.denyAll
-                                ? 'Deny all (analystDenyAll=true, 0 relations)'
-                                : `${ch.after.relations.length} relation(s) [${ch.after.relations.slice(0, 4).join(', ')}${
+                                ? 'Blocks all tables'
+                                : `${ch.after.relations.length} table(s) [${ch.after.relations.slice(0, 4).join(', ')}${
                                       ch.after.relations.length > 4 ? ', …' : ''
                                   }]`}
                             {ch.invalidatePinIds?.length > 0 ? ` · ${ch.invalidatePinIds.length} pin(s) will require re-test` : ''}
@@ -242,6 +242,7 @@ const SyncPreview = ({
 }
 
 SyncPreview.propTypes = {
+    primaryKey: PropTypes.string,
     plan: PropTypes.object,
     syncPreviewMeta: PropTypes.object,
     hasPendingSelectionEdits: PropTypes.bool,

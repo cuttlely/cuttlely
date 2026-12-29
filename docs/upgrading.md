@@ -96,7 +96,7 @@ This patch requires no database migration or new grants. On a harness dashboard,
 
 ## Upgrading to 2.1.4
 
-Review the table selection when adding a Postgres (MCP) node to a harness. **Allow team SQL datasets in Dashflows** starts on for newly placed nodes. At publication, team SQL authors can use the approved selection with a readable saved credential. Turn the switch off before publishing if the connection is only for the harness. Upgrading alone grants no additional access on existing nodes.
+Review the table selection when adding a Postgres (MCP) node to a harness. **Allow team SQL datasets in Dashflows** now starts off for new harness cards in Studio and `project init --catalog`. The switch stays disabled until a saved database connection and at least one selected table or view exist, with **Block all tables** off. Turn it on explicitly before publishing to let team SQL authors use the approved selection. Existing saved settings stay unchanged; a saved on setting can still be turned off while setup is incomplete. Upgrading alone grants no additional access on existing nodes.
 
 ## Upgrading to 2.1.0
 

@@ -48,8 +48,11 @@ export default function useStudioDraft({ client, initial, definition, sources, u
         return () => window.removeEventListener('beforeunload', warn)
     }, [dirty, published])
     function change(next) {
-        setHistory((h) => ({ past: [...h.past.slice(-29), draft], future: [] }))
-        setDraft({ ...next, layout: 'canvas' })
+        const previous = latestDraft.current
+        const value = { ...next, layout: 'canvas' }
+        latestDraft.current = value
+        setHistory((h) => ({ past: [...h.past.slice(-29), previous], future: [] }))
+        setDraft(value)
     }
     function move(undo) {
         const { past, future } = history

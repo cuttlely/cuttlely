@@ -1,0 +1,165 @@
+/** @jest-environment <rootDir>/src/__mocks__/jsdomCanvasEnvironment.js */
+import {
+    canvasStarterKey,
+    CANVAS_STARTER_EVENT,
+    isStarterDismissed,
+    placeNewNode,
+    setStarterDismissed,
+    starterSteps
+} from './canvasStarter'
+import { estimateNodeSize, freeSpot } from './tidyHarnessLayout'
+
+const catalogEntry = () => ({
+    name: 'postgreSQLMCP',
+    label: 'PostgreSQL MCP',
+    type: 'PostgreSQL MCP Tool',
+    baseClasses: ['Tool'],
+    inputs: [
+        { name: 'notes', label: 'Notes', type: 'string', rows: 8 },
+        { name: 'rules', label: 'Rules', type: 'string', rows: 8 },
+        { name: 'mcpActions', type: 'asyncMultiOptions', default: '' },
+        { name: 'allowDashflowDatasets', type: 'boolean', default: false },
+        { name: 'attached', label: 'Attached', type: 'Tool' }
+    ]
+})
+
+const intersects = (a, b) =>
+    a.position.x < b.position.x + b.size.width &&
+    a.position.x + a.size.width > b.position.x &&
+    a.position.y < b.position.y + b.size.height &&
+    a.position.y + a.size.height > b.position.y
+
+it('sizes the initialised card, not the catalog entry', () => {
+    const origin = { x: 147, y: 93 }
+    const first = placeNewNode(catalogEntry(), 'pg_0', origin, [], { isHarness: true })
+    expect(first.position).toBe(origin)
+    expect(first.data.inputParams).toHaveLength(4)
+    expect(first.data.inputAnchors).toHaveLength(1)
+    expect(first.data.inputs.mcpActions).toBe('["query"]')
+    expect(first.data.inputs.allowDashflowDatasets).toBe(false)
+    expect(first.data.id).toBe('pg_0')
+    expect(first.data.name).toBe('postgreSQLMCP')
+    const size = estimateNodeSize(first.data)
+    // Side columns leave room above the short catalog estimate, inside the actual tall card.
+    const obstacles = [
+        { id: 'pg_0', ...first },
+        { id: 'right', position: { x: origin.x + size.width + 24, y: origin.y - 10000 }, width: 10000, height: 20000 },
+        { id: 'left', position: { x: origin.x - size.width - 10024, y: origin.y - 10000 }, width: 10000, height: 20000 }
+    ]
+    const second = placeNewNode(catalogEntry(), 'pg_1', origin, obstacles, { isHarness: true })
+    const candidate = { position: second.position, size: estimateNodeSize(second.data) }
+    expect(intersects(candidate, { position: first.position, size })).toBe(false)
+    expect(estimateNodeSize(catalogEntry()).height).toBeLessThan(size.height)
+    const oldPosition = freeSpot(origin, estimateNodeSize(catalogEntry()), obstacles)
+    expect(intersects({ position: oldPosition, size }, { position: first.position, size })).toBe(true)
+    expect(second.data.inputs.allowDashflowDatasets).toBe(false)
+    expect(second.data.inputAnchors[0].id).toBe('pg_1-input-attached-Tool')
+})
+
+describe('starter guide steps', () => {
+    const lead = { id: 'lead', data: { name: 'harnessChief' } }
+    const specialist = { id: 'specialist', data: { name: 'harnessSpecialist' } }
+    const model = { id: 'model', data: { name: 'chatOpenAI' } }
+
+    it('steps per kind', () => {
+        const harness = starterSteps('harness')
+        expect(harness.map((step) => step.label)).toEqual([
+            'Add a team lead (Harness Prime)',
+            'Add a specialist and connect it to the team lead',
+            'Connect a chat model to the team lead',
+            'Save, then test in the chat'
+        ])
+        expect(harness.map((step) => step.done)).toEqual([false, false, false, false])
+        expect(harness[0]).toMatchObject({ action: 'harnessChief', actionLabel: 'Add' })
+        expect(harness[1]).toMatchObject({ action: 'harnessSpecialist', actionLabel: 'Add specialist' })
+        const agentflow = starterSteps('agentflow', [{ id: 'start' }])
+        expect(agentflow.map((step) => step.label)).toEqual([
+            'Start is ready',
+            'Add an Agent or LLM node: click + at the top left and drag it in',
+            'Connect Start to it',
+            'Save, then test with the chat button'
+        ])
+        expect(agentflow.map((step) => step.done)).toEqual([true, false, false, false])
+        expect(
+            starterSteps('agentflow', [{ id: 'start' }, { id: 'agent' }], [{ source: 'start', target: 'agent' }], true).every((s) => s.done)
+        ).toBe(true)
+        expect(starterSteps('chatflow')).toEqual([])
+    })
+
+    it('requires specialist wiring and a model input on a real team lead', () => {
+        const nodes = [lead, specialist, model]
+        const before = JSON.stringify(nodes)
+        expect(starterSteps('harness', nodes).map((step) => step.done)).toEqual([true, false, false, false])
+        const specialistEdge = { source: specialist.id, target: lead.id }
+        const modelEdge = { source: model.id, target: lead.id, targetHandle: `${lead.id}-input-chatModel-BaseChatModel` }
+        const edges = [specialistEdge, modelEdge]
+        expect(starterSteps('harness', nodes, edges, true).map((step) => step.done)).toEqual([true, true, true, true])
+        expect(starterSteps('harness', nodes, [{ source: lead.id, target: specialist.id }])[1].done).toBe(false)
+        expect(starterSteps('harness', nodes, [{ ...modelEdge, targetHandle: 'lead-input-other-BaseChatModel' }])[2].done).toBe(false)
+        expect(starterSteps('harness', nodes, [{ ...modelEdge, target: 'absent' }])[2].done).toBe(false)
+        expect(JSON.stringify(nodes)).toBe(before)
+        expect(edges).toEqual([specialistEdge, modelEdge])
+    })
+})
+
+describe('starter guide preferences', () => {
+    beforeEach(() => localStorage.clear())
+
+    it('dismissal per user and kind', () => {
+        expect(canvasStarterKey('demo-a')).toBe('cuttlely.canvasStarter.demo-a')
+        expect(isStarterDismissed('demo-a', 'harness')).toBe(false)
+        setStarterDismissed('demo-a', 'harness')
+        expect(JSON.parse(localStorage.getItem(canvasStarterKey('demo-a')))).toEqual({ harness: true })
+        expect(isStarterDismissed('demo-a', 'harness')).toBe(true)
+        expect(isStarterDismissed('demo-a', 'agentflow')).toBe(false)
+        expect(isStarterDismissed('demo-b', 'harness')).toBe(false)
+        setStarterDismissed('demo-a', 'agentflow')
+        setStarterDismissed('demo-a', 'harness', false)
+        expect(isStarterDismissed('demo-a', 'harness')).toBe(false)
+        expect(isStarterDismissed('demo-a', 'agentflow')).toBe(true)
+        expect(JSON.parse(localStorage.getItem(canvasStarterKey('demo-a')))).toEqual({ agentflow: true })
+    })
+
+    it('dispatches the reset event and preserves the other guide preference', () => {
+        const listener = jest.fn()
+        window.addEventListener(CANVAS_STARTER_EVENT, listener)
+        try {
+            expect(CANVAS_STARTER_EVENT).toBe('cuttlely-canvas-starter')
+            setStarterDismissed('demo', 'agentflow')
+            setStarterDismissed('demo', 'harness')
+            listener.mockClear()
+            setStarterDismissed('demo', 'harness', false)
+            expect(listener).toHaveBeenCalledTimes(1)
+            expect(isStarterDismissed('demo', 'agentflow')).toBe(true)
+        } finally {
+            window.removeEventListener(CANVAS_STARTER_EVENT, listener)
+        }
+    })
+
+    it.each(['broken json', 'null', '[]', 'true', '{"harness":"true"}'])('tolerates malformed preferences: %s', (value) => {
+        localStorage.setItem(canvasStarterKey('demo'), value)
+        expect(isStarterDismissed('demo', 'harness')).toBe(false)
+        expect(() => setStarterDismissed('demo', 'harness')).not.toThrow()
+        expect(isStarterDismissed('demo', 'harness')).toBe(true)
+    })
+
+    it('does not persist anonymous or unsupported kinds and tolerates unavailable storage', () => {
+        setStarterDismissed(undefined, 'harness')
+        setStarterDismissed('demo', 'chatflow')
+        expect(localStorage.length).toBe(0)
+        expect(isStarterDismissed(undefined, 'harness')).toBe(false)
+        const read = jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+            throw new Error('storage unavailable')
+        })
+        const write = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+            throw new Error('storage unavailable')
+        })
+        try {
+            expect(isStarterDismissed('demo', 'harness')).toBe(false)
+            expect(() => setStarterDismissed('demo', 'harness')).not.toThrow()
+        } finally {
+            read.mockRestore()
+            write.mockRestore()
+        }
+    })
+})

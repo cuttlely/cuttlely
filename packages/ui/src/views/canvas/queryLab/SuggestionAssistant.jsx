@@ -16,6 +16,7 @@ import {
 import { MAX_QUESTION_CHARS, formatRelationKindLabel } from './model'
 
 const SuggestionAssistant = ({
+    primaryKey = 'choose-tables',
     specialist,
     postgresNode,
     llmConfig,
@@ -160,7 +161,7 @@ const SuggestionAssistant = ({
             <Stack direction='row' spacing={1} flexWrap='wrap' useFlexGap>
                 <Button
                     size='small'
-                    variant='contained'
+                    variant={primaryKey === 'choose-tables' && suggestions.length === 0 ? 'contained' : 'outlined'}
                     disabled={!canSubmit || !question.trim()}
                     onClick={() => onRequestSuggestions?.({ purpose: 'question', question: question.trim() })}
                     data-testid='ql-suggest-question-btn'
@@ -365,7 +366,7 @@ const SuggestionAssistant = ({
                             {!reviewOpen ? (
                                 <Button
                                     size='small'
-                                    variant='contained'
+                                    variant={primaryKey === 'choose-tables' ? 'contained' : 'outlined'}
                                     fullWidth
                                     disabled={chosenProposals.length === 0 || stale || disabled}
                                     onClick={() => setReviewOpen(true)}
@@ -390,7 +391,7 @@ const SuggestionAssistant = ({
                                     <Stack direction='row' spacing={1} sx={{ mt: 0.75 }}>
                                         <Button
                                             size='small'
-                                            variant='contained'
+                                            variant={primaryKey === 'choose-tables' ? 'contained' : 'outlined'}
                                             onClick={confirmApply}
                                             data-testid='ql-confirm-apply-proposals'
                                             sx={{ textTransform: 'none' }}
@@ -417,6 +418,7 @@ const SuggestionAssistant = ({
 }
 
 SuggestionAssistant.propTypes = {
+    primaryKey: PropTypes.string,
     specialist: PropTypes.object,
     postgresNode: PropTypes.object,
     llmConfig: PropTypes.object,

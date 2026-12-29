@@ -3,7 +3,7 @@ import ReactFlow, { addEdge, Controls, Background, ReactFlowProvider, useNodesSt
 import 'reactflow/dist/style.css'
 
 import { useDispatch, useSelector, useStore } from 'react-redux'
-import { useNavigate, useLocation } from 'react-router-dom'
+import { Link as RouterLink, useNavigate, useLocation } from 'react-router-dom'
 import {
     REMOVE_DIRTY,
     SET_DIRTY,
@@ -24,6 +24,8 @@ import ButtonEdge from './ButtonEdge'
 import StickyNote from './StickyNote'
 import TidyLayoutButton from './TidyLayoutButton'
 import CanvasHeader from './CanvasHeader'
+import CanvasStarterChecklist from './CanvasStarterChecklist'
+import { placeNewNode } from '@/utils/canvasStarter'
 import { detachManagedPostgresNode, isHarnessSpecialistNode, parseQueryLabSettings, queryLabVisible } from './queryLab/model'
 import { queryLabMissingReason, queryLabRequestedFromSearch } from './queryLab/copy'
 import UnsavedSelectionDialog from './queryLab/UnsavedSelectionDialog'
@@ -43,7 +45,6 @@ import VectorStorePopUp from '@/views/vectorstore/VectorStorePopUp'
 import EtlPanel from '@/views/etl/EtlPanel'
 import { flowContext } from '@/store/context/ReactFlowContext'
 import { CanvasPanelContext } from '@/store/context/CanvasPanelContext'
-import { withNewNodeDefaults } from '@/utils/newNodeDefaults'
 
 // API
 import nodesApi from '@/api/nodes'
@@ -77,14 +78,7 @@ import {
 } from '@tabler/icons-react'
 
 // utils
-import {
-    getUniqueNodeId,
-    initNode,
-    getUpsertDetails,
-    showHideInputAnchors,
-    showHideInputParams,
-    updateOutdatedNodeData
-} from '@/utils/genericHelper'
+import { getUniqueNodeId, getUpsertDetails, showHideInputAnchors, showHideInputParams, updateOutdatedNodeData } from '@/utils/genericHelper'
 import { anyNeedsSync, applyEdgeRefs, healImportedFlow, stageCanvasPayload } from '@/utils/edgeRefs'
 import { readyToFit, FIT_ON_OPEN } from '@/utils/canvasFit'
 import { canvasAddress, newCanvasType } from '@/utils/canvasKind'
@@ -128,22 +122,6 @@ import { requestFailureMessage, saveFailureMessage } from '@/utils/errorSummary'
 
 const nodeTypes = { customNode: CanvasNode, stickyNote: StickyNote }
 const edgeTypes = { buttonedge: ButtonEdge }
-
-// Tall cards dropped on the same point hide the one underneath. Step down-right until the headers can be read.
-const separateFromExisting = (position, nodes) => {
-    let next = { x: position.x, y: position.y }
-    const collides = (node) => {
-        const x = node.position?.x ?? 0
-        const y = node.position?.y ?? 0
-        return Math.abs(x - next.x) < 36 && Math.abs(y - next.y) < 64
-    }
-    let guard = 0
-    while ((nodes || []).some(collides) && guard < 24) {
-        next = { x: next.x + 64, y: next.y + 120 }
-        guard += 1
-    }
-    return next
-}
 
 // ==============================|| CANVAS ||============================== //
 
@@ -996,13 +974,13 @@ const Canvas = () => {
         (nodeData, position, { frame } = {}) => {
             if (!reactFlowInstance || !nodeData) return
             const existing = reactFlowInstance.getNodes()
-            const placed = separateFromExisting(position, existing)
             const newNodeId = getUniqueNodeId(nodeData, existing)
+            const placed = placeNewNode(nodeData, newNodeId, position, existing, { isHarness: isHarnessCanvas })
             const newNode = {
                 id: newNodeId,
-                position: placed,
+                position: placed.position,
                 type: nodeData.type !== 'StickyNote' ? 'customNode' : 'stickyNote',
-                data: withNewNodeDefaults(initNode(nodeData, newNodeId), isHarnessCanvas)
+                data: placed.data
             }
 
             setSelectedNode(newNode)
@@ -1787,7 +1765,7 @@ const Canvas = () => {
                 if (!sawDirty && Date.now() - started > 1500) break
             }
             if (canvasRef.current?.isDirty) {
-                setUnsavedSelectionError('The selection edits were applied but the harness was not saved. Stay here and use Save harness.')
+                setUnsavedSelectionError('The selection edits were applied but the harness was not saved. Stay here and use Save.')
                 return
             }
             setUnsavedSelectionPrompt(null)
@@ -1952,6 +1930,15 @@ const Canvas = () => {
                                         >
                                             <QueryLabWorkbench
                                                 ref={queryLabRef}
+                                                onExit={() =>
+                                                    queryLabRequested && window.history.state?.idx > 0
+                                                        ? navigate(-1)
+                                                        : setStudioMode('canvas')
+                                                }
+                                                onOpenCanvas={(nodeId) => {
+                                                    setStudioMode('canvas')
+                                                    if (nodeId) setPanelNodeId(nodeId)
+                                                }}
                                                 onPendingSelectionEditsChange={handleQueryLabSelectionDirty}
                                                 onPendingContractEditsChange={handleQueryLabContractDirty}
                                                 chatflow={chatflow}
@@ -1976,6 +1963,7 @@ const Canvas = () => {
                                                     setEdges(nextEdges)
                                                     setDirty()
                                                 }}
+                                                onRestoreClean={() => dispatch({ type: REMOVE_DIRTY })}
                                                 onSaveHarness={() => handleSaveFlow(chatflow?.name || 'untitled-harness')}
                                                 onConnectCredential={(pgNodeId) => {
                                                     setStudioMode('canvas')
@@ -2145,29 +2133,70 @@ const Canvas = () => {
                                                 </>
                                             )}
                                         </ReactFlow>
-                                        {(!nodes || nodes.length === 0) && !paletteOpen && (
-                                            <Box
-                                                sx={{
-                                                    position: 'absolute',
-                                                    top: 72,
-                                                    left: 20,
-                                                    zIndex: 4,
-                                                    maxWidth: 460,
-                                                    pointerEvents: 'none',
-                                                    color: 'text.secondary',
-                                                    fontSize: '0.95rem',
-                                                    lineHeight: 1.45
-                                                }}
-                                            >
-                                                {isEtlCanvas
-                                                    ? 'Add a source, then a splitter, embeddings, and a vector store.'
-                                                    : isHarnessCanvas
-                                                    ? 'Add a Harness Prime and a Harness Specialist. Connect a chat model to Harness Prime, and connect each specialist to Harness Prime.'
-                                                    : isAgentCanvas
-                                                    ? 'Add an agent, then connect a chat model.'
-                                                    : 'Add a Chain, Agent, or Engine, then connect a chat model to it.'}
-                                            </Box>
-                                        )}
+                                        {(() => {
+                                            const emptyHint = (!nodes || nodes.length === 0) && !paletteOpen && (
+                                                <Box
+                                                    sx={{
+                                                        position: 'absolute',
+                                                        top: 72,
+                                                        left: 20,
+                                                        zIndex: 4,
+                                                        maxWidth: 460,
+                                                        pointerEvents: 'auto',
+                                                        color: 'text.secondary',
+                                                        fontSize: '0.95rem',
+                                                        lineHeight: 1.45
+                                                    }}
+                                                >
+                                                    {isEtlCanvas
+                                                        ? 'Add a source, then a splitter, embeddings, and a vector store.'
+                                                        : isHarnessCanvas
+                                                        ? 'Add a Harness Prime and a Harness Specialist. Connect a chat model to Harness Prime, and connect each specialist to Harness Prime.'
+                                                        : isAgentCanvas
+                                                        ? 'Add an agent, then connect a chat model.'
+                                                        : 'Add a Chain, Agent, or Engine, then connect a chat model to it.'}
+                                                    {hasPermission('templates:marketplace,templates:custom') && (
+                                                        <Typography sx={{ mt: 1 }}>
+                                                            <Box
+                                                                component={RouterLink}
+                                                                to={`/marketplaces?type=${
+                                                                    isEtlCanvas
+                                                                        ? 'ETL'
+                                                                        : isHarnessCanvas
+                                                                        ? 'Harness'
+                                                                        : isAgentCanvas
+                                                                        ? 'Agentflow'
+                                                                        : 'Chatflow'
+                                                                }`}
+                                                                sx={{ color: 'text.primary' }}
+                                                            >
+                                                                Or start from a working example
+                                                            </Box>
+                                                        </Typography>
+                                                    )}
+                                                </Box>
+                                            )
+                                            return isHarnessCanvas ? (
+                                                <CanvasStarterChecklist
+                                                    kind='harness'
+                                                    nodes={nodes}
+                                                    edges={edges}
+                                                    saved={Boolean(chatflow?.id || chatflowId)}
+                                                    canUseTemplates={hasPermission('templates:marketplace,templates:custom')}
+                                                    onAdd={(name) => {
+                                                        const specs = Array.isArray(getNodesApi.data)
+                                                            ? getNodesApi.data
+                                                            : canvas.componentNodes
+                                                        const spec = (specs || []).find((node) => node?.name === name)
+                                                        if (spec) onPlaceNode(spec)
+                                                    }}
+                                                >
+                                                    {emptyHint}
+                                                </CanvasStarterChecklist>
+                                            ) : (
+                                                emptyHint
+                                            )
+                                        })()}
                                     </div>
                                     {openPanelNode && (
                                         <NodeSidePanel

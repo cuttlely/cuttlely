@@ -1,6 +1,6 @@
 import PropTypes from 'prop-types'
 import { IconDatabase, IconArrowUpRight, IconFileSpreadsheet, IconShieldCheck, IconTrendingDown, IconListCheck } from '@tabler/icons-react'
-import { reportStarters } from './reportStarters'
+import { reportStarters, layoutStarters } from './reportStarters'
 
 const reviews = {
     risk: { Icon: IconShieldCheck, text: 'See which renewals need attention in 7, 30 and 90 days.' },
@@ -16,7 +16,7 @@ const examples = [
     ],
     ['trend', 'Monthly sales', 'Show monthly closed-won ACV by close date this calendar year.']
 ]
-export default function CanvasStart({ onReview, onExample, onFile, onDatabase, noSources }) {
+export default function CanvasStart({ onReview, onExample, onFile, onDatabase, noSources, onLayout }) {
     return (
         <section className='vs-welcome' aria-label='Start a dashboard'>
             <h2>What do you want to see?</h2>
@@ -29,8 +29,36 @@ export default function CanvasStart({ onReview, onExample, onFile, onDatabase, n
                         : 'Ask your workspace owner to share a source for this dashboard.'
                     : 'Choose a starting point, drag in a chart or ask your own question.'}
             </p>
+            <h3>Start from a template</h3>
+            <p>
+                Pick a ready-made dashboard template. You get the boxes in place, then fill them all from one dataset in one click, or fill
+                any box by asking a question about your data.
+            </p>
+            <div className='vs-layouts'>
+                {layoutStarters.map((starter) => (
+                    <button
+                        type='button'
+                        className='vs-layout'
+                        key={starter.id}
+                        aria-label={'Start ' + starter.name}
+                        disabled={!onLayout}
+                        title={!onLayout ? 'Add a data source first.' : undefined}
+                        onClick={() => onLayout(starter)}
+                    >
+                        <svg viewBox='0 0 1144 928' aria-hidden='true' focusable='false'>
+                            {starter.slots.map((slot, i) => (
+                                <rect key={i} x={slot.x} y={slot.y} width={slot.width} height={slot.height} rx='32' />
+                            ))}
+                        </svg>
+                        <strong>{starter.name}</strong>
+                        <span>{starter.does}</span>
+                        <small>You&apos;ll need: {starter.needs}</small>
+                    </button>
+                ))}
+            </div>
             {!noSources && (
                 <>
+                    <h3>Sales report templates</h3>
                     <div className='vs-reviews'>
                         {reportStarters.map((starter) => {
                             const { Icon, text } = reviews[starter.id]
@@ -76,5 +104,6 @@ CanvasStart.propTypes = {
     onExample: PropTypes.func.isRequired,
     onFile: PropTypes.func,
     onDatabase: PropTypes.func,
+    onLayout: PropTypes.func,
     noSources: PropTypes.bool
 }

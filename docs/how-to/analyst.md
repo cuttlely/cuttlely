@@ -79,13 +79,14 @@ In **Add Nodes**, the tool is **Postgres (MCP)** in the **Database** group. Sear
 
 The settings panel puts the fields in groups:
 
-| Group                 | Fields                                                                                                                           |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| **Data source**       | **Database connection**, with a badge that says where queries go                                                                 |
-| **What it can see**   | **Tables and views**, **Pinned queries** (when `CUTTLELY_PINNED_QUERIES` is on), **Tools it can use**, **Notes for the analyst** |
-| **Model**             | A note: the tool has no model of its own                                                                                         |
-| **Limits** (folded)   | **Most rows per query**, **Query time limit (seconds)**                                                                          |
-| **Advanced** (folded) | **Allowed functions**, **Let the analyst read saved query SQL**                                                                  |
+| Group                 | Fields                                                                                                                                                          |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Data source**       | **Database connection**, with a badge that says where queries go                                                                                                |
+| **What it can see**   | **Tables and views**, **Pinned queries** (when `CUTTLELY_PINNED_QUERIES` is on), **Tools it can use**, **Notes for the analyst**                                |
+| **Model**             | A note: the tool has no model of its own                                                                                                                        |
+| **Advanced** (folded) | **Most rows per query**, **Query time limit (seconds)**, **Allowed functions**, **Let the analyst read saved query SQL**, **Instructions sent to the AI model** |
+
+**Allow team SQL datasets in Dashflows** starts off on new harness Postgres cards in Studio and `project init --catalog`. The switch stays disabled until a saved database connection and at least one selected table or view exist, with **Block all tables** off. Existing saved settings stay unchanged, and a saved on setting can still be turned off while setup is incomplete.
 
 The badge asks the server and shows one of these:
 
@@ -569,7 +570,7 @@ A lower row cap means less context. The specialist's prompt and the handoff Harn
 
 Set the query timeout in **Admin**, **Server settings**, **Analyst**, or with `CUTTLELY_ANALYST_STATEMENT_TIMEOUT_MS`. A saved value comes first. A longer query also needs larger surrounding agent and MCP limits: [Long-running queries and tasks](./server-settings.md#long-running-queries-and-tasks).
 
-On the **Postgres (MCP)** node, **Limits** has **Most rows per query** and **Query time limit (seconds)**. Leave them empty to use the server settings. A number there can be lower. It cannot be higher than the server setting. The same two limits apply to auto storage and to a Postgres URL.
+On the **Postgres (MCP)** node, **Advanced** has **Most rows per query** and **Query time limit (seconds)**. Leave them empty to use the server settings. A number there can be lower. It cannot be higher than the server setting. The same two limits apply to auto storage and to a Postgres URL.
 
 The query timeout is set on each call:
 

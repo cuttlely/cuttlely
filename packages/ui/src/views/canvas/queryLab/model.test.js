@@ -11,6 +11,9 @@ import {
     mergeSuggestionProposals,
     queryLabVisible,
     serializeNodeGuardSettings,
+    scopeRollback,
+    mergeScopeRollback,
+    revertScopeRollback,
     structurallyCompleteLlm
 } from './model'
 
@@ -260,5 +263,160 @@ describe('Query Lab model — scope planning, SHARED_NODE_HAS_PINS, and fingerpr
             catalogFingerprint: 'fp-1'
         })
         expect(replaced.relations.map((r) => r.name)).toEqual([relB.name])
+    })
+})
+
+describe('Query Lab scope rollback', () => {
+    const relation = (name) => ({ name, schema: 'public', relation: name, kind: 'table' })
+    const fixture = () => {
+        const nodes = [makePgNode('pg'), makeSpecialistNode('sp', 'Summary'), makeSpecialistNode('manual', 'Manual')]
+        const edges = [
+            { id: 'original', source: 'pg', target: 'sp' },
+            { id: 'manual-edge', source: 'pg', target: 'manual' }
+        ]
+        const draft = { sp: [{ id: 'b1', postgresNodeId: 'pg', mode: 'inherit', relations: [relation('orders')], provenance: [] }] }
+        const plan = buildLocalScopePlan(nodes, edges, draft)
+        return { nodes, edges, after: applyLocalScopePlan(nodes, edges, plan, draft) }
+    }
+
+    test('scopeRollback records only Query Lab fields', () => {
+        const { nodes, edges } = fixture()
+        nodes[0].data.queryLabManaged = { version: 1, sourceNodeId: 'pg', ownerBindings: [] }
+        const draft = { sp: [{ id: 'b1', postgresNodeId: 'pg', mode: 'inherit', relations: [relation('orders')], provenance: [] }] }
+        const after = applyLocalScopePlan(nodes, edges, buildLocalScopePlan(nodes, edges, draft), draft)
+        const rollback = scopeRollback(nodes, edges, after)
+        expect(Object.keys(rollback.nodes)).toEqual(['pg', 'sp'])
+        expect(rollback.nodes.pg).toEqual({
+            inputs: { analystRelations: [], analystDenyAll: undefined },
+            queryLabManaged: nodes[0].data.queryLabManaged,
+            queryLab: undefined
+        })
+        expect(rollback.nodes.sp).toEqual({
+            inputs: { analystRelations: undefined, analystDenyAll: undefined },
+            queryLabManaged: undefined,
+            queryLab: undefined
+        })
+        expect(rollback.addedNodeIds).toEqual([after.nodes[3].id])
+        expect(rollback.removedEdges).toEqual([edges[0]])
+        expect(rollback.addedEdgeIds).toEqual([after.edges[0].id])
+        expect(rollback.pins).toEqual({})
+    })
+
+    test('revertScopeRollback restores the saved tables and keeps other edits', () => {
+        const { nodes, edges, after } = fixture()
+        const rollback = scopeRollback(nodes, edges, after)
+        const current = after.nodes.map((node) =>
+            node.id === 'sp'
+                ? {
+                      ...node,
+                      position: { x: 900, y: 800 },
+                      data: { ...node.data, inputs: { ...node.data.inputs, routingSummary: 'Edited on Canvas' } }
+                  }
+                : node
+        )
+        const extra = makePgNode('other')
+        const extraEdge = { id: 'extra', source: 'other', target: 'manual' }
+        const reverted = revertScopeRollback([...current, extra], [...after.edges, extraEdge], rollback)
+        expect(reverted.nodes.map((node) => node.id)).toEqual(['pg', 'sp', 'manual', 'other'])
+        expect(reverted.nodes[0]).toBe(current[0])
+        expect(reverted.nodes[2]).toBe(current[2])
+        expect(reverted.nodes[3]).toBe(extra)
+        expect(reverted.nodes[1].position).toBe(current[1].position)
+        expect(reverted.nodes[1].data.inputs).toEqual(current[1].data.inputs)
+        expect(reverted.nodes[1].data).not.toHaveProperty('queryLab')
+        expect(reverted.edges).toEqual([edges[1], extraEdge, edges[0]])
+        expect(reverted.edges[1]).toBe(extraEdge)
+        // Missing nodes are never resurrected; edges to them are not restored.
+        const deleted = revertScopeRollback(
+            current.filter((node) => node.id !== 'sp'),
+            after.edges,
+            rollback
+        )
+        expect(deleted.edges).toEqual([edges[1]])
+    })
+
+    test('two applies roll back to the saved state, not the first apply', () => {
+        const nodes = [makePgNode('pg', { relations: ['saved'], denyAll: true }), makeSpecialistNode('sp', 'Summary')]
+        nodes[0].data.queryLabManaged = { version: 1, sourceNodeId: 'pg', materializedFingerprint: 'saved', ownerBindings: [] }
+        nodes[1].data.queryLab = {
+            version: 1,
+            bindings: [{ id: 'saved', postgresNodeId: 'pg', mode: 'inherit', relations: [relation('saved')] }]
+        }
+        const edges = [{ id: 'e', source: 'pg', target: 'sp' }]
+        const apply = (graph, name) => {
+            const draft = { sp: [{ id: 'b1', postgresNodeId: 'pg', mode: 'inherit', relations: [relation(name)], provenance: [] }] }
+            return applyLocalScopePlan(graph.nodes, graph.edges, buildLocalScopePlan(graph.nodes, graph.edges, draft), draft)
+        }
+        const first = apply({ nodes, edges }, 'first')
+        const second = apply(first, 'second')
+        const merged = mergeScopeRollback(scopeRollback(nodes, edges, first), scopeRollback(first.nodes, first.edges, second))
+        expect(revertScopeRollback(second.nodes, second.edges, merged)).toEqual({ nodes, edges })
+        const split = fixture()
+        const splitRollback = scopeRollback(split.nodes, split.edges, split.after)
+        expect(revertScopeRollback(split.after.nodes, split.after.edges, mergeScopeRollback(null, splitRollback))).toEqual({
+            nodes: split.nodes,
+            edges: [split.edges[1], split.edges[0]]
+        })
+        const restoredEdge = { nodes: {}, pins: {}, addedNodeIds: [], removedEdges: [], addedEdgeIds: ['original'] }
+        expect(mergeScopeRollback(splitRollback, restoredEdge).removedEdges).toEqual([])
+    })
+
+    test('rollback gives tested pins their stamps back', () => {
+        for (const asString of [true, false]) {
+            const pins = [{ id: 'pin', sql: 'SELECT 1', testedStamp: { revision: 1 }, testedAt: '2026-12-22', testedBy: 'tester' }]
+            const nodes = [makePgNode('pg', { pins: asString ? JSON.stringify(pins) : pins })]
+            const after = applyLocalScopePlan(nodes, [], {
+                changes: [{ nodeId: 'pg', after: { relations: ['orders'], denyAll: false }, invalidatePinIds: ['pin'] }]
+            })
+            const rollback = scopeRollback(nodes, [], after)
+            const invalidated = asString ? JSON.parse(after.nodes[0].data.inputs.pinnedQueries) : after.nodes[0].data.inputs.pinnedQueries
+            expect(invalidated[0]).toMatchObject({ needsRetest: true, retestReason: 'Relation scope changed' })
+            expect(invalidated[0]).not.toHaveProperty('testedStamp')
+            const reverted = revertScopeRollback(after.nodes, [], rollback)
+            expect(reverted.nodes[0].data.inputs.pinnedQueries).toEqual(nodes[0].data.inputs.pinnedQueries)
+            // A Canvas edit may change the serialization form after Apply; preserve the current form.
+            const switched = after.nodes.map((node) => ({
+                ...node,
+                data: {
+                    ...node.data,
+                    inputs: {
+                        ...node.data.inputs,
+                        pinnedQueries: asString ? invalidated : JSON.stringify(invalidated)
+                    }
+                }
+            }))
+            const switchedValue = revertScopeRollback(switched, [], rollback).nodes[0].data.inputs.pinnedQueries
+            expect(switchedValue).toEqual(asString ? pins : JSON.stringify(pins))
+            const again = applyLocalScopePlan(after.nodes, [], {
+                changes: [{ nodeId: 'pg', after: { relations: ['customers'], denyAll: false }, invalidatePinIds: ['pin'] }]
+            })
+            expect(revertScopeRollback(again.nodes, [], mergeScopeRollback(rollback, scopeRollback(after.nodes, [], again))).nodes).toEqual(
+                nodes
+            )
+        }
+    })
+
+    test('rollback leaves a pin edited or re-tested after apply alone', () => {
+        const pins = ['edited', 'tested', 'untouched', 'deleted'].map((id) => ({ id, sql: 'SELECT 1', testedStamp: 'original' }))
+        const nodes = [makePgNode('pg', { pins })]
+        const after = applyLocalScopePlan(nodes, [], {
+            changes: [{ nodeId: 'pg', after: { relations: ['orders'], denyAll: false }, invalidatePinIds: pins.map((pin) => pin.id) }]
+        })
+        const rollback = scopeRollback(nodes, [], after)
+        const currentPins = after.nodes[0].data.inputs.pinnedQueries
+            .slice(0, 3)
+            .map((pin) =>
+                pin.id === 'edited' ? { ...pin, sql: 'SELECT 2' } : pin.id === 'tested' ? { ...pin, testedStamp: 'fresh' } : pin
+            )
+        currentPins.push({ id: 'added', sql: 'SELECT 3' })
+        const current = [
+            { ...after.nodes[0], data: { ...after.nodes[0].data, inputs: { ...after.nodes[0].data.inputs, pinnedQueries: currentPins } } }
+        ]
+        const reverted = revertScopeRollback(current, [], rollback).nodes[0].data.inputs.pinnedQueries
+        expect(reverted).toEqual([currentPins[0], currentPins[1], pins[2], currentPins[3]])
+        expect(reverted[0]).toBe(currentPins[0])
+        expect(reverted[1]).toBe(currentPins[1])
+        expect(reverted[2]).not.toHaveProperty('needsRetest')
+        expect(reverted[2]).not.toHaveProperty('retestReason')
     })
 })

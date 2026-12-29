@@ -5,8 +5,17 @@ import { useSelector } from 'react-redux'
 import { Alert, Box, Button, Divider, Typography } from '@mui/material'
 
 import NodeInputHandler from './NodeInputHandler'
-import { MODEL_NOTE, fieldHint, postgresGroups, setCount } from '@/utils/postgresPanel'
-import { MODE_TEXT, useAnalystMode } from '@/utils/analystStatus'
+import {
+    MODEL_NOTE,
+    datasetGate,
+    datasetSwitchLocked,
+    fieldHint,
+    postgresGroups,
+    selectedRelationCount,
+    setCount,
+    withActionText
+} from '@/utils/postgresPanel'
+import { MODE_TEXT, modeDetail, useAnalystMode, useToolInstructions } from '@/utils/analystStatus'
 
 const isQueryLabActive = (chatflow) => {
     if (chatflow?.type !== 'HARNESS' || !chatflow?.chatbotConfig) return false
@@ -33,21 +42,8 @@ const isQueryLabActive = (chatflow) => {
     }
 }
 
-const countAnalystRelations = (raw) => {
-    if (Array.isArray(raw)) return raw.filter((item) => String(item || '').trim()).length
-    if (typeof raw === 'string' && raw.trim()) {
-        try {
-            const parsed = JSON.parse(raw)
-            if (Array.isArray(parsed)) return parsed.filter((item) => String(item || '').trim()).length
-        } catch {
-            return raw.split(',').filter((part) => part.trim()).length
-        }
-    }
-    return 0
-}
-
 // The mode the server would use for this card, read from the server, never guessed from text.
-export const ModeBadge = ({ mode, loading, onRetry }) => {
+export const ModeBadge = ({ mode, loading, onRetry, detail }) => {
     if (loading) {
         return (
             <Typography variant='caption' color='text.secondary' role='status' sx={{ display: 'block', px: 2, pt: 1 }}>
@@ -78,12 +74,82 @@ export const ModeBadge = ({ mode, loading, onRetry }) => {
                 ) : null
             }
         >
-            <strong>{text.badge}</strong> {text.detail}
+            <strong>{text.badge}</strong> {detail ?? text.detail}
         </Alert>
     )
 }
 
-ModeBadge.propTypes = { mode: PropTypes.string, loading: PropTypes.bool, onRetry: PropTypes.func }
+ModeBadge.propTypes = { mode: PropTypes.string, loading: PropTypes.bool, onRetry: PropTypes.func, detail: PropTypes.string }
+
+const DATASET_MISSING = {
+    connection: 'a saved database connection',
+    tables: 'at least one selected table or view',
+    blocked: 'tables unblocked (Block all tables is on, so nothing can be shared)'
+}
+
+export const DatasetGateHint = ({ data }) => {
+    const { ready, missing } = datasetGate(data)
+    const needs = missing.map((item) => DATASET_MISSING[item]).join(' and ')
+    if (!ready && data.inputs?.allowDashflowDatasets === true) {
+        return (
+            <Alert
+                severity='warning'
+                variant='outlined'
+                role='status'
+                data-testid='pg-dataset-gate'
+                sx={{ mx: 2, mb: 1, py: 0.5, bgcolor: 'background.paper', color: 'text.primary', borderColor: 'divider' }}
+            >
+                On, but not in effect: {needs}. You can turn it off, or finish the setup.
+            </Alert>
+        )
+    }
+    return (
+        <Typography
+            role='status'
+            data-testid='pg-dataset-gate'
+            variant='caption'
+            color='text.secondary'
+            sx={{ display: 'block', px: 2, mt: -1, pb: 1 }}
+        >
+            {ready ? fieldHint('allowDashflowDatasets') : `Off until this tool has ${needs}.`}
+        </Typography>
+    )
+}
+
+DatasetGateHint.propTypes = { data: PropTypes.object.isRequired }
+
+export const ToolInstructions = ({ data }) => {
+    const [open, setOpen] = useState(false)
+    const { instructions, loading, error } = useToolInstructions(data, open)
+    return (
+        <Box
+            component='details'
+            data-testid='pg-tool-instructions'
+            onToggle={(event) => setOpen(event.currentTarget.open)}
+            sx={{ mx: 2, mb: 2, color: 'text.primary' }}
+        >
+            <Box component='summary' sx={{ cursor: 'pointer', '&:hover': { bgcolor: 'action.hover' } }}>
+                Instructions sent to the AI model
+            </Box>
+            <Typography variant='caption' color='text.secondary' component='p'>
+                Cuttlely writes these. They cannot be edited here.
+            </Typography>
+            {loading && <Typography role='status'>Loading model instructions…</Typography>}
+            {error && <Typography role='status'>{error}</Typography>}
+            {instructions.map((option, index) => (
+                <Typography
+                    key={`${option.name}-${index}`}
+                    variant='body2'
+                    sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', mt: 1 }}
+                >
+                    {option.description}
+                </Typography>
+            ))}
+        </Box>
+    )
+}
+
+ToolInstructions.propTypes = { data: PropTypes.object.isRequired }
 
 const GroupHeader = ({ title, open, onToggle, count, id }) => {
     const folding = typeof onToggle === 'function'
@@ -111,7 +177,9 @@ const GroupHeader = ({ title, open, onToggle, count, id }) => {
                         display: 'block',
                         width: '100%',
                         borderRadius: 1,
-                        '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 }
+                        color: 'text.primary',
+                        '&:hover': { bgcolor: 'action.hover' },
+                        '&:focus-visible': { outline: '2px solid', outlineColor: 'text.primary', outlineOffset: 2 }
                     }}
                 >
                     {text}
@@ -144,7 +212,7 @@ const PostgresPanelSections = ({ node, readOnly = false, onEditInQueryLab, onDet
     const { pendingDetachNodeIds = [] } = useContext(CanvasPanelContext)
     const detachPendingSave = pendingDetachNodeIds.includes(node.id)
     const qlEnabled = isQueryLabActive(chatflow)
-    const effectiveRelationCount = countAnalystRelations(data?.inputs?.analystRelations)
+    const effectiveRelationCount = selectedRelationCount(data?.inputs?.analystRelations)
     const isDenyAll = data?.inputs?.analystDenyAll === true
     const groups = postgresGroups(data, { catalog, hide: mode === 'sandbox' ? ['analystRelations'] : [] })
     const [open, setOpen] = useState(() => Object.fromEntries(groups.map((group) => [group.key, !group.collapsed])))
@@ -157,7 +225,7 @@ const PostgresPanelSections = ({ node, readOnly = false, onEditInQueryLab, onDet
             <Box key={group.key} component='section' aria-label={group.title}>
                 <GroupHeader title={group.title} open={isOpen} onToggle={toggle} count={setCount(group, data.inputs)} id={id} />
                 <Box id={id} hidden={!isOpen}>
-                    {group.key === 'source' && <ModeBadge mode={mode} loading={loading} onRetry={retry} />}
+                    {group.key === 'source' && <ModeBadge mode={mode} loading={loading} onRetry={retry} detail={modeDetail(mode, data)} />}
                     {group.key === 'see' && managedScope && (
                         <Alert
                             severity='info'
@@ -207,7 +275,10 @@ const PostgresPanelSections = ({ node, readOnly = false, onEditInQueryLab, onDet
                     )}
                     {group.fields.map((field) => {
                         // Sandbox runs without a connection, so the connection is not marked as needed there. Display only.
-                        const inputParam = mode === 'sandbox' && field.type === 'credential' ? { ...field, optional: true } : field
+                        const inputParam = withActionText(
+                            mode === 'sandbox' && field.type === 'credential' ? { ...field, optional: true } : field,
+                            mode
+                        )
                         return (
                             <Box key={`${node.id}:${inputParam.name}`}>
                                 <NodeInputHandler
@@ -216,6 +287,7 @@ const PostgresPanelSections = ({ node, readOnly = false, onEditInQueryLab, onDet
                                     isAdditionalParams={true}
                                     disabled={
                                         readOnly ||
+                                        datasetSwitchLocked(inputParam, data) ||
                                         Boolean(
                                             (managedScope || detachPendingSave) &&
                                                 (inputParam.name === 'analystRelations' || inputParam.name === 'analystDenyAll')
@@ -223,14 +295,17 @@ const PostgresPanelSections = ({ node, readOnly = false, onEditInQueryLab, onDet
                                     }
                                     onCredentialSelect={() => redraw((value) => value + 1)}
                                 />
-                                {fieldHint(inputParam.name) && (
+                                {inputParam.name === 'allowDashflowDatasets' ? (
+                                    <DatasetGateHint data={data} />
+                                ) : fieldHint(inputParam.name) ? (
                                     <Typography variant='caption' color='text.secondary' sx={{ display: 'block', px: 2, mt: -1, pb: 1 }}>
                                         {fieldHint(inputParam.name)}
                                     </Typography>
-                                )}
+                                ) : null}
                             </Box>
                         )
                     })}
+                    {group.key === 'advanced' && <ToolInstructions data={data} />}
                 </Box>
             </Box>
         )

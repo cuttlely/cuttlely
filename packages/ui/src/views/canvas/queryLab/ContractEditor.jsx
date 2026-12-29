@@ -10,17 +10,21 @@ import {
     DialogContent,
     DialogTitle,
     FormControlLabel,
+    IconButton,
     MenuItem,
     Stack,
     Switch,
     Tab,
     Tabs,
     TextField,
+    Tooltip,
     Typography
 } from '@mui/material'
+import { IconInfoCircle } from '@tabler/icons-react'
 import queryLabApi, { normalizeQueryLabError } from '@/api/queryLab'
 import ContractReviewDialog from './ContractReviewDialog'
 import { QUERY_LAB_CONTRACT_EXPLAIN } from './copy'
+import { srOnly } from './statusChip'
 import {
     EMPTY_CONTRACT,
     cloneContract,
@@ -501,6 +505,8 @@ const HarnessContractEditor = forwardRef(function HarnessContractEditor(
 
     if (!visible) return null
 
+    const contractExplain = `${QUERY_LAB_CONTRACT_EXPLAIN} Contracts stay off until Query Lab is enabled and this harness opts in. Existing analyst rules, scopes, pins and saves stay unchanged.`
+
     return (
         <Box
             data-testid='ql-contract-editor'
@@ -515,30 +521,40 @@ const HarnessContractEditor = forwardRef(function HarnessContractEditor(
                 bgcolor: 'background.paper'
             }}
         >
-            <Box sx={{ px: 2, pt: 2, flexShrink: 0 }}>
-                <Stack direction='row' spacing={1} alignItems='center' flexWrap='wrap' useFlexGap sx={{ mb: 1 }}>
+            <Box sx={{ px: 2, py: 1, flexShrink: 0 }}>
+                <Stack direction='row' spacing={1} alignItems='center' flexWrap='wrap' useFlexGap>
                     <Typography variant='subtitle1' sx={{ fontWeight: 700 }}>
-                        Semantic contract
+                        Semantic contract (optional)
                     </Typography>
+                    <Tooltip title={contractExplain}>
+                        <IconButton
+                            size='small'
+                            aria-label='About semantic contracts'
+                            aria-describedby='ql-contract-explain'
+                            data-testid='ql-contract-info'
+                        >
+                            <IconInfoCircle size={18} />
+                        </IconButton>
+                    </Tooltip>
+                    <Box component='span' id='ql-contract-explain' data-testid='ql-contract-explain' sx={srOnly}>
+                        {contractExplain}
+                    </Box>
                     {contract?.draftProposed && (
                         <Chip size='small' color='warning' label='Unapproved proposal' data-testid='ql-contract-proposed' />
                     )}
                     {contract?.approval?.stale && <Chip size='small' color='warning' label='Stale approval' />}
+                    <FormControlLabel
+                        control={
+                            <Switch
+                                checked={features?.contractEnabled === true}
+                                onChange={(event) => enableContracts(event.target.checked)}
+                                disabled={busy || !features}
+                                inputProps={{ 'data-testid': 'ql-contract-enable' }}
+                            />
+                        }
+                        label='Enable semantic contracts'
+                    />
                 </Stack>
-                <Typography variant='body2' color='text.secondary' sx={{ mb: 1 }} data-testid='ql-contract-explain'>
-                    {QUERY_LAB_CONTRACT_EXPLAIN}
-                </Typography>
-                <FormControlLabel
-                    control={
-                        <Switch
-                            checked={features?.contractEnabled === true}
-                            onChange={(event) => enableContracts(event.target.checked)}
-                            disabled={busy || !features}
-                            inputProps={{ 'data-testid': 'ql-contract-enable' }}
-                        />
-                    }
-                    label='Enable semantic contracts'
-                />
                 {error && (
                     <Alert severity='error' sx={{ mb: 1 }} data-testid='ql-contract-error'>
                         {error.message}
@@ -566,12 +582,7 @@ const HarnessContractEditor = forwardRef(function HarnessContractEditor(
             </Box>
             {loading && !features ? (
                 <Typography sx={{ px: 2, pb: 2 }}>Loading contract…</Typography>
-            ) : !features?.contractsEffective ? (
-                <Typography variant='body2' color='text.secondary' sx={{ px: 2, pb: 2 }}>
-                    Contracts stay off until Query Lab is enabled and this harness opts in. Existing analyst rules, scopes, pins and saves
-                    stay unchanged.
-                </Typography>
-            ) : (
+            ) : !features?.contractsEffective ? null : (
                 <>
                     <Box data-testid='ql-contract-scroll' sx={{ px: 2, overflowY: 'auto', flex: 1, minHeight: 0 }}>
                         <FormControlLabel

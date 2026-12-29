@@ -79,3 +79,18 @@ test('a generated table is placed with its 752 x 420 size, so it skips a gap nar
     // The gap after the metric (x=352) is too narrow for a 752-wide table, so it lands below the lowest card.
     expect(added.x).not.toBe(352)
 })
+
+test('addVerified keeps unfocused cards clear of reserved pending boxes on an empty page', () => {
+    const empty = { title: 'Untitled dashboard', cards: [] }
+    const box = { x: 0, y: 0, width: 360, height: 448 }
+    const proposal = {
+        definition: {
+            title: 'Sales',
+            cards: [{ id: 'a', kind: 'bar', title: 'Sales', source: 's', hash: 'h', params: {}, valueField: 'v', labelField: 'l' }]
+        },
+        previews: [{ cardId: 'a', count: 1, rows: [{ l: 'A', v: 1 }] }]
+    }
+    const { definition } = addVerified(empty, proposal, null, 'Overview', () => 'one', [box])
+    const card = definition.cards[0]
+    expect(card.x >= box.x + box.width + 32 || card.y >= box.y + box.height + 32).toBe(true)
+})
