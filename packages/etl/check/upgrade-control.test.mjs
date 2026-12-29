@@ -92,6 +92,40 @@ async function heartbeatFixture(t, options = {}) {
     }
 }
 
+test('loss synchronously reports safe diagnostics before notifying once, except when closing', async (t) => {
+    const calls = []
+    const fixture = await heartbeatFixture(t, { onCoordinatorLost: () => calls.push(fixture.errors.length) })
+    fixture.lose()
+    fixture.lose()
+    assert.deepEqual(calls, [1])
+    await fixture.close()
+    const stopping = await heartbeatFixture(t, { onCoordinatorLost: () => calls.push('closing') })
+    await stopping.close()
+    stopping.lose()
+    assert.deepEqual(calls, [1])
+})
+
+test('a stalled reserved query expires even before the first idle heartbeat', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    let release
+    let losses = 0
+    const source = {
+        session: async () => ({
+            execute: () => new Promise((_, reject) => (release = reject)),
+            release() {}
+        })
+    }
+    const starting = startStorageUpgrade({ source, heartbeatTimeoutMs: 20, onCoordinatorLost: () => losses++, log: {} })
+    await flushHeartbeat()
+    t.mock.timers.tick(20)
+    await flushHeartbeat()
+    release(new Error('end stalled query'))
+    await assert.rejects(starting, /end stalled query/)
+    pauseStorage(false)
+    gate.open()
+    assert.equal(losses, 1)
+})
+
 test('the coordinator sends SQL on its reserved member every five minutes and stops when closed', async (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] })
     const fixture = await heartbeatFixture(t, { heartbeatIntervalMs: undefined })
@@ -129,6 +163,29 @@ test('a coordinator heartbeat never overlaps or queues behind a reserved storage
     t.mock.timers.tick(50)
     await flushHeartbeat()
     assert.equal(fixture.heartbeats().length, 1)
+})
+
+test('a pending transition query may run while its backend is active but cannot mask a lost response', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    let losses = 0
+    const fixture = await heartbeatFixture(t, { onCoordinatorLost: () => losses++ })
+    let active = true
+    fixture.member.queryActive = async () => active
+    let rejectQuery
+    fixture.hook(() => new Promise((_, reject) => (rejectQuery = reject)))
+    const operation = fixture.controller.transition('resume-jobs')
+    await flushHeartbeat()
+    for (let i = 0; i < 3; i++) {
+        t.mock.timers.tick(20)
+        await flushHeartbeat()
+        assert.equal(losses, 0)
+    }
+    active = false
+    t.mock.timers.tick(20)
+    await flushHeartbeat()
+    assert.equal(losses, 1)
+    rejectQuery(new Error('end transition'))
+    await assert.rejects(operation, /end transition/)
 })
 
 test('long storage activity on other connections still keeps its idle reserved member alive', async (t) => {
@@ -816,6 +873,42 @@ test(
         }
     }
 )
+
+test('storage activation failure alone does not request replacement', { skip: skipReason }, async () => {
+    const source = await createTestSource()
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'activation-failure-'))
+    const previous = { ...process.env }
+    let controller
+    let losses = 0
+    try {
+        process.env.CUTTLELY_DATA_DIR = root
+        process.env.CUTTLELY_ETL_DIR = path.join(root, 'etl')
+        controller = await startStorageUpgrade({
+            source,
+            config: source.connection,
+            enabled: true,
+            log: { info() {}, warn() {}, error() {} },
+            onCoordinatorLost: () => losses++,
+            selectFiles: (store) => {
+                if (store) throw new Error('activation failed')
+            }
+        })
+        await assert.rejects(controller.transition('upgrade', { availableBytes: 0 }), /activation failed/)
+        assert.equal(controller.failure().code, 'storage_activation_failed')
+        assert.equal(losses, 0)
+    } finally {
+        await controller?.close()
+        await source.cleanup()
+        configureHarnessPostgres(null)
+        useBackend(null)
+        selectEtlUploads(null)
+        selectPredictionFiles(null)
+        pauseStorage(false)
+        gate.open()
+        process.env = previous
+        fs.rmSync(root, { recursive: true, force: true })
+    }
+})
 
 test('hybrid cutover checks every legacy object and requires the same bucket on replacement', { skip: skipReason }, async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hybrid-cutover-'))

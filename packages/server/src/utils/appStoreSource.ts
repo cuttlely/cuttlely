@@ -1,3 +1,4 @@
+import { exitAfterCoordinatorLoss } from '../settings/coordinatorRecovery'
 import { runsInProgress, setStorageJobsStopped } from '../settings/runs'
 import { applicationStorageDependencies } from '../settings/storageDependencies'
 import fs from 'fs'
@@ -29,6 +30,7 @@ export type AppStoreSource = {
             params?: unknown[]
         ) => Promise<{ rows: any[]; fields: { name: string; dataTypeID: number }[]; affected: number }>
         onLost: (listener: () => void) => void
+        queryActive: () => Promise<boolean>
         diagnostics: (error?: unknown) => SessionDiagnostics
         release: (error?: Error) => void
     }>
@@ -71,6 +73,12 @@ export function makeAppStoreSource(dataSource: DataSource): AppStoreSource {
                 onLost: (listener) => {
                     notify = listener
                     if (lost) listener()
+                },
+                async queryActive() {
+                    const [backend] = await dataSource.query("SELECT state = 'active' AS active FROM pg_stat_activity WHERE pid = $1", [
+                        client.processID
+                    ])
+                    return backend?.active === true
                 },
                 diagnostics: (error = lost) => {
                     const now = performance.now()
@@ -163,6 +171,7 @@ export async function registerAppStoreSource<FileStore = unknown>(
                 source,
                 log,
                 ...options,
+                onCoordinatorLost: exitAfterCoordinatorLoss,
                 onJobsStopped: (stopped: boolean) => {
                     setStorageJobsStopped(stopped)
                     options.pausePredictions?.(stopped)

@@ -123,3 +123,92 @@ cleanup
     assert.equal(result.status, 0, result.stderr)
     assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split('\n'), ['server drained', 'hermes stopped'])
 })
+
+function recoveryFixture(t, inner) {
+    const dir = fakeRoot(inner)
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+    const server = path.join(dir, 'packages/server')
+    fs.mkdirSync(path.join(server, 'bin'), { recursive: true })
+    fs.mkdirSync(path.join(server, 'dist/settings'), { recursive: true })
+    for (const name of ['coordinator-supervisor.cjs', 'run']) {
+        fs.copyFileSync(path.join(ROOT, 'packages/server/bin', name), path.join(server, 'bin', name))
+    }
+    fs.writeFileSync(path.join(server, 'dist/settings/postgres-probe.js'), "require('fs').appendFileSync(process.env.LOG, 'probe\\n')")
+    const preload = path.join(dir, 'clock.cjs')
+    fs.writeFileSync(
+        preload,
+        `
+        const fs = require('fs')
+        require('node:timers/promises').setTimeout = async ms => fs.appendFileSync(process.env.LOG, ms + '\\n')
+        if (process.argv[1].endsWith('/bin/run') && process.env.CUTTLELY_COORDINATOR_SUPERVISED) {
+            fs.appendFileSync(process.env.LOG, process.argv[2] + '-' + (process.env.CUTTLELY_COORDINATOR_RECOVERY || 'first') + '\\n')
+            process.exit(process.env.CUTTLELY_COORDINATOR_RECOVERY ? 19 : 77)
+        }
+    `
+    )
+    const env = { PATH: process.env.PATH, LOG: path.join(dir, 'events'), NODE_OPTIONS: '--require=' + preload, HOME: dir, TMPDIR: dir }
+    return { dir, server, env, events: () => fs.readFileSync(env.LOG, 'utf8').trim().split('\n') }
+}
+
+test('77 backs off to 60 seconds and allows ten consecutive busy retries', (t) => {
+    const { dir, env, events } = recoveryFixture(
+        t,
+        `
+echo "boot-\${CUTTLELY_COORDINATOR_RECOVERY:-first}" >> "$LOG"
+if [[ -n "\${CUTTLELY_COORDINATOR_BUSY_FILE:-}" ]]; then touch "$CUTTLELY_COORDINATOR_BUSY_FILE"; fi
+exit 77`
+    )
+    const result = spawnSync('bash', ['-c', outer(dir)], { env, encoding: 'utf8', timeout: 15000 })
+    assert.equal(result.status, 1, result.stderr)
+    assert.match(result.stderr, /after 10 retries/)
+    assert.deepEqual(events(), [
+        'boot-first',
+        ...[2, 4, 8, 16, 32, 60, 60, 60, 60, 60, 60].flatMap((n) => [String(n * 1000), 'probe', 'boot-1'])
+    ])
+})
+
+test('TERM interrupts the coordinator wait without a probe or another boot', async (t) => {
+    const { dir, env, events } = recoveryFixture(t, 'echo boot >> "$LOG"; exit 77')
+    delete env.NODE_OPTIONS
+    const child = spawn('bash', ['-c', outer(dir)], { env })
+    const finished = new Promise((resolve) => child.once('close', resolve))
+    child.stderr.on('data', (chunk) => {
+        if (chunk.includes('Checking PostgreSQL')) child.kill('SIGTERM')
+    })
+    assert.equal(await finished, 0)
+    assert.deepEqual(events(), ['boot'])
+})
+
+for (const command of ['start', 'worker']) {
+    test('direct PostgreSQL ' + command + ' retries 77 and preserves another exit', (t) => {
+        const { server, env, events } = recoveryFixture(t, '')
+        const result = spawnSync(process.execPath, [path.join(server, 'bin/run'), command], {
+            env: { ...env, DATABASE_TYPE: 'postgres' },
+            timeout: 10000,
+            encoding: 'utf8'
+        })
+        assert.equal(result.status, 19, result.stderr)
+        assert.deepEqual(events(), [command + '-first', '2000', 'probe', command + '-1'])
+    })
+}
+
+test('queue launcher replaces the worker and its health process after a successful probe', (t) => {
+    const { dir, server, env, events } = recoveryFixture(t, '')
+    const worker = path.join(dir, 'scripts/start-queue-worker.sh')
+    fs.copyFileSync(path.join(ROOT, 'scripts/start-queue-worker.sh'), worker)
+    fs.writeFileSync(path.join(dir, 'scripts/memory-target.mjs'), 'console.log(process.env.NODE_OPTIONS)')
+    fs.mkdirSync(path.join(dir, 'docker/worker/healthcheck'), { recursive: true })
+    fs.writeFileSync(path.join(dir, 'docker/worker/healthcheck/healthcheck.js'), 'setInterval(() => {}, 1000)')
+    fs.writeFileSync(path.join(server, 'bin/run'), 'process.exit(1)')
+    const result = spawnSync('bash', [worker], { env, encoding: 'utf8', timeout: 15000 })
+    assert.equal(result.status, 19, result.stderr)
+    assert.deepEqual(events(), ['worker-first', '2000', 'probe', 'worker-1'])
+})
+
+test('a final PostgreSQL refusal stops recovery without another boot', (t) => {
+    const { dir, env, server, events } = recoveryFixture(t, 'echo boot >> "$LOG"; exit 77')
+    fs.writeFileSync(path.join(server, 'dist/settings/postgres-probe.js'), "process.stdout.write('final'); process.exitCode = 1")
+    const result = spawnSync('bash', ['-c', outer(dir)], { env, encoding: 'utf8', timeout: 10000 })
+    assert.equal(result.status, 1)
+    assert.deepEqual(events(), ['boot', '2000'])
+})

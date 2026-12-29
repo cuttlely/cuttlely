@@ -1,5 +1,6 @@
 // First, before any module reads the environment: the admin settings file (settings/bootstrap.ts).
 import '../settings/bootstrap'
+import { retryRecoveryBoot } from '../settings/coordinatorRecovery'
 import logger from '../utils/logger'
 import { QueueManager } from '../queue/QueueManager'
 import { BaseCommand } from './base'
@@ -72,6 +73,7 @@ export default class Worker extends BaseCommand {
         this.scheduleWorkerId = scheduleWorker.id
         logger.info(`Schedule Worker ${this.scheduleWorkerId} created`)
 
+        delete process.env.CUTTLELY_COORDINATOR_RECOVERY
         // Keep the process running
         process.stdin.resume()
     }
@@ -118,6 +120,7 @@ export default class Worker extends BaseCommand {
     }
 
     async catch(error: Error) {
+        retryRecoveryBoot(error)
         if (!logUnsupportedFlowiseUpgrade(error, logger) && error.stack) logger.error(error.stack)
         await new Promise((resolve) => {
             setTimeout(resolve, 1000)

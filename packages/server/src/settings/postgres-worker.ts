@@ -1,5 +1,6 @@
 // Runs the asynchronous Postgres driver off the thread that reads settings during CLI bootstrap.
 import fs from 'fs'
+import { connectionFailure } from './coordinatorRecovery'
 import path from 'path'
 import { parentPort, workerData, MessagePort } from 'worker_threads'
 import { readPrivateFile } from './privateFile'
@@ -143,9 +144,9 @@ async function execute(request: SettingsRequest): Promise<unknown> {
 parentPort!.on('message', async ({ request, port, ready }: { request: SettingsRequest; port: MessagePort; ready: Int32Array }) => {
     try {
         port.postMessage({ result: await execute(request) })
-    } catch {
+    } catch (error) {
         // PostgreSQL errors may contain connection details or query parameters.
-        port.postMessage({ failed: true })
+        port.postMessage({ failed: true, retryable: connectionFailure(error) })
     } finally {
         Atomics.store(ready, 0, 1)
         Atomics.notify(ready, 0)
