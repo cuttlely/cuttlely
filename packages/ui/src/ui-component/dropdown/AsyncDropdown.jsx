@@ -1,11 +1,10 @@
 import { useState, useEffect, useContext, Fragment } from 'react'
-import { useSelector } from 'react-redux'
 import PropTypes from 'prop-types'
 
 // Material
 import Autocomplete, { autocompleteClasses } from '@mui/material/Autocomplete'
 import { Popper, CircularProgress, TextField, Box, Typography, Tooltip } from '@mui/material'
-import { useTheme, styled } from '@mui/material/styles'
+import { styled } from '@mui/material/styles'
 
 // API
 import credentialsApi from '@/api/credentials'
@@ -62,14 +61,13 @@ export const AsyncDropdown = ({
     disableClearable = false,
     multiple = false,
     fullWidth = false,
-    emptyCredentialText = ''
+    emptyCredentialText = '',
+    optionText
 }) => {
-    const customization = useSelector((state) => state.customization)
-    const theme = useTheme()
-
     const [open, setOpen] = useState(false)
     const [options, setOptions] = useState([])
     const [loading, setLoading] = useState(false)
+    const textFor = (option) => (optionText ? optionText(option) : option)
     const findMatchingOptions = (options = [], value) => {
         if (multiple) {
             let values = []
@@ -216,6 +214,7 @@ export const AsyncDropdown = ({
                     setOpen(false)
                 }}
                 options={options}
+                {...(optionText ? { getOptionLabel: (option) => (typeof option === 'string' ? option : optionText(option).label) } : {})}
                 value={findMatchingOptions(options, internalValue) || typedValue(internalValue) || getDefaultOptionValue()}
                 onChange={(e, selection) => {
                     if (multiple) {
@@ -252,7 +251,7 @@ export const AsyncDropdown = ({
                                 '& .MuiInputBase-root': {
                                     height: '100%',
                                     '& fieldset': {
-                                        borderColor: theme.palette.grey[900] + 25
+                                        borderColor: 'divider'
                                     }
                                 }
                             }}
@@ -266,7 +265,7 @@ export const AsyncDropdown = ({
                                                     key={option.name}
                                                     component='img'
                                                     src={option.imageSrc}
-                                                    alt={option.label || 'Selected Option'}
+                                                    alt={textFor(option).label || 'Selected Option'}
                                                     sx={{
                                                         width: 32,
                                                         height: 32,
@@ -289,7 +288,11 @@ export const AsyncDropdown = ({
                         />
                     )
 
-                    const descriptions = selectedOptionDescriptions(options, internalValue, multiple)
+                    const descriptions = selectedOptionDescriptions(
+                        optionText ? options.map((option) => ({ ...option, ...optionText(option) })) : options,
+                        internalValue,
+                        multiple
+                    )
                     const field = (
                         <>
                             {textField}
@@ -322,28 +325,29 @@ export const AsyncDropdown = ({
                 noOptionsText={
                     credentialNames.length ? 'No credentials yet. Create one under Credentials, then choose it here.' : 'No options'
                 }
-                renderOption={(props, option) => (
-                    <Box component='li' {...props} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                        {option.imageSrc && (
-                            <img
-                                src={option.imageSrc}
-                                alt={option.description}
-                                style={{
-                                    width: 30,
-                                    height: 30,
-                                    padding: 1,
-                                    borderRadius: '50%'
-                                }}
-                            />
-                        )}
-                        <div style={{ display: 'flex', flexDirection: 'column' }}>
-                            <Typography variant='h5'>{option.label}</Typography>
-                            {option.description && (
-                                <Typography sx={{ color: customization.isDarkMode ? '#9e9e9e' : '' }}>{option.description}</Typography>
+                renderOption={(props, option) => {
+                    const text = textFor(option)
+                    return (
+                        <Box component='li' {...props} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                            {option.imageSrc && (
+                                <img
+                                    src={option.imageSrc}
+                                    alt={text.description}
+                                    style={{
+                                        width: 30,
+                                        height: 30,
+                                        padding: 1,
+                                        borderRadius: '50%'
+                                    }}
+                                />
                             )}
-                        </div>
-                    </Box>
-                )}
+                            <div style={{ display: 'flex', flexDirection: 'column' }}>
+                                <Typography variant='h5'>{text.label}</Typography>
+                                {text.description && <Typography color='text.secondary'>{text.description}</Typography>}
+                            </div>
+                        </Box>
+                    )
+                }}
             />
             {!loading &&
                 messages.length === 0 &&
@@ -371,5 +375,6 @@ AsyncDropdown.propTypes = {
     isCreateNewOption: PropTypes.bool,
     multiple: PropTypes.bool,
     fullWidth: PropTypes.bool,
-    emptyCredentialText: PropTypes.string
+    emptyCredentialText: PropTypes.string,
+    optionText: PropTypes.func
 }

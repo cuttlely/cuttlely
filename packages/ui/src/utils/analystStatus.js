@@ -100,6 +100,44 @@ export function useAnalystMode(nodeData, enabled = true) {
     return { ...state, retry }
 }
 
+// Raw model-facing descriptions are requested only while their disclosure is open.
+export function useToolInstructions(nodeData, open) {
+    const credential = credentialOf(nodeData)
+    const inputs = JSON.stringify(nodeData?.inputs || {})
+    const [state, setState] = useState({ instructions: [], loading: false, error: '' })
+    useEffect(() => {
+        if (!open || nodeData?.name !== POSTGRES_NODE) {
+            setState({ instructions: [], loading: false, error: '' })
+            return undefined
+        }
+        let live = true
+        const controller = new AbortController()
+        setState({ instructions: [], loading: true, error: '' })
+        nodesApi
+            .executeNodeLoadMethod(
+                POSTGRES_NODE,
+                { ...nodeData, loadMethod: 'listActions', credential },
+                {
+                    headers: { 'x-request-from': 'internal', 'Content-type': 'application/json' },
+                    withCredentials: true,
+                    signal: controller.signal
+                }
+            )
+            .then((response) => {
+                if (live) setState({ instructions: Array.isArray(response?.data) ? response.data : [], loading: false, error: '' })
+            })
+            .catch(() => {
+                if (live) setState({ instructions: [], loading: false, error: 'Could not load model instructions.' })
+            })
+        return () => {
+            live = false
+            controller.abort()
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [open, credential, inputs, nodeData?.name])
+    return state
+}
+
 // True when a specialist reads only Postgres tools with no credential and the server has neither a Postgres
 // URL nor analyst storage turned on. Unknown answers leave it false, so no note appears on a guess.
 export function useAnalystOff(nodeId, nodes, edges) {
@@ -149,4 +187,16 @@ export const MODE_TEXT = {
         badge: 'Not connected.',
         detail: 'Choose a database connection below. This server has no default database for it.'
     }
+}
+
+export function modeDetail(mode, data) {
+    if (mode === 'sandbox') {
+        return 'This is not your Postgres database. No database connection is set, so queries run in a practice store on this server (SQLite unless an admin set it up on Postgres). The agent can create and change tables there. To use your own database, choose a Database connection below.'
+    }
+    if (mode === 'readonly') {
+        return credentialOf(data)
+            ? "Queries read the configured Postgres database and never change it. A connection is chosen below; it is used when it holds a Postgres URL, otherwise the server's own database setting (CUTTLELY_POSTGRES_URL) is used."
+            : 'Queries read the configured Postgres database and never change it. No connection is chosen on this card, so this is the database the server is set up with (CUTTLELY_POSTGRES_URL). Choose a Database connection below to use a different one.'
+    }
+    return MODE_TEXT[mode]?.detail || ''
 }
