@@ -1,6 +1,12 @@
 #!/usr/bin/env node
 
 const { directPostgres, launch } = require('./coordinator-supervisor.cjs')
+// The direct supervisor's IPC channel closes even if it cannot forward a stop signal.
+if (process.env.CUTTLELY_COORDINATOR_SUPERVISED === '1' && process.channel) {
+    process.once('disconnect', () => process.exit(1))
+    process.channel.unref()
+}
+
 if (directPostgres()) {
     launch(process.execPath, [...process.execArgv, ...process.argv.slice(1)], { direct: true })
 } else if (!require('./ensure-sqlite.cjs').ensureSqliteFlag()) {

@@ -2,6 +2,7 @@
 // or 76 (could not start with changed server settings).
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -189,6 +190,60 @@ for (const command of ['start', 'worker']) {
         })
         assert.equal(result.status, 19, result.stderr)
         assert.deepEqual(events(), [command + '-first', '2000', 'probe', command + '-1'])
+    })
+}
+
+for (const action of ['SIGTERM', 'SIGINT', 'Ctrl-C', 'SIGHUP', 'SIGQUIT', 'SIGKILL']) {
+    const signal = action === 'Ctrl-C' ? 'SIGINT' : action
+    const outcome = signal === 'SIGKILL' ? 'stops when the supervisor dies' : 'receives ' + action + ' once without restarting'
+    test('direct PostgreSQL child ' + outcome, { skip: process.platform === 'win32' }, async (t) => {
+        const { server, env, events } = recoveryFixture(t, '')
+        delete env.NODE_OPTIONS
+        // Run the real entry point with a stand-in that stays alive until stopped.
+        fs.writeFileSync(
+            path.join(server, 'bin/ensure-sqlite.cjs'),
+            `
+            exports.ensureSqliteFlag = () => {
+                const record = value => require('fs').appendFileSync(process.env.LOG, value + '\\n')
+                for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP', 'SIGQUIT']) {
+                    process.on(signal, () => {
+                        record(signal)
+                        setTimeout(() => process.exit(77), 100)
+                    })
+                }
+                setInterval(() => {}, 1000)
+                record(process.pid)
+                console.log('ready')
+                return true
+            }
+        `
+        )
+        const supervisor = spawn(process.execPath, [path.join(server, 'bin/run'), 'start'], {
+            env: { ...env, DATABASE_TYPE: 'postgres' },
+            detached: true
+        })
+        const timeout = AbortSignal.timeout(5000)
+        try {
+            await once(supervisor.stdout, 'data', { signal: timeout })
+            const closed = once(supervisor, 'close', { signal: timeout })
+            // Ctrl-C goes to the foreground group. The other signals target only the supervisor.
+            if (action === 'Ctrl-C') process.kill(-supervisor.pid, signal)
+            else supervisor.kill(signal)
+            // The inherited stdout pipe cannot close while the serving child is still alive.
+            assert.deepEqual(await closed, signal === 'SIGKILL' ? [null, signal] : [77, null])
+            assert.deepEqual(events().slice(1), signal === 'SIGKILL' ? [] : [signal])
+        } finally {
+            supervisor.kill('SIGKILL')
+            if (!supervisor.stdout.destroyed && fs.existsSync(env.LOG)) {
+                const pid = Number(events()[0])
+                assert.ok(pid > 1)
+                try {
+                    process.kill(pid, 'SIGKILL')
+                } catch (error) {
+                    if (error.code !== 'ESRCH') throw error
+                }
+            }
+        }
     })
 }
 

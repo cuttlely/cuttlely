@@ -40,8 +40,9 @@ async function supervise(command, args, { recovering = false, direct = false } =
         stop.abort()
         child?.kill(signal)
     }
-    process.on('SIGTERM', forward)
-    process.on('SIGINT', forward)
+    const signals = ['SIGTERM', 'SIGINT']
+    if (direct && process.platform !== 'win32') signals.push('SIGHUP', 'SIGQUIT')
+    for (const signal of signals) process.on(signal, forward)
 
     const env = { ...process.env, CUTTLELY_COORDINATOR_SUPERVISED: '1' }
     delete env.CUTTLELY_COORDINATOR_RECOVERY
@@ -91,7 +92,7 @@ async function supervise(command, args, { recovering = false, direct = false } =
                 env: recovering ? { ...env, ...replacement } : env,
                 // A terminal signal should be forwarded once, without a second delivery to the foreground group.
                 detached: direct && process.platform !== 'win32',
-                stdio: 'inherit'
+                stdio: direct ? ['inherit', 'inherit', 'inherit', 'ipc'] : 'inherit'
             })
             if (signal) return 128 + os.constants.signals[signal]
             if (code !== 77 || stop.signal.aborted) return code
@@ -108,8 +109,7 @@ async function supervise(command, args, { recovering = false, direct = false } =
         return 0
     } finally {
         if (directory) fs.rmSync(directory, { recursive: true, force: true })
-        process.off('SIGTERM', forward)
-        process.off('SIGINT', forward)
+        for (const signal of signals) process.off(signal, forward)
     }
 }
 
