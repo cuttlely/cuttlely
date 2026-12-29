@@ -206,9 +206,47 @@ it('Agentflow sizing ignores empty built-in tool lists and allows space for visi
     expect(newNodeSize(configured, { isAgentflow: true }).height).toBe(136)
 })
 
-it('sizes sticky notes and Iteration cards for the shapes they are drawn in', () => {
-    expect(newNodeSize({ type: 'StickyNote', name: 'stickyNote' })).toEqual({ width: 180, height: 140 })
-    expect(newNodeSize({ type: 'StickyNote', name: 'stickyNoteAgentflow' }, { isAgentflow: true })).toEqual({ width: 180, height: 140 })
+it.each([{ name: 'stickyNote' }, { type: 'StickyNote' }, { type: 'StickyNote', name: 'stickyNote' }])(
+    'sizes empty classic sticky notes at their drawn size: %j',
+    (data) => {
+        expect(newNodeSize(data)).toEqual({ width: 300, height: 42 })
+        expect(newNodeSize(data, { look: 'panel' })).toEqual({ width: 300, height: 42 })
+    }
+)
+
+it.each(['classic', 'panel'])('uses the drawn size of an empty Agentflow sticky note in the %s look', (look) => {
+    const size = newNodeSize({ type: 'StickyNote', name: 'stickyNoteAgentflow' }, { look })
+    const existing = { id: 'right', position: { x: 315, y: 120 }, width: 260, height: 80 }
+    const left = { x: 100, y: 120 }
+    const above = { x: 315, y: 30 }
+    const drawnSize = { width: 230, height: 62 }
+
+    expect(size).toEqual(drawnSize)
+    expect(freeSpot(above, size, [existing])).toBe(above)
+    const position = freeSpot(left, size, [existing])
+    expect(position).not.toEqual(left)
+    expect(intersects({ position, size: drawnSize }, { position: existing.position, size: { width: 260, height: 80 } })).toBe(false)
+})
+
+it.each(['classic', 'panel'])('moves a classic sticky note dropped to the left of an overlapping card in the %s look', (look) => {
+    const origin = { x: 100, y: 100 }
+    const existing = { id: 'right', position: { x: 350, y: 100 }, width: 300, height: 200 }
+    const note = {
+        name: 'stickyNote',
+        type: 'StickyNote',
+        baseClasses: ['StickyNote'],
+        inputs: [{ name: 'note', type: 'string', rows: 1, optional: true }]
+    }
+    const drawnSize = { width: 300, height: 42 }
+    const obstacle = { position: existing.position, size: { width: existing.width, height: existing.height } }
+    expect(intersects({ position: origin, size: drawnSize }, obstacle)).toBe(true)
+
+    const placed = placeNewNode(note, 'note_0', origin, [existing], { look })
+    expect(placed.position).not.toEqual(origin)
+    expect(intersects({ position: placed.position, size: drawnSize }, obstacle)).toBe(false)
+})
+
+it('sizes Iteration cards for the shapes they are drawn in', () => {
     expect(newNodeSize({ type: 'Iteration', name: 'iterationAgentflow' }, { isAgentflow: true })).toEqual({ width: 300, height: 250 })
     const origin = { x: 100, y: 100 }
     const existing = [{ id: 'below', position: { x: 100, y: 420 }, width: 260, height: 140 }]

@@ -5,8 +5,12 @@ import { compactCardHeight } from './buildWithAI'
 
 // Agentflow cards show a title, model badges and tool rows; their settings live in a dialog in both looks.
 export function newNodeSize(data, { look = 'classic', isAgentflow = false } = {}) {
-    if (data?.type === 'StickyNote' || data?.name === 'stickyNote' || data?.name === 'stickyNoteAgentflow') {
-        return { width: 180, height: 140 }
+    // An empty Agentflow note uses the textarea's intrinsic width plus card padding.
+    if (data?.name === 'stickyNoteAgentflow') {
+        return { width: 230, height: 62 }
+    }
+    if (data?.type === 'StickyNote' || data?.name === 'stickyNote') {
+        return { width: 300, height: 42 }
     }
     if (data?.type === 'Iteration' || data?.name === 'iterationAgentflow') {
         return { width: 300, height: 250 }
