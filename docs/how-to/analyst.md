@@ -11,7 +11,7 @@ Open an [agent team](./harnesses.md) and select **Open Canvas**. Use **Postgres 
     - **Sandbox.** Leave **Database connection** empty to use the isolated analyst store when the server supports it. You can try a question that creates sample rows here.
     - **Read-only database.** Choose a saved PostgreSQL connection, then pick the tables or views under **What it can see**. Use a dedicated read-only login with access to only the reporting data it needs. [Restrict the table list](../reference/analyst.md#pick-the-tables-and-views-the-analyst-sees).
     - **Not connected.** Choose a connection, or ask your administrator whether the sandbox is enabled.
-3. Under **Tools it can use**, check **Query**. New cards start with **Query** selected. Saved cards keep their existing choices.
+3. Under **Tools it can use**, select **Run SQL queries (QUERY)** for a database connection or **Run SQL in the practice store (QUERY)** for a sandbox. New cards start with this action selected. Saved cards keep their existing choices.
 4. Select **Save Harness**, then open **Chat**. With a sandbox, try asking “Create a sample tasks table with three rows, then show only the open tasks.” With a read-only connection, ask a question answerable from one of your selected tables. Use the **Run** card to confirm that the specialist called the tool.
 
 Use [Query Lab](./query-lab.md) to review a specialist’s table list against a live catalog. For storage defaults, guard rules and limits, see the [Analyst nodes reference](../reference/analyst.md). [Developer setup](../reference/analyst.md#developer-setup) covers building from source and starting SQLite locally.
