@@ -4,7 +4,7 @@ jest.mock('react-redux', () => ({
     useSelector: (select) => select({ customization: { isDarkMode: false }, notifier: { notifications: [] } })
 }))
 jest.mock('@/utils/useNotifier', () => () => {})
-jest.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ hasPermission: () => true }) }))
+jest.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ hasPermission: () => true, hasDisplay: () => true }) }))
 jest.mock('@/store/context/ErrorContext', () => ({ useError: () => ({ setError: () => {}, handleError: () => {} }) }))
 jest.mock('@/ui-component/dialog/ConfirmDialog', () => () => null)
 jest.mock('@/views/canvas/CredentialInputHandler', () => () => null)
@@ -27,23 +27,38 @@ jest.mock('@/api/nodes', () => ({
     getNodesByCategory: jest.fn(async () => ({ data: [{ label: 'Test model', name: 'testModel' }] })),
     executeNodeLoadMethod: jest.fn(async () => ({ data: [{ label: 'small', name: 'small' }] }))
 }))
+jest.mock('@/ui-component/grid/Grid', () => ({ Grid: () => null }))
+jest.mock('@/ui-component/editor/CodeEditor', () => ({ CodeEditor: () => null }))
+jest.mock('@/api/tools', () => ({
+    getSpecificTool: jest.fn(),
+    createNewTool: jest.fn(),
+    updateTool: jest.fn(),
+    deleteTool: jest.fn()
+}))
+jest.mock('@/api/marketplaces', () => ({ saveAsCustomTemplate: jest.fn() }))
+jest.mock('@/hooks/useConfirm', () => () => ({ confirm: jest.fn() }))
 
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { ThemeProvider, createTheme } from '@mui/material/styles'
 import CreateEvaluationDialog from './CreateEvaluationDialog'
+import ToolDialog from '../tools/ToolDialog'
+import toolsApi from '@/api/tools'
 
-const theme = createTheme({ palette: { teal: { main: '#0d7377' } } })
+const themeFor = (mode = 'light') => {
+    const theme = createTheme({ palette: { mode } })
+    return createTheme(theme, { palette: { teal: { main: theme.palette.info.main } } })
+}
 
 const nextButton = () => screen.getByRole('button', { name: 'Next' })
 const startButton = () => screen.getByRole('button', { name: 'Start Evaluation' })
 
-function mount() {
+function mount({ mode, onCancel = () => {}, onConfirm = () => {} } = {}) {
     const portal = document.createElement('div')
     portal.id = 'portal'
     document.body.append(portal)
     render(
-        <ThemeProvider theme={theme}>
-            <CreateEvaluationDialog show dialogProps={{ type: 'ADD' }} onCancel={() => {}} onConfirm={() => {}} />
+        <ThemeProvider theme={themeFor(mode)}>
+            <CreateEvaluationDialog show dialogProps={{ type: 'ADD' }} onCancel={onCancel} onConfirm={onConfirm} />
         </ThemeProvider>
     )
 }
@@ -59,16 +74,13 @@ function clearSelection(combobox) {
     fireEvent.click(within(root).getByTitle('Clear'))
 }
 
-beforeEach(() => {
-    mount()
-})
-
 afterEach(() => {
     cleanup()
     document.getElementById('portal')?.remove()
 })
 
 it('keeps Next and Start Evaluation off when a multi-select is cleared to an empty list', async () => {
+    mount()
     fireEvent.change(screen.getByPlaceholderText('Evaluation'), { target: { value: 'Weekly' } })
     const [dataset, flows] = screen.getAllByRole('combobox')
     await choose(dataset, 'Questions')
@@ -94,4 +106,77 @@ it('keeps Next and Start Evaluation off when a multi-select is cleared to an emp
     expect(startButton().disabled).toBe(false)
     clearSelection(evaluators)
     expect(startButton().disabled).toBe(true)
+})
+
+it.each(['light', 'dark'])('Cancel and Close leave the New Evaluation dialog at every step in %s', async (mode) => {
+    const onCancel = jest.fn()
+    const onConfirm = jest.fn()
+    mount({ mode, onCancel, onConfirm })
+
+    function checkExits() {
+        const calls = onCancel.mock.calls.length
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel', exact: true }))
+        expect(onCancel).toHaveBeenCalledTimes(calls + 1)
+        fireEvent.click(screen.getByRole('button', { name: 'Close', exact: true }))
+        expect(onCancel).toHaveBeenCalledTimes(calls + 2)
+        fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape', code: 'Escape', keyCode: 27 })
+        expect(onCancel).toHaveBeenCalledTimes(calls + 3)
+        expect(onConfirm).not.toHaveBeenCalled()
+    }
+
+    checkExits()
+    fireEvent.change(screen.getByPlaceholderText('Evaluation'), { target: { value: 'Weekly' } })
+    const [dataset, flows] = screen.getAllByRole('combobox')
+    await choose(dataset, 'Questions')
+    await choose(flows, 'Support')
+    fireEvent.click(nextButton())
+    await screen.findByRole('button', { name: 'Skip' })
+    checkExits()
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }))
+    await screen.findByText('Grade flows using an LLM')
+    checkExits()
+})
+
+describe('Add New Tool dialog', () => {
+    function showTool(type, mode) {
+        const portal = document.createElement('div')
+        portal.id = 'portal'
+        document.body.append(portal)
+        const onCancel = jest.fn()
+        const onConfirm = jest.fn()
+        const onUseTemplate = jest.fn()
+        render(
+            <ThemeProvider theme={themeFor(mode)}>
+                <ToolDialog
+                    show
+                    dialogProps={{ type, title: type === 'ADD' ? 'Add New Tool' : 'Edit Tool', confirmButtonName: 'Add' }}
+                    onCancel={onCancel}
+                    onConfirm={onConfirm}
+                    onUseTemplate={onUseTemplate}
+                />
+            </ThemeProvider>
+        )
+        return { onCancel, onConfirm, onUseTemplate }
+    }
+
+    beforeEach(() => jest.clearAllMocks())
+
+    function checkExits(type, mode) {
+        const { onCancel, onConfirm, onUseTemplate } = showTool(type, mode)
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel', exact: true }))
+        expect(onCancel).toHaveBeenCalledTimes(1)
+        fireEvent.click(screen.getByRole('button', { name: 'Close', exact: true }))
+        expect(onCancel).toHaveBeenCalledTimes(2)
+        fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape', code: 'Escape', keyCode: 27 })
+        expect(onCancel).toHaveBeenCalledTimes(3)
+        expect(toolsApi.createNewTool).not.toHaveBeenCalled()
+        expect(toolsApi.updateTool).not.toHaveBeenCalled()
+        expect(toolsApi.deleteTool).not.toHaveBeenCalled()
+        expect(onConfirm).not.toHaveBeenCalled()
+        expect(onUseTemplate).not.toHaveBeenCalled()
+    }
+
+    it.each(['light', 'dark'])('Cancel and Close call onCancel in %s', (mode) => checkExits('ADD', mode))
+    it.each(['light', 'dark'])('an Edit Tool dialog has them too in %s', (mode) => checkExits('EDIT', mode))
+    it.each(['IMPORT', 'TEMPLATE'])('keeps exits available for %s', (type) => checkExits(type, 'light'))
 })

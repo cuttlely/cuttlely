@@ -12,6 +12,7 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 -   Self-serve enterprise renewal evaluation runner, synthetic PostgreSQL fixtures and guide with reference contract checks and traceable dashboard evidence.
 -   Capability maturity reference with CI coverage, preview live-check limits and operational practices, linked from Enterprise, Platform, releases and the docs index.
+-   Clearer navigation groups, area descriptions, Help links and next steps for empty pages; separate setup-code instructions; visible starter examples, direct template links and model defaults that use available credentials; Cancel and close controls for tool and evaluation dialogs (#890, #891, #896, #898).
 
 ### Changed
 
