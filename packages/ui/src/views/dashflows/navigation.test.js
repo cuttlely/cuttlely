@@ -12,6 +12,10 @@ jest.mock('@/api/client', () => ({
     default: {
         post: (...args) => mockPost(...args),
         get: async (url) => {
+            if (mockGetOverride) {
+                const override = await mockGetOverride(url)
+                if (override) return override
+            }
             if (url === '/dashflows/renewals/template') return { data: mockLayout }
             if (url === '/dashflows/imported') return { data: mockImported }
             if (url === '/dashflows/sources/Destination') {
@@ -47,6 +51,7 @@ jest.mock('@/api/harnesses', () => ({ __esModule: true, default: {} }))
 jest.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ hasPermission: () => true }) }))
 jest.mock('@/ui-component/markdown/MemoizedReactMarkdown', () => ({ MemoizedReactMarkdown: ({ children }) => children }))
 const mockPost = jest.fn()
+let mockGetOverride = null
 const mockFlow = jest.fn(() => null)
 jest.mock('reactflow', () => ({
     __esModule: true,
@@ -505,9 +510,7 @@ it('downloads a native definition or bound template, keeping the scheduled desti
 
 it.each(['source', 'valueField'])('moving a card keeps its preview and changing %s drops it', async (field) => {
     const { act } = require('@testing-library/react')
-    const client = require('@/api/client').default
-    const get = client.get
-    jest.spyOn(client, 'get').mockImplementation(async (url) =>
+    mockGetOverride = async (url) =>
         url === '/dashflows/sources/Analyst'
             ? {
                   data: {
@@ -524,8 +527,7 @@ it.each(['source', 'valueField'])('moving a card keeps its preview and changing 
                       }))
                   }
               }
-            : get(url)
-    )
+            : null
     let nextId = 0
     Object.defineProperty(window.crypto, 'randomUUID', { value: () => 'preview-' + ++nextId, configurable: true })
     mockFlow.mockImplementation((props) =>
@@ -585,6 +587,7 @@ it.each(['source', 'valueField'])('moving a card keeps its preview and changing 
         expect(props.nodes[0].data.sample).toBeUndefined()
         expect(screen.queryByText(/Draft preview · Save/)).toBeNull()
     } finally {
+        mockGetOverride = null
         mockFlow.mockImplementation(() => null)
     }
 })
