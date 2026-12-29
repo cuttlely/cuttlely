@@ -86,9 +86,13 @@ See [release highlights](../release-highlights.md) for feature changes and [Upgr
 -   [Call a chatflow from Orchestrate](./orchestrate.md). Register a published chatflow as an external agent that a native agent calls.
 -   [Use a chatflow as an Orchestrate toolkit](./orchestrate-mcp.md). Import a flow's MCP endpoint as a remote toolkit.
 
+## New in 2.7.2
+
+See the [2.7.2 release highlights](../release-highlights.md#new-in-272).
+
 ## Previous release highlights
 
-<a id="new-in-272"></a>[2.7.2](../release-highlights.md#new-in-272) · <a id="new-in-271"></a>[2.7.1](../release-highlights.md#new-in-271) · <a id="new-in-270"></a>[2.7.0](../release-highlights.md#new-in-270) · <a id="new-in-260"></a>[2.6.0](../release-highlights.md#new-in-260) · <a id="new-in-257"></a>[2.5.7](../release-highlights.md#new-in-257) · <a id="new-in-256"></a>[2.5.6](../release-highlights.md#new-in-256) · <a id="new-in-255"></a>[2.5.5](../release-highlights.md#new-in-255) · <a id="new-in-254"></a>[2.5.4](../release-highlights.md#new-in-254) · <a id="new-in-253"></a>[2.5.3](../release-highlights.md#new-in-253) · <a id="new-in-252"></a>[2.5.2](../release-highlights.md#new-in-252)
+<a id="new-in-271"></a>[2.7.1](../release-highlights.md#new-in-271) · <a id="new-in-270"></a>[2.7.0](../release-highlights.md#new-in-270) · <a id="new-in-260"></a>[2.6.0](../release-highlights.md#new-in-260) · <a id="new-in-257"></a>[2.5.7](../release-highlights.md#new-in-257) · <a id="new-in-256"></a>[2.5.6](../release-highlights.md#new-in-256) · <a id="new-in-255"></a>[2.5.5](../release-highlights.md#new-in-255) · <a id="new-in-254"></a>[2.5.4](../release-highlights.md#new-in-254) · <a id="new-in-253"></a>[2.5.3](../release-highlights.md#new-in-253) · <a id="new-in-252"></a>[2.5.2](../release-highlights.md#new-in-252)
 
 <a id="new-in-251"></a>[2.5.1](../release-highlights.md#new-in-251) · <a id="new-in-250"></a>[2.5.0](../release-highlights.md#new-in-250) · <a id="new-in-240"></a>[2.4.0](../release-highlights.md#new-in-240) · <a id="new-in-231"></a>[2.3.1](../release-highlights.md#new-in-231) · <a id="new-in-230"></a>[2.3.0](../release-highlights.md#new-in-230) · <a id="new-in-221"></a>[2.2.1](../release-highlights.md#new-in-221) · <a id="new-in-220"></a>[2.2.0](../release-highlights.md#new-in-220) · <a id="new-in-215"></a>[2.1.5](../release-highlights.md#new-in-215) · <a id="new-in-214"></a>[2.1.4](../release-highlights.md#new-in-214) · <a id="new-in-213"></a>[2.1.3](../release-highlights.md#new-in-213)
 

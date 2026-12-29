@@ -8,7 +8,7 @@ Open **Build → Harness · Agent Team** in Classic or **Studio → Harness · A
 
 1. On **Canvas**, connect a database node with a dedicated read-only credential to a **Harness Specialist**. If the team is new, save it before opening Query Lab.
 2. Select **Set up Query Lab**, or open **Settings → Configuration → Advanced → Query Lab**. Turn on **Enable Query Lab** and choose **Enable without AI**. You can browse and choose tables without sending anything to a model.
-3. Close settings and select **Query Lab** beside **Canvas**. Select **Refresh** to load the catalog if needed. [Choose an assistant or connect another source](../reference/query-lab.md#opt-in-requirements) for other setup options.
+3. Close settings and select **Query Lab** beside **Canvas**. Select the database in the left panel, then select **Refresh** to reload the catalog if needed. [Choose an assistant or connect another source](../reference/query-lab.md#opt-in-requirements) for other setup options.
 
 ## Mapping relations per specialist
 
