@@ -644,6 +644,15 @@ describe('template change note lists', () => {
         expect(note.match(/Save to keep it\./g)).toHaveLength(1)
     })
 
+    it('groups the provider switches before the model update in Agents Handoff with only an Anthropic key', () => {
+        const { note } = templateForUse(agentflow('Agents Handoff'), 'AgentflowV2', catalog(), [
+            { id: 'key-anthropic', credentialName: 'anthropicApi' }
+        ])
+        expect(note).toBe(
+            'This template now uses Anthropic Claude (claude-haiku-4-5) with your key instead of OpenAI (gpt-4o-mini), Google Gemini (gemini-2.0-flash) and Groq (llama-3.2-3b-preview), and claude-haiku-4-5 instead of claude-3-7-sonnet-latest. Save to keep it.'
+        )
+    })
+
     it.each([
         ['with your key', [openAI]],
         ['with a key you pick on the card', [openAI, { ...openAI, id: 'another-openai-key' }]]
@@ -660,7 +669,7 @@ describe('template change note lists', () => {
         }
         const { note } = templateForUse(flow, 'AgentflowV2', specs, keys)
         expect(note).toBe(
-            `This template now uses ChatOpenAI (gpt-4.1-mini) ${keyText} instead of ChatAnthropic (claude-3-7-sonnet-latest) and gpt-4.1-mini instead of gpt-3.5-turbo. Save to keep it.`
+            `This template now uses ChatOpenAI (gpt-4.1-mini) ${keyText} instead of ChatAnthropic (claude-3-7-sonnet-latest), and gpt-4.1-mini instead of gpt-3.5-turbo. Save to keep it.`
         )
         expect(note.match(/This template now uses/g)).toHaveLength(1)
         expect(note.match(/Save to keep it\./g)).toHaveLength(1)
@@ -680,7 +689,7 @@ describe('template change note lists', () => {
             { id: 'key-gemini', credentialName: 'googleGenerativeAI' }
         ])
         expect(note).toBe(
-            'This template now uses Google Gemini (gemini-2.5-flash) with your key instead of Anthropic Claude (claude-sonnet-4-0), gemini-2.5-flash instead of gemini-2.5-flash-preview-05-20 and gemini-2.5-flash instead of gemini-2.0-flash-lite. Save to keep it.'
+            'This template now uses Google Gemini (gemini-2.5-flash) with your key instead of Anthropic Claude (claude-sonnet-4-0), and gemini-2.5-flash instead of gemini-2.5-flash-preview-05-20 and gemini-2.5-flash instead of gemini-2.0-flash-lite. Save to keep it.'
         )
     })
 })

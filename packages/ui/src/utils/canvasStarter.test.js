@@ -3,6 +3,7 @@ import {
     canvasStarterKey,
     CANVAS_STARTER_EVENT,
     fixedNodeSize,
+    isPendingDrop,
     isStarterDismissed,
     placeCanvasNode,
     placeMeasuredDrops,
@@ -34,11 +35,10 @@ const intersects = (a, b) =>
 
 it('initializes harness inputs before measuring a new card', () => {
     const origin = { x: 147, y: 93 }
-    const pendingPositions = new WeakSet()
-    const { data, position, style } = placeNewNode(catalogEntry(), 'pg_0', origin, [], { isHarness: true, pendingPositions })
+    const card = placeNewNode(catalogEntry(), 'pg_0', origin, [], { isHarness: true })
+    const { data, position } = card
     expect(position).toBe(origin)
-    expect(pendingPositions.has(position)).toBe(true)
-    expect(style).toEqual({ visibility: 'hidden' })
+    expect(isPendingDrop(card)).toBe(true)
     expect(data.inputParams).toHaveLength(4)
     expect(data.inputAnchors).toHaveLength(1)
     expect(data.inputAnchors[0].id).toBe('pg_0-input-attached-Tool')
@@ -46,6 +46,20 @@ it('initializes harness inputs before measuring a new card', () => {
     expect(data.inputs.allowDashflowDatasets).toBe(false)
     expect(data.id).toBe('pg_0')
     expect(data.name).toBe('postgreSQLMCP')
+})
+
+it('places two Postgres cards dropped at the same point without overlap', () => {
+    const origin = { x: 147, y: 93 }
+    const size = { width: 260, height: 138 }
+    const options = { isHarness: true }
+    const firstDrop = placeNewNode(catalogEntry(), 'pg_0', origin, [], options)
+    const [first] = placeMeasuredDrops([{ id: 'pg_0', ...firstDrop, ...size }])
+    const secondDrop = placeNewNode(catalogEntry(), 'pg_1', { ...origin }, [first], options)
+    const [, second] = placeMeasuredDrops([first, { id: 'pg_1', ...secondDrop, ...size }])
+
+    expect(first.position).toEqual(origin)
+    expect(second.position).toEqual({ x: origin.x + size.width + 24, y: origin.y })
+    expect(intersects({ position: first.position, size }, { position: second.position, size })).toBe(false)
 })
 
 describe('starter guide steps', () => {
@@ -158,25 +172,23 @@ describe('starter guide preferences', () => {
 
 it.each([
     ['Classic Calculator', { name: 'calculator', type: 'Calculator', baseClasses: ['Tool'], inputs: [] }, { width: 300, height: 164 }, 320],
-    ['compact Postgres (MCP)', catalogEntry(), { width: 260, height: 138 }, 190]
+    ['compact Postgres (MCP)', catalogEntry(), { width: 260, height: 138 }, 154]
 ])('keeps a free %s drop based on its rendered card dimensions', (_label, entry, size, distance) => {
     const origin = { x: 100, y: 100 }
-    const pendingPositions = new WeakSet()
     const below = { id: 'below', position: { x: origin.x, y: origin.y + distance }, width: 260, height: 200 }
-    const drop = placeNewNode(entry, 'new', origin, [below], { pendingPositions })
-    const [settled] = placeMeasuredDrops([{ id: 'new', ...drop, ...size }, below], pendingPositions)
+    const drop = placeNewNode(entry, 'new', origin, [below])
+    const [settled] = placeMeasuredDrops([{ id: 'new', ...drop, ...size }, below])
 
     expect(settled.position).toEqual(origin)
-    expect(settled.style).toBeUndefined()
+    expect(isPendingDrop(settled)).toBe(false)
 })
 
 it('settles simultaneous drops against fixed cards and earlier measured drops', () => {
     const origin = { x: 100, y: 100 }
-    const pending = new WeakSet()
-    const first = { id: 'first', ...placeCanvasNode({}, origin, [], pending), width: 260, height: 140 }
-    const second = { id: 'second', ...placeCanvasNode({}, { ...origin }, [first], pending), width: 260, height: 140 }
-    const note = { id: 'note', ...placeCanvasNode({ type: 'StickyNote' }, { ...origin }, [first, second], pending), width: 300, height: 42 }
-    const [placedFirst, placedSecond] = placeMeasuredDrops([first, second, note], pending)
+    const first = { id: 'first', ...placeCanvasNode({}, origin, []), width: 260, height: 140 }
+    const second = { id: 'second', ...placeCanvasNode({}, { ...origin }, [first]), width: 260, height: 140 }
+    const note = { id: 'note', ...placeCanvasNode({ type: 'StickyNote' }, { ...origin }, [first, second]), width: 300, height: 42 }
+    const [placedFirst, placedSecond] = placeMeasuredDrops([first, second, note])
 
     expect(note.position).toEqual(origin)
     expect(freeSpot(placedFirst.position, placedFirst, [note])).toBe(placedFirst.position)
@@ -189,21 +201,20 @@ it.each([
     [94, 180, false]
 ])('settles an Agentflow drop after measuring its %sx%s card (fits: %s)', (width, height, fits) => {
     const position = { x: 100, y: 100 }
-    const drop = { id: 'new', position, style: { visibility: 'hidden' } }
     const right = { id: 'right', position: { x: 250, y: 100 }, width: 95, height: 60 }
     const below = { id: 'below', position: { x: 100, y: 215 }, width: 95, height: 60 }
-    const pending = new WeakSet([position])
+    const drop = { id: 'new', ...placeCanvasNode({}, position, [right, below]) }
     const beforeMeasure = [right, below, drop]
-    expect(placeMeasuredDrops(beforeMeasure, pending)).toBe(beforeMeasure)
+    expect(placeMeasuredDrops(beforeMeasure)).toBe(beforeMeasure)
 
-    const settled = placeMeasuredDrops([right, below, { ...drop, width, height }], pending)
+    const settled = placeMeasuredDrops([right, below, { ...drop, width, height }])
     const placed = settled[2]
     expect(settled.slice(0, 2)).toEqual([right, below])
-    expect(placed.style).toBeUndefined()
+    expect(isPendingDrop(placed)).toBe(false)
     if (fits) expect(placed.position).toEqual(position)
     else expect(placed.position).not.toEqual(position)
     expect(freeSpot(placed.position, placed, [right, below])).toBe(placed.position)
-    expect(placeMeasuredDrops(settled, pending)).toBe(settled)
+    expect(placeMeasuredDrops(settled)).toBe(settled)
 })
 
 it.each([{ name: 'stickyNote' }, { type: 'StickyNote' }, { type: 'StickyNote', name: 'stickyNote' }])(
@@ -240,7 +251,7 @@ it('moves a Chatflow sticky note dropped to the left of an overlapping card', ()
     const obstacle = { position: existing.position, size: { width: existing.width, height: existing.height } }
     expect(intersects({ position: origin, size: drawnSize }, obstacle)).toBe(true)
 
-    const placed = placeNewNode(note, 'note_0', origin, [existing], { pendingPositions: new WeakSet() })
+    const placed = placeNewNode(note, 'note_0', origin, [existing])
     expect(placed.position).not.toEqual(origin)
     expect(intersects({ position: placed.position, size: drawnSize }, obstacle)).toBe(false)
 })

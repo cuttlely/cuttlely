@@ -15,45 +15,51 @@ export function fixedNodeSize(data) {
     }
 }
 
-export function placeCanvasNode(data, position, existing, pendingPositions) {
+const pendingDrop = Symbol('pendingDrop')
+export const isPendingDrop = (node) => node[pendingDrop] === true
+
+export function placeCanvasNode(data, position, existing) {
     const size = fixedNodeSize(data)
     if (size) {
         return {
+            ...size,
             position: freeSpot(
                 position,
                 size,
-                existing.filter((node) => !pendingPositions.has(node.position))
+                existing.filter((node) => !isPendingDrop(node))
             )
         }
     }
-    pendingPositions.add(position)
-    // Let React Flow measure the card before showing it at its final position.
-    return { position, style: { visibility: 'hidden' } }
+    // React Flow keeps cards without dimensions hidden. Track placement in memory until the card measures.
+    return { position, [pendingDrop]: true }
 }
 
 // Standard cards size to their content. Settle each drop once its first measurement arrives.
-export function placeMeasuredDrops(nodes, pendingPositions) {
-    const isPending = (node) => pendingPositions.has(node.position)
-    const isMeasuredDrop = (node) => isPending(node) && node.width > 0 && node.height > 0
-    if (!nodes.some(isMeasuredDrop)) return nodes
+export function placeMeasuredDrops(nodes, { estimateMissing = false } = {}) {
+    const ready = (node) => isPendingDrop(node) && (estimateMissing || (node.width > 0 && node.height > 0))
+    if (!nodes?.some(ready)) return nodes
     const placed = [...nodes]
     nodes.forEach((node, index) => {
-        if (!isMeasuredDrop(node)) return
-        const position = freeSpot(
-            node.position,
-            layoutSize(node),
-            placed.filter((other) => !isPending(other))
-        )
-        // A fresh position object marks the drop as settled even when it fit where it landed.
-        placed[index] = { ...node, position: { ...position }, style: undefined }
+        if (!ready(node)) return
+        const size = layoutSize(node)
+        const position =
+            node.parentNode || node.parentId
+                ? node.position
+                : freeSpot(
+                      node.position,
+                      size,
+                      placed.filter((other) => !isPendingDrop(other))
+                  )
+        placed[index] = { ...node, ...size, position }
+        delete placed[index][pendingDrop]
     })
     return placed
 }
 
 // Initialise the private catalog object before measuring the card that will be drawn.
-export function placeNewNode(nodeData, newNodeId, position, existing, { isHarness, pendingPositions }) {
+export function placeNewNode(nodeData, newNodeId, position, existing, { isHarness } = {}) {
     const data = withNewNodeDefaults(initNode(nodeData, newNodeId), isHarness)
-    return { data, ...placeCanvasNode(data, position, existing, pendingPositions) }
+    return { data, ...placeCanvasNode(data, position, existing) }
 }
 
 export function starterSteps(kind, nodes = [], edges = [], saved = false) {

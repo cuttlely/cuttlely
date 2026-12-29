@@ -69,15 +69,15 @@ export function freeSpot(position, size, nodes, gap = 24) {
     const obstacles = asArray(nodes)
         .filter((node) => node && !node.parentNode && !node.parentId)
         .map((node) => ({ ...pointOf(node), ...layoutSize(node) }))
-    const free = (point) =>
+    const free = (point, clearance = gap) =>
         obstacles.every(
             (box) =>
-                point.x + size.width + gap <= box.x ||
-                point.x >= box.x + box.width + gap ||
-                point.y + size.height + gap <= box.y ||
-                point.y >= box.y + box.height + gap
+                point.x + size.width + clearance <= box.x ||
+                point.x >= box.x + box.width + clearance ||
+                point.y + size.height + clearance <= box.y ||
+                point.y >= box.y + box.height + clearance
         )
-    if (free(position)) return position
+    if (free(position, 0)) return position
     const directions = [
         [1, 0],
         [0, 1],

@@ -263,12 +263,13 @@ export const templateKeyNote = (changed = [], updated = []) => {
         }
         const destinations = [...groups.values()]
         if (updates.length) {
-            const switches = destinations.flatMap(({ target, key, sources }) =>
-                [...sources.keys()].map(
-                    (source) => `${target} ${key === 'with your key' ? key : 'with a key you pick on the card'} instead of ${source}`
-                )
+            const switches = destinations.map(
+                ({ target, key, sources }) =>
+                    `${target} ${key === 'with your key' ? key : 'with a key you pick on the card'} instead of ${joinChanges([
+                        ...sources.keys()
+                    ])}`
             )
-            return `This template now uses ${joinChanges([...switches, ...updates])}. Save to keep it.`
+            return `This template now uses ${joinChanges(switches)}, and ${joinChanges(updates)}. Save to keep it.`
         }
         const singleChange = destinations.length === 1 && destinations[0].sources.size === 1
         const parts = destinations.map(({ target, key, sources }) => {

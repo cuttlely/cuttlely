@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useCallback, useContext, lazy, Suspense } from 'react'
-import ReactFlow, { addEdge, Controls, Background, ReactFlowProvider, useNodesState, useEdgesState } from 'reactflow'
+import ReactFlow, { addEdge, Controls, Background, ReactFlowProvider, useEdgesState } from 'reactflow'
 import 'reactflow/dist/style.css'
 
 import { useDispatch, useSelector, useStore } from 'react-redux'
@@ -25,7 +25,8 @@ import StickyNote from './StickyNote'
 import TidyLayoutButton from './TidyLayoutButton'
 import CanvasHeader from './CanvasHeader'
 import CanvasStarterChecklist from './CanvasStarterChecklist'
-import { placeMeasuredDrops, placeNewNode } from '@/utils/canvasStarter'
+import { placeNewNode } from '@/utils/canvasStarter'
+import useCanvasDropPlacement from '@/hooks/useCanvasDropPlacement'
 import { detachManagedPostgresNode, isHarnessSpecialistNode, parseQueryLabSettings, queryLabVisible } from './queryLab/model'
 import { queryLabMissingReason, queryLabRequestedFromSearch } from './queryLab/copy'
 import UnsavedSelectionDialog from './queryLab/UnsavedSelectionDialog'
@@ -261,8 +262,7 @@ const Canvas = () => {
 
     // ==============================|| ReactFlow ||============================== //
 
-    const [nodes, setNodes, onNodesChange] = useNodesState()
-    const pendingDropPositions = useRef(new WeakSet())
+    const [nodes, setNodes, applyNodesChange] = useCanvasDropPlacement()
     const [edges, setEdges, onEdgesChange] = useEdgesState()
     const queryLabSpecialistCount = useMemo(() => (Array.isArray(nodes) ? nodes.filter(isHarnessSpecialistNode).length : 0), [nodes])
     bindCanvasState(setNodes, setEdges)
@@ -271,15 +271,6 @@ const Canvas = () => {
     const deleteSelectionRef = useRef(deleteSelection)
     deleteSelectionRef.current = deleteSelection
     const deleteQueue = useMemo(() => createCanvasDeleteQueue((batch) => deleteSelectionRef.current?.(batch)), [])
-    const applyNodesChange = useCallback(
-        (changes) => {
-            onNodesChange(changes)
-            if (changes.some((change) => change.type === 'dimensions')) {
-                setNodes((current) => placeMeasuredDrops(current, pendingDropPositions.current))
-            }
-        },
-        [onNodesChange, setNodes]
-    )
     const handleNodesChange = useCallback(
         (changes) => {
             if (applyingDelete?.current) applyNodesChange(changes)
@@ -985,10 +976,7 @@ const Canvas = () => {
             if (!reactFlowInstance || !nodeData) return
             const existing = reactFlowInstance.getNodes()
             const newNodeId = getUniqueNodeId(nodeData, existing)
-            const placed = placeNewNode(nodeData, newNodeId, position, existing, {
-                isHarness: isHarnessCanvas,
-                pendingPositions: pendingDropPositions.current
-            })
+            const placed = placeNewNode(nodeData, newNodeId, position, existing, { isHarness: isHarnessCanvas })
             const newNode = {
                 id: newNodeId,
                 ...placed,
