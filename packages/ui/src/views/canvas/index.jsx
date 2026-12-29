@@ -1985,6 +1985,7 @@ const Canvas = () => {
                                                     setEdges(nextEdges)
                                                     setDirty()
                                                 }}
+                                                onRestoreClean={() => dispatch({ type: REMOVE_DIRTY })}
                                                 onSaveHarness={() => handleSaveFlow(chatflow?.name || 'untitled-harness')}
                                                 onConnectCredential={(pgNodeId) => {
                                                     setStudioMode('canvas')

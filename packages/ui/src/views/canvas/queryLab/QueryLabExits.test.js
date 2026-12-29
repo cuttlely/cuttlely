@@ -259,7 +259,7 @@ describe('Query Lab narrow suggestion drawer and pending selection edits (issue 
     }
     const tickTable = () => click(byId('ql-select-filtered'))
     const confirmExit = () => click(byId('ql-cancel-confirm'))
-    const beginApplied = async (imperative = false) => {
+    const beginApplied = async (imperative = false, { isDirty = false, editorRevision = 17 } = {}) => {
         const initialNodes = nodes.map((node) =>
             node.id === 'pg_1'
                 ? {
@@ -280,13 +280,20 @@ describe('Query Lab narrow suggestion drawer and pending selection edits (issue 
         const onExit = jest.fn()
         const onPending = jest.fn()
         const ref = createRef()
-        const props = { ref, nodes: initialNodes, onExit, onPendingSelectionEditsChange: onPending }
+        const props = { ref, nodes: initialNodes, onExit, onPendingSelectionEditsChange: onPending, isDirty, editorRevision }
         const onApplyGraphUpdate = jest.fn((graph) => {
             props.nodes = graph.nodes
             props.edges = graph.edges
+            props.isDirty = true
+            props.editorRevision += 1
+            renderWorkbench(props)
+        })
+        const onRestoreClean = jest.fn(() => {
+            props.isDirty = false
             renderWorkbench(props)
         })
         props.onApplyGraphUpdate = onApplyGraphUpdate
+        props.onRestoreClean = onRestoreClean
         renderWorkbench(props)
         await flush()
         await tickTable()
@@ -299,7 +306,7 @@ describe('Query Lab narrow suggestion drawer and pending selection edits (issue 
         }
         expect(onApplyGraphUpdate).toHaveBeenCalledTimes(1)
         expect(byId('ql-applied-needs-save')).not.toBeNull()
-        return { initialNodes, props, onApplyGraphUpdate, onExit, onPending }
+        return { initialNodes, props, onApplyGraphUpdate, onRestoreClean, onExit, onPending }
     }
 
     test('Cancel with no edits exits', async () => {
@@ -382,6 +389,7 @@ describe('Query Lab narrow suggestion drawer and pending selection edits (issue 
                   }
                 : node
         )
+        props.editorRevision += 1
         renderWorkbench(props)
         await flush()
         await click(byId('ql-cancel'))
@@ -410,8 +418,86 @@ describe('Query Lab narrow suggestion drawer and pending selection edits (issue 
         expect(imperative.onExit).toHaveBeenCalledTimes(1)
     })
 
+    describe.each([
+        ['Apply changes', false],
+        ['the leave dialog apply', true]
+    ])('Canvas dirty state after %s then Discard and exit', (_label, imperative) => {
+        test.each([
+            ['a clean Canvas', false, false, false],
+            ['a Canvas already dirty before Apply', true, false, true],
+            ['a Canvas edited after Apply', false, true, true]
+        ])('%s', async (_scenario, initiallyDirty, editAfterApply, expectedDirty) => {
+            const { initialNodes, props, onApplyGraphUpdate, onRestoreClean, onExit } = await beginApplied(imperative, {
+                isDirty: initiallyDirty
+            })
+            expect(props.isDirty).toBe(true)
+            expect(onRestoreClean).not.toHaveBeenCalled()
+            if (editAfterApply) {
+                // SET_DIRTY increments the revision even when the Canvas is already dirty.
+                props.editorRevision += 1
+                renderWorkbench(props)
+                await flush()
+            }
+            onExit.mockImplementation(() => expect(props.isDirty).toBe(expectedDirty))
+            await click(byId('ql-cancel'))
+            await confirmExit()
+            expect(onApplyGraphUpdate).toHaveBeenCalledTimes(2)
+            expect(props.nodes).toEqual(initialNodes)
+            expect(props.isDirty).toBe(expectedDirty)
+            expect(onRestoreClean).toHaveBeenCalledTimes(expectedDirty ? 0 : 1)
+            if (!expectedDirty) {
+                expect(onApplyGraphUpdate.mock.invocationCallOrder[1]).toBeLessThan(onRestoreClean.mock.invocationCallOrder[0])
+                expect(onRestoreClean.mock.invocationCallOrder[0]).toBeLessThan(onExit.mock.invocationCallOrder[0])
+            }
+            expect(onExit).toHaveBeenCalledTimes(1)
+        })
+    })
+
+    test.each([false, true])('multiple applies preserve the first baseline (unrelated edit: %s)', async (unrelatedEdit) => {
+        const { initialNodes, props, onApplyGraphUpdate, onRestoreClean, onExit } = await beginApplied()
+        if (unrelatedEdit) {
+            props.editorRevision += 1
+            renderWorkbench(props)
+            await flush()
+        }
+        await click(byId('ql-clear-filtered'))
+        previewResponse.data.plan.changes[0].after = { relations: [], denyAll: true }
+        // Exercise both entry points in the same rollback session.
+        await act(async () => expect(await props.ref.current.applyPendingSelectionEdits()).toEqual({ ok: true }))
+        await flush()
+        expect(onApplyGraphUpdate).toHaveBeenCalledTimes(2)
+        await click(byId('ql-cancel'))
+        await confirmExit()
+        expect(onApplyGraphUpdate).toHaveBeenCalledTimes(3)
+        expect(props.nodes).toEqual(initialNodes)
+        expect(props.isDirty).toBe(unrelatedEdit)
+        expect(onRestoreClean).toHaveBeenCalledTimes(unrelatedEdit ? 0 : 1)
+        expect(onExit).toHaveBeenCalledTimes(1)
+    })
+
+    test('a new Apply after Save starts a fresh clean rollback session', async () => {
+        const { props, onApplyGraphUpdate, onRestoreClean, onExit } = await beginApplied(false, { isDirty: true })
+        const savedNodes = props.nodes
+        props.isDirty = false
+        renderWorkbench(props)
+        await flush()
+        expect(byId('ql-applied-needs-save')).toBeNull()
+        await click(byId('ql-clear-filtered'))
+        previewResponse.data.plan.changes[0].after = { relations: [], denyAll: true }
+        await click(byId('ql-preview-sync'))
+        await click(byId('ql-apply-mapping-changes'))
+        expect(props.isDirty).toBe(true)
+        await click(byId('ql-cancel'))
+        await confirmExit()
+        expect(onApplyGraphUpdate).toHaveBeenCalledTimes(3)
+        expect(props.nodes).toEqual(savedNodes)
+        expect(props.isDirty).toBe(false)
+        expect(onRestoreClean).toHaveBeenCalledTimes(1)
+        expect(onExit).toHaveBeenCalledTimes(1)
+    })
+
     test('after Save, Cancel exits without a rollback', async () => {
-        const { props, onApplyGraphUpdate, onExit } = await beginApplied()
+        const { props, onApplyGraphUpdate, onRestoreClean, onExit } = await beginApplied()
         renderWorkbench({ ...props, isDirty: true })
         await flush()
         renderWorkbench({ ...props, isDirty: false })
@@ -421,5 +507,6 @@ describe('Query Lab narrow suggestion drawer and pending selection edits (issue 
         expect(onExit).toHaveBeenCalledTimes(1)
         expect(byId('ql-cancel-dialog')).toBeNull()
         expect(onApplyGraphUpdate).toHaveBeenCalledTimes(1)
+        expect(onRestoreClean).not.toHaveBeenCalled()
     })
 })

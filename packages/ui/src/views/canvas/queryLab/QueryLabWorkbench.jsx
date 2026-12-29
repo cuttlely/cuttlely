@@ -57,6 +57,7 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
         focusRequestId = 0,
         visible = true,
         onApplyGraphUpdate,
+        onRestoreClean,
         onSaveHarness,
         onConnectCredential,
         onAddSpecialist,
@@ -75,6 +76,7 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
     const [assistantDrawerOpen, setAssistantDrawerOpen] = useState(false)
     const contractEditorRef = useRef(null)
     const rollbackRef = useRef(null)
+    const rollbackCanvasRef = useRef(null)
     const [cancelDialogOpen, setCancelDialogOpen] = useState(false)
     const [contractDirty, setContractDirty] = useState(false)
 
@@ -94,19 +96,24 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
     })
 
     useEffect(() => {
-        if (!ql.appliedNeedsSave) rollbackRef.current = null
+        if (!ql.appliedNeedsSave) {
+            rollbackRef.current = null
+            rollbackCanvasRef.current = null
+        }
     }, [ql.appliedNeedsSave])
 
     const handleApplyPlan = (plan) => {
         const updated = applyLocalScopePlan(nodes, edges, plan, ql.draftBindings)
+        if (!rollbackRef.current) rollbackCanvasRef.current = { isDirty, editorRevision, applyCount: 0 }
         rollbackRef.current = mergeScopeRollback(rollbackRef.current, scopeRollback(nodes, edges, updated))
+        rollbackCanvasRef.current.applyCount += 1
         onApplyGraphUpdate?.(updated)
         ql.markAppliedCheckpoint(updated.nodes)
     }
 
     // Lets the canvas page save or discard unapplied selection edits when the user leaves with them pending.
     const latest = useRef({})
-    latest.current = { ql, nodes, edges, onApplyGraphUpdate, contractEditorRef }
+    latest.current = { ql, handleApplyPlan, contractEditorRef }
     useImperativeHandle(
         ref,
         () => ({
@@ -144,11 +151,7 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
                             'This mapping needs a Split by scope review. Confirm the split in Query Lab, apply it and save, or discard the edits.'
                     }
                 }
-                const { nodes: currentNodes, edges: currentEdges, ql: current, onApplyGraphUpdate: apply } = latest.current
-                const updated = applyLocalScopePlan(currentNodes, currentEdges, plan, current.draftBindings)
-                rollbackRef.current = mergeScopeRollback(rollbackRef.current, scopeRollback(currentNodes, currentEdges, updated))
-                apply?.(updated)
-                current.markAppliedCheckpoint(updated.nodes)
+                latest.current.handleApplyPlan(plan)
                 return { ok: true }
             }
         }),
@@ -177,9 +180,14 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
             contractEditorRef.current?.discardDraft()
             setContractDirty(false)
             if (rollbackRef.current) {
+                const baseline = rollbackCanvasRef.current
+                // Only the Query Lab applies may have dirtied an initially clean Canvas.
+                const restoreClean = baseline && !baseline.isDirty && editorRevision === baseline.editorRevision + baseline.applyCount
                 onApplyGraphUpdate?.(revertScopeRollback(nodes, edges, rollbackRef.current))
+                if (restoreClean) onRestoreClean?.()
                 ql.clearApplied()
                 rollbackRef.current = null
+                rollbackCanvasRef.current = null
             }
             setCancelDialogOpen(false)
         })
@@ -549,6 +557,7 @@ QueryLabWorkbench.propTypes = {
     focusRequestId: PropTypes.number,
     visible: PropTypes.bool,
     onApplyGraphUpdate: PropTypes.func,
+    onRestoreClean: PropTypes.func,
     onSaveHarness: PropTypes.func,
     onConnectCredential: PropTypes.func,
     onAddSpecialist: PropTypes.func,
