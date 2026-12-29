@@ -1,3 +1,9 @@
+## Start here and task guides
+
+[PR #905](https://github.com/cuttlely/cuttlely/pull/905) addresses [#892](https://github.com/cuttlely/cuttlely/issues/892). [Start here](../../docs/how-to/README.md) leads to short task guides for Agent Teams, Analyst nodes, Query Lab and Dashflows. Detailed setup, behavior and limits are in the matching reference pages. [Release highlights](../../docs/release-highlights.md) carries the former how-to index's release history. Existing guide URLs and legacy anchors lead to links for the moved sections. Query Lab keeps its four walkthroughs.
+
+The task guides use the 2.7.3 interface. The stable launcher still installs 2.7.2. Start here links to the tagged 2.7.2 guides, and the enterprise evaluation lists the controls for both versions.
+
 ## Navigation, starter examples, setup code help and dialog Cancel
 
 This change addresses [#890](https://github.com/cuttlely/cuttlely/issues/890), [#891](https://github.com/cuttlely/cuttlely/issues/891), [#896](https://github.com/cuttlely/cuttlely/issues/896) and [#898](https://github.com/cuttlely/cuttlely/issues/898). The Classic sidebar groups its items under **Build**, **Data & dashboards**, **Test & monitor**, **Connect & secure** and **Admin**, and eight items carry a short caption. Each New UI area shows a plain-English subtitle and a tooltip. The UI switcher is labeled **Use the New UI** and explains both layouts. **Help** with **Docs** and **Tutorials** stays at the bottom of the sidebar in both layouts. The Grasp and Chromata pages show **No agent teams yet** or **No agent team is ready to run yet** with links to create or finish a team. The SQWD **Analyst service** row reads **Tool seen**, **No tool seen** or **No signal yet**, with a plain-English explanation.

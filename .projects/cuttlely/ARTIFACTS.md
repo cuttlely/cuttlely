@@ -23,7 +23,7 @@
 
 -   `packages/ui/src/utils/harnessCard.js` exports `harnessDeleteConfirmed`. `packages/ui/src/utils/harnessCard.test.js` covers an exact match, a different capital letter, surrounding spaces, an internal space, an empty value, a shorter prefix and a missing name.
 -   `packages/ui/src/views/harnesses/index.jsx` is the list dialog. `packages/ui/src/views/harnesses/harnessDelete.test.js` covers the typed name, Enter, cancel, an incomplete canvas, a 403 and a successful reload.
--   `docs/how-to/harnesses.md` and `docs/api.md`. The delete route does not ask for the name. `CHANGELOG.md` records the change under `## [Unreleased]`.
+-   `docs/reference/harnesses.md` and `docs/api.md`. The delete route does not ask for the name. `CHANGELOG.md` records the change under `## [Unreleased]`.
 
 ## Version History
 
@@ -140,7 +140,7 @@
 
 ## Native file authoring
 
--   The 2.0.2 notices in `CHANGELOG.md`, `docs/upgrading.md`, translated READMEs, launcher/widget READMEs and the how-to index cover bundled authoring, standard on-demand deployment defaults and the explicit strict override.
+-   The 2.0.2 notices in `CHANGELOG.md`, `docs/upgrading.md`, translated READMEs, launcher/widget READMEs and `docs/release-highlights.md` cover bundled authoring, standard on-demand deployment defaults and the explicit strict override.
 -   `packages/harness/runtime/native-pdf.mjs` and `native-authoring.mjs`: bounded typed authoring tools, current-caller selection, authority rechecks and artifact metadata.
 -   `packages/harness/runtime/managed-files/authored_file.py`: fixed Office, CSV and PNG renderer under the existing file sandbox. PDFs use the packaged ReportLab component.
 -   `packages/harness/runtime/native-file-blocks.mjs` and `native-file-schema.test.mjs`: complete nested array schemas for function-calling providers, with JSON block examples and contract checks for new authoring and existing published PDFs.
@@ -453,9 +453,9 @@ Where things live. Merged work is in `git log` and the closed pull requests (`gh
 
 Pinned query runtime helpers live in `packages/harness/runtime/pinned-query.mjs`. The compiler emits typed run and NULL check texts together and validates their parameter spans. Bound URL queries require `readOnlySql: true`; paging retains the original binds, check text and pin identity. Unit coverage is in `packages/harness/runtime/pinned-query.test.mjs`; `scripts/analyst-pinned.test.mjs` exercises the PostgreSQL path and the test-only BEGIN ATOMIC equivalence oracle in the analyst-postgres matrix (14–18).
 
-Analyst tool status: `packages/harness/runtime/analyst-mcp-status.mjs` records query and pinned query offers in `analyst-mcp.json`. `packages/harness/runtime/analyst-mcp-status.test.mjs` and the bridge cases in `packages/harness/check.mjs` cover a later empty or failed list and overlapping lists. `docs/how-to/analyst.md` and `docs/how-to/harnesses.md` describe `X-Cuttlely-Analyst`.
+Analyst tool status: `packages/harness/runtime/analyst-mcp-status.mjs` records query and pinned query offers in `analyst-mcp.json`. `packages/harness/runtime/analyst-mcp-status.test.mjs` and the bridge cases in `packages/harness/check.mjs` cover a later empty or failed list and overlapping lists. `docs/reference/analyst.md` and `docs/reference/harnesses.md` describe `X-Cuttlely-Analyst`.
 
-Analyst storage default and credential rebind: `packages/server/src/settings/apply.ts` (`ensureAnalystDefault`), `scripts/start-cuttlely.sh`, and `scripts/start-local-admin.test.mjs`. Export and import: `packages/ui/src/utils/credentialMarks.js`, `packages/ui/src/utils/credentialRebind.js`, and `packages/ui/src/utils/credentialRebind.test.js`. The guides are `docs/how-to/analyst.md`, `docs/how-to/server-settings.md`, and `docs/how-to/harnesses.md`.
+Analyst storage default and credential rebind: `packages/server/src/settings/apply.ts` (`ensureAnalystDefault`), `scripts/start-cuttlely.sh`, and `scripts/start-local-admin.test.mjs`. Export and import: `packages/ui/src/utils/credentialMarks.js`, `packages/ui/src/utils/credentialRebind.js`, and `packages/ui/src/utils/credentialRebind.test.js`. See `docs/reference/analyst.md`, `docs/how-to/server-settings.md` and `docs/reference/harnesses.md`.
 
 Analyst SQL trace capture: `packages/harness/analyst-capture.mjs` exports `sqlTraceFields` (full SHA-256 over the statement fingerprint normalisation) and retains original statement metadata for cursor pages. `packages/harness/trace.mjs` shapes the browser-safe public fields. SQL previews follow `CUTTLELY_ANALYST_TRACE_PREVIEW`, existing redaction and a 4096-byte UTF-8 cap; hashes remain with previews off. The agent runtime's tool-start events join with gateway metadata before streaming. Targeted regression coverage is in `packages/harness/test/pinned/trace-sql.test.mjs` and `trace-gateway.test.mjs`; `trace-golden.json` records the base trace shape with previews off and on. Run the directory with `node --test packages/harness/test/pinned/` on Node 24. No database is needed for these tests.
 
@@ -496,7 +496,7 @@ Answer table sorting: `packages/chat-widget/src/tables.js` owns the shared row-i
 -   `website/public/media/grasp/` contains five narrated walkthroughs and their English captions. `website/README.md` documents the narration source.
 -   `docs/how-to/dashflows-tutorials.md` walks through a synthetic sales dashboard, AI edits, dataset preparation and evidence drilldown.
 
--   `docs/how-to/dashflows.md`: builder, source contracts, refresh, team publication and operating limits.
+-   `docs/reference/dashflows.md`: builder, source contracts, refresh, team publication and operating limits.
 -   `packages/harness/dashflows.mjs` and its co-located tests: typed materialization and SQLite snapshot storage.
 -   `packages/harness/dashflows-postgres.mjs`, `dashflows-postgres.test.mjs` and `test/dashflows-pg.mjs`: the application-database backend, boot copy/verify, rollback and privilege refusal behind `CUTTLELY_APP_DATABASE_STORES`; `dashflows.test.mjs` runs its store suite on both backends.
 -   `packages/server/src/services/dashflows/` and `routes/dashflows/`: authenticated workspace API and schedule polling.
