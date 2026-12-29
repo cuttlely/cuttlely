@@ -1422,7 +1422,7 @@ export default function VisualStudio(props) {
                         aria-label='Back to Dashflows'
                         title='Back to Dashflows'
                         to={record || published ? '/dashflows?dashboards=1' : '/workspace/grasp'}
-                        reloadWhenPathnameDiffersFrom={record ? url(record.id) : undefined}
+                        reloadWhenPathnameDiffersFrom={record && !published ? url(record.id) : undefined}
                         onClick={confirmExit}
                     >
                         <IconArrowLeft size={19} />

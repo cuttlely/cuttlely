@@ -612,4 +612,63 @@ describe('dashboard templates and Fill this dashboard', () => {
         await flush()
         expect(reads()).toBe(1)
     })
+
+    it('Back link reloads only when a saved draft is still mounted at /dashflows, not on published or routed views', async () => {
+        const saved = { id: 'saved-1', definition: { ...definition, title: 'Saved' } }
+        const renderAt = (path, props) =>
+            render(
+                <MemoryRouter initialEntries={[path]}>
+                    <VisualStudio
+                        initial={saved}
+                        definition={saved.definition}
+                        sources={sources}
+                        dashboards={[saved]}
+                        client={client}
+                        onSave={jest.fn()}
+                        onOpen={jest.fn()}
+                        {...props}
+                    />
+                </MemoryRouter>
+            )
+
+        const viewA = renderAt('/dashflows', { editable: true })
+        await flush()
+        const backA = viewA.getByRole('link', { name: 'Back to Dashflows' })
+        expect(backA.getAttribute('href')).toBe('/dashflows?dashboards=1')
+        const evA = new MouseEvent('click', { bubbles: true, cancelable: true })
+        backA.dispatchEvent(evA)
+        expect(evA.defaultPrevented).toBe(false)
+        viewA.unmount()
+
+        const viewB = renderAt('/dashboards/saved-1', { editable: false, published: true })
+        await flush()
+        const backB = viewB.getByRole('link', { name: 'Back to Dashflows' })
+        const evB = new MouseEvent('click', { bubbles: true, cancelable: true })
+        backB.dispatchEvent(evB)
+        expect(evB.defaultPrevented).toBe(true)
+        viewB.unmount()
+
+        const viewC = renderAt('/dashflows/saved-1', { editable: true })
+        await flush()
+        const backC = viewC.getByRole('link', { name: 'Back to Dashflows' })
+        const evC = new MouseEvent('click', { bubbles: true, cancelable: true })
+        backC.dispatchEvent(evC)
+        expect(evC.defaultPrevented).toBe(true)
+        viewC.unmount()
+    })
+
+    it('switching template boxes swaps an untouched suggestion and preserves user-typed prompt text', async () => {
+        setup()
+        await flush()
+        click('Start Executive KPI overview')
+        const input = screen.getByLabelText('Ask Grasp')
+        expect(input.value).toBe('Show the total for the main measure.')
+
+        fireEvent.click(screen.getByRole('button', { name: 'Chart box: Trend over time' }))
+        expect(input.value).toBe('Show the main measure by month.')
+
+        fireEvent.change(input, { target: { value: 'My custom question' } })
+        fireEvent.click(screen.getByRole('button', { name: 'Chart box: Top contributors' }))
+        expect(input.value).toBe('My custom question')
+    })
 })
