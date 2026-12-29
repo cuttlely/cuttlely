@@ -5,7 +5,9 @@ import {
     registerAppStoreSource,
     sideStoreAdmission,
     storageJobsBlocked,
-    setCoordinatorFailureListener
+    setCoordinatorFailureListener,
+    whenStorageReady,
+    writeStorageJob
 } from './appStoreSource'
 import { isDraining, setStorageJobsStopped } from '../settings/runs'
 import { EventEmitter } from 'events'
@@ -284,4 +286,57 @@ it('latches a transport error from an active query before the socket end event',
     client.emit('end')
     expect(notify).toHaveBeenCalledTimes(1)
     session.release()
+})
+
+it.each(['upgrade', 'rollback'] as const)('defers startup until %s finishes, including after a failed attempt', async (action) => {
+    process.env.DATABASE_TYPE = 'postgres'
+    const { dataSource } = fakeDataSource()
+    const start = jest.fn()
+    const owner = {
+        paused: jest.fn(() => true),
+        jobsPaused: () => false,
+        failure: () => null,
+        close: jest.fn(),
+        transition: jest
+            .fn()
+            .mockRejectedValueOnce(new Error('interrupted'))
+            .mockImplementation(async () => owner.paused.mockReturnValue(false))
+    }
+    try {
+        await registerAppStoreSource(dataSource, console, async () => ({ startStorageUpgrade: async () => owner }))
+        whenStorageReady(start)
+        await expect(changeSideStores(action)).rejects.toMatchObject({ status: 503 })
+        expect(start).not.toHaveBeenCalled()
+        await changeSideStores(action)
+        await changeSideStores('check-stop')
+        expect(start).toHaveBeenCalledTimes(1)
+    } finally {
+        await closeSideStores()
+    }
+})
+
+it('checks the reserved owner on the job transaction after the write and before commit', async () => {
+    process.env.DATABASE_TYPE = 'postgres'
+    const calls: string[] = []
+    const manager = { query: async (sql: string) => calls.push(sql) }
+    const source = {
+        transaction: async (work: any) => {
+            await work(manager)
+            calls.push('commit')
+        }
+    } as any
+    const owner = {
+        validateWriter: async (query: any) => {
+            await query('check')
+            throw new Error('lost')
+        },
+        close: jest.fn()
+    }
+    try {
+        await registerAppStoreSource(source, console, async () => ({ startStorageUpgrade: async () => owner }))
+        await expect(writeStorageJob(source, (db) => db.query('write'))).rejects.toThrow('lost')
+        expect(calls).toEqual(['write', 'check'])
+    } finally {
+        await closeSideStores()
+    }
 })

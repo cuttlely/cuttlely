@@ -1,3 +1,4 @@
+import { writeStorageJob } from './appStoreSource'
 import { storageJobSignal } from '../settings/runs'
 import { Request } from 'express'
 import {
@@ -200,9 +201,10 @@ export const executeUpsert = async ({
         Object.assign(newUpsertHistory, result)
         const upsertHistory = appDataSource.getRepository(UpsertHistory).create(newUpsertHistory)
         storageJobSignal().throwIfAborted()
-        await appDataSource.getRepository(UpsertHistory).save(upsertHistory)
+        await writeStorageJob(appDataSource, (db) => db.getRepository(UpsertHistory).save(upsertHistory))
     }
 
+    storageJobSignal().throwIfAborted()
     await telemetry.sendTelemetry(
         'vector_upserted',
         {

@@ -178,6 +178,7 @@ export function postgresHarnessDdl(scope) {
         ? [
               QUEUE_SCHEMA,
               AGENT_SCHEMA,
+              'ALTER TABLE agent_turns ADD COLUMN IF NOT EXISTS coordinator_pid INTEGER',
               SCHEDULE_SCHEMA,
               HISTORY_SCHEMA,
               'CREATE TABLE IF NOT EXISTS harness_records (entry TEXT PRIMARY KEY, content TEXT NOT NULL)',

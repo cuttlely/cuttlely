@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { fork } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import { once } from 'node:events'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
@@ -386,3 +387,35 @@ for (const restart of [false, true]) {
         }
     )
 }
+
+test(
+    'direct replacement can reclaim its own SQLite Try locks while the live owner stays exclusive',
+    {
+        skip: !process.execve || process.platform !== 'linux'
+    },
+    () => {
+        const lock = JSON.stringify(new URL('./lock.mjs', import.meta.url).href)
+        const live = JSON.stringify(new URL('./try-live.mjs', import.meta.url).href)
+        const script = `
+        import assert from 'node:assert/strict'
+        import { acquireTryProfileTurn, releaseTryProfileTurn } from ${lock}
+        import { noteLiveTry, endLiveTry, tryLockIsLive } from ${live}
+        if (!process.env.PREVIOUS_PID) {
+            await acquireTryProfileTurn('draft')
+            noteLiveTry('draft')
+            assert.equal(tryLockIsLive('draft'), true)
+            await assert.rejects(acquireTryProfileTurn('draft'), {code: 'busy'})
+            process.execve(process.execPath, [process.execPath, ...process.execArgv], {...process.env, PREVIOUS_PID: String(process.pid)})
+        }
+        assert.equal(process.pid, Number(process.env.PREVIOUS_PID))
+        const held = await acquireTryProfileTurn('draft')
+        assert.equal(tryLockIsLive('draft'), false)
+        releaseTryProfileTurn(held)
+        endLiveTry('draft')
+    `
+        execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+            env: { ...process.env, CUTTLELY_DATA_DIR: dir, CUTTLELY_HERMES_HOME: path.join(dir, 'home'), PREVIOUS_PID: '' },
+            timeout: 10000
+        })
+    }
+)

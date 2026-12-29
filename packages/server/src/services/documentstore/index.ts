@@ -1,3 +1,4 @@
+import { writeStorageJob } from '../../utils/appStoreSource'
 import { storageJobSignal } from '../../settings/runs'
 import { Document } from '@langchain/core/documents'
 import {
@@ -830,7 +831,7 @@ const saveProcessingLoader = async (
             entity.loaders = JSON.stringify(existingLoaders)
         }
         storageJobSignal().throwIfAborted()
-        await appDataSource.getRepository(DocumentStore).save(entity)
+        await writeStorageJob(appDataSource, (db) => db.getRepository(DocumentStore).save(entity))
         const newLoaders = JSON.parse(entity.loaders)
         const newLoader = newLoaders.find((ldr: IDocumentStoreLoader) => ldr.id === newDocLoaderId)
         if (!newLoader) {
@@ -1080,7 +1081,7 @@ const _saveChunksToStorage = async (
 
         //step 9: update the entity in the database
         storageJobSignal().throwIfAborted()
-        await appDataSource.getRepository(DocumentStore).save(entity)
+        await writeStorageJob(appDataSource, (db) => db.getRepository(DocumentStore).save(entity))
 
         return
     } catch (error) {
@@ -1251,7 +1252,7 @@ const saveVectorStoreConfig = async (appDataSource: DataSource, data: ICommonObj
             entity.status = DocumentStoreStatus.SYNC
         }
         storageJobSignal().throwIfAborted()
-        await appDataSource.getRepository(DocumentStore).save(entity)
+        await writeStorageJob(appDataSource, (db) => db.getRepository(DocumentStore).save(entity))
         return entity
     } catch (error) {
         throw new AppError(
@@ -1286,7 +1287,7 @@ export const insertIntoVectorStore = async ({
         // Step 2: Mark as UPSERTING before starting the operation
         entity.status = DocumentStoreStatus.UPSERTING
         storageJobSignal().throwIfAborted()
-        await appDataSource.getRepository(DocumentStore).save(entity)
+        await writeStorageJob(appDataSource, (db) => db.getRepository(DocumentStore).save(entity))
 
         // Step 3: Perform the actual vector store upsert
         // Note: Configuration already saved above, worker thread just retrieves and uses it
@@ -1429,9 +1430,10 @@ const _insertIntoVectorStoreWorkerThread = async (
             Object.assign(newUpsertHistory, result)
             const upsertHistoryItem = appDataSource.getRepository(UpsertHistory).create(newUpsertHistory)
             storageJobSignal().throwIfAborted()
-            await appDataSource.getRepository(UpsertHistory).save(upsertHistoryItem)
+            await writeStorageJob(appDataSource, (db) => db.getRepository(UpsertHistory).save(upsertHistoryItem))
         }
 
+        storageJobSignal().throwIfAborted()
         await telemetry.sendTelemetry(
             'vector_upserted',
             {
@@ -1445,7 +1447,7 @@ const _insertIntoVectorStoreWorkerThread = async (
 
         entity.status = DocumentStoreStatus.UPSERTED
         storageJobSignal().throwIfAborted()
-        await appDataSource.getRepository(DocumentStore).save(entity)
+        await writeStorageJob(appDataSource, (db) => db.getRepository(DocumentStore).save(entity))
 
         return indexResult ?? { result: 'Successfully Upserted' }
     } catch (error) {

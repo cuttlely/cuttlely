@@ -41,7 +41,12 @@ function writeLock(name, { create }) {
         if (!create) return
         fs.mkdirSync(dir, { recursive: true })
     } else if (!fs.lstatSync(dir).isDirectory()) return
-    const body = JSON.stringify({ pid: process.pid, startedAt: processStartTicks(process.pid), at: Date.now() })
+    const body = JSON.stringify({
+        pid: process.pid,
+        startedAt: processStartTicks(process.pid),
+        timeOrigin: performance.timeOrigin,
+        at: Date.now()
+    })
     const tmp = `${file}.${process.pid}.tmp`
     fs.writeFileSync(tmp, body)
     fs.renameSync(tmp, file)
@@ -100,6 +105,8 @@ export function tryLockIsLive(name) {
     if (!parsed) return false
     const pid = Number(parsed.pid)
     if (!pidAlive(pid)) return false
+    // execve preserves the PID and kernel start ticks, but starts a new Node runtime.
+    if (pid === process.pid && parsed.timeOrigin && parsed.timeOrigin !== performance.timeOrigin) return false
     const recorded = String(parsed.startedAt || '')
     const current = processStartTicks(pid)
     if (recorded && current) return recorded === current

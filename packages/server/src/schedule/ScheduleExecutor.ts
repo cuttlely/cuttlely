@@ -236,6 +236,7 @@ async function _executeAgentflow(
         const result = await runWithAbortSignal(controller.signal, () =>
             executeAgentFlow({
                 signal: controller,
+                scheduleOccurrenceId: occurrenceId,
                 componentNodes,
                 incomingInput,
                 chatflow,

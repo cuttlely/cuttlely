@@ -15,7 +15,13 @@ import { ChatFlow } from './database/entities/ChatFlow'
 import { getDataSource } from './DataSource'
 import { registerAppCredentialSource } from './utils/credentialSource'
 import { isRecoveryStart } from './utils/coordinatorRecovery'
-import { closeSideStores, reconcileInterruptedSchedules, registerAppStoreSource, sideStoreAdmission } from './utils/appStoreSource'
+import {
+    closeSideStores,
+    reconcileInterruptedSchedules,
+    registerAppStoreSource,
+    sideStoreAdmission,
+    whenStorageReady
+} from './utils/appStoreSource'
 import { initializeSessionGrants } from './utils/sessionOwnership'
 import { initAuthSecrets } from './identity/authSecrets'
 import { applyAuthKitSwitchOnBoot } from './identity/production'
@@ -574,7 +580,7 @@ export async function start(): Promise<void> {
         serverApp?.warmNodes().catch((err) => logger.warn(`[server]: Node warm-up failed: ${err}`))
         harnessesService.startHarnessRuntime()
         if (preparesBundledProfiles()) harnessesService.warmHarnesses()
-        etlService.resumeEtlRuns()
+        whenStorageReady(() => etlService.resumeEtlRuns())
         startHarnessSchedulerIfReady(serverApp?.initError)
         startDashflowScheduler(serverApp?.initError)
         flowVersionsService.startGithubSync()

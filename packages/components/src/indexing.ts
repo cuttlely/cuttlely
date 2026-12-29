@@ -134,6 +134,7 @@ export class _HashedDocument implements HashedDocumentInterface {
 export type CleanupMode = 'full' | 'incremental'
 
 export type IndexOptions = {
+    signal?: AbortSignal
     /**
      * The number of documents to index in one batch.
      */
@@ -256,6 +257,7 @@ interface IndexArgs {
  */
 export async function index(args: IndexArgs): Promise<IndexingResult> {
     const { docsSource, recordManager, vectorStore, options } = args
+    const signal = options?.signal
     const { batchSize = 100, cleanup, sourceIdKey, cleanupBatchSize = 1000, forceUpdate = false, vectorStoreName } = options ?? {}
 
     if (cleanup === 'incremental' && !sourceIdKey) {
@@ -266,6 +268,7 @@ export async function index(args: IndexArgs): Promise<IndexingResult> {
         ;(recordManager as any).namespace = (recordManager as any).namespace + '_' + vectorStoreName
     }
 
+    signal?.throwIfAborted()
     const docs = _isBaseDocumentLoader(docsSource) ? await docsSource.load() : docsSource
 
     const sourceIdAssigner = _getSourceIdAssigner(sourceIdKey ?? null)
@@ -281,6 +284,7 @@ export async function index(args: IndexArgs): Promise<IndexingResult> {
     const batches = _batch<DocumentInterface>(batchSize ?? 100, docs)
 
     for (const batch of batches) {
+        signal?.throwIfAborted()
         const hashedDocs = _deduplicateInOrder(batch.map((doc) => _HashedDocument.fromDocument(doc)))
 
         const sourceIds = hashedDocs.map((doc) => sourceIdAssigner(doc))
@@ -315,11 +319,13 @@ export async function index(args: IndexArgs): Promise<IndexingResult> {
         })
 
         if (docsToUpdate.length > 0) {
+            signal?.throwIfAborted()
             await recordManager.update(docsToUpdate, { timeAtLeast: indexStartDt })
             numSkipped += docsToUpdate.length
         }
 
         if (docsToIndex.length > 0) {
+            signal?.throwIfAborted()
             await vectorStore.addDocuments(docsToIndex, { ids: uids })
             const newDocs = docsToIndex.map((docs) => ({
                 pageContent: docs.pageContent,
@@ -330,6 +336,7 @@ export async function index(args: IndexArgs): Promise<IndexingResult> {
             numUpdated += seenDocs.size
         }
 
+        signal?.throwIfAborted()
         await recordManager.update(
             hashedDocs.map((doc) => ({ uid: doc.uid, docId: doc.metadata.docId as string })),
             { timeAtLeast: indexStartDt, groupIds: sourceIds }
@@ -343,7 +350,9 @@ export async function index(args: IndexArgs): Promise<IndexingResult> {
                 before: indexStartDt,
                 groupIds: sourceIds
             })
+            signal?.throwIfAborted()
             await vectorStore.delete({ ids: uidsToDelete })
+            signal?.throwIfAborted()
             await recordManager.deleteKeys(uidsToDelete)
             numDeleted += uidsToDelete.length
         }
@@ -355,7 +364,9 @@ export async function index(args: IndexArgs): Promise<IndexingResult> {
             limit: cleanupBatchSize
         })
         while (uidsToDelete.length > 0) {
+            signal?.throwIfAborted()
             await vectorStore.delete({ ids: uidsToDelete })
+            signal?.throwIfAborted()
             await recordManager.deleteKeys(uidsToDelete)
             numDeleted += uidsToDelete.length
             uidsToDelete = await recordManager.listKeys({

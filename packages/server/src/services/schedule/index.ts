@@ -1,3 +1,4 @@
+import { writeStorageJob } from '../../utils/appStoreSource'
 import { StatusCodes } from 'http-status-codes'
 import { v4 as uuidv4 } from 'uuid'
 import { DataSource, In } from 'typeorm'
@@ -181,7 +182,9 @@ const updateScheduleAfterRun = async (
     try {
         const lastRunAt = new Date()
         const nextRunAt = computeNextRunAt(cronExpression, timezone, lastRunAt) ?? undefined
-        await appDataSource.getRepository(ScheduleRecord).update({ id: scheduleRecordId }, { lastRunAt, nextRunAt })
+        await writeStorageJob(appDataSource, (db) =>
+            db.getRepository(ScheduleRecord).update({ id: scheduleRecordId }, { lastRunAt, nextRunAt })
+        )
     } catch (error) {
         logger.error(`[ScheduleService]: updateScheduleAfterRun failed for ${scheduleRecordId}: ${getErrorMessage(error)}`)
     }
@@ -307,17 +310,19 @@ const createTriggerLog = async (data: {
     elapsedTimeMs?: number
 }): Promise<ScheduleTriggerLog | null> => {
     try {
-        const repo = data.appDataSource.getRepository(ScheduleTriggerLog)
-        const log = repo.create({
-            id: uuidv4(),
-            ...data
+        return await writeStorageJob(data.appDataSource, async (db) => {
+            const repo = db.getRepository(ScheduleTriggerLog)
+            const log = repo.create({
+                id: uuidv4(),
+                ...data
+            })
+            // A deterministic occurrence id is a dispatch receipt. Never overwrite a previous result.
+            if (data.id) {
+                const inserted = await repo.createQueryBuilder().insert().values(log).orIgnore().returning('id').execute()
+                return inserted.raw.length ? log : null
+            }
+            return await repo.save(log)
         })
-        // A deterministic occurrence id is a dispatch receipt. Never overwrite a previous result.
-        if (data.id) {
-            const inserted = await repo.createQueryBuilder().insert().values(log).orIgnore().returning('id').execute()
-            return inserted.raw.length ? log : null
-        }
-        return await repo.save(log)
     } catch (error) {
         logger.error(`[ScheduleService]: createTriggerLog failed: ${getErrorMessage(error)}`)
         throw error
@@ -330,7 +335,7 @@ const updateTriggerLog = async (
     update: { status: ScheduleTriggerStatus; error?: string; elapsedTimeMs?: number; executionId?: string }
 ): Promise<void> => {
     try {
-        await appDataSource.getRepository(ScheduleTriggerLog).update({ id: logId }, update)
+        await writeStorageJob(appDataSource, (db) => db.getRepository(ScheduleTriggerLog).update({ id: logId }, update))
     } catch (error) {
         logger.error(`[ScheduleService]: updateTriggerLog failed for ${logId}: ${getErrorMessage(error)}`)
     }

@@ -13,7 +13,9 @@ function ensure(db) {
 export function beginAgentTurn(profileName, sessionId, chatId, turnId) {
     immediate((db) => {
         ensure(db)
-        db.prepare('INSERT INTO agent_turns VALUES (?, ?, ?, ?, ?)').run(sessionId, profileName, chatId, turnId, '[]')
+        const values = [sessionId, profileName, chatId, turnId, '[]']
+        if (db.memberPid) db.prepare('INSERT INTO agent_turns VALUES (?, ?, ?, ?, ?, ?)').run(...values, db.memberPid)
+        else db.prepare('INSERT INTO agent_turns VALUES (?, ?, ?, ?, ?)').run(...values)
     })
 }
 

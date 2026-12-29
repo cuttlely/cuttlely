@@ -1,5 +1,5 @@
 import { databaseConnectionLost, retryableDatabaseStartup } from '../startup/databaseHealth'
-import { isDraining, runsInProgress, setStorageJobsStopped } from '../settings/runs'
+import { isDraining, runsInProgress, setStorageJobsStopped, storageJobSignal } from '../settings/runs'
 import { applicationStorageDependencies } from '../settings/storageDependencies'
 import fs from 'fs'
 import { SettingsError } from '../settings/service'
@@ -209,6 +209,7 @@ export async function registerAppStoreSource<FileStore = unknown>(
 
 type CoordinatorFailure = { code: string; message: string }
 type Coordinator = {
+    validateWriter: (query: (sql: string, params: unknown[]) => Promise<any[]>) => Promise<void>
     tryLease: (key: string) => Promise<(() => Promise<void>) | null>
     jobsPaused: () => boolean
     paused: () => boolean
@@ -237,6 +238,31 @@ export const storageCoordinatorFailure = () => coordinator?.failure()
 export const storageJobsBlocked = () =>
     isDraining() || Boolean(coordinator?.failure() || coordinator?.paused() || coordinator?.jobsPaused())
 
+// A job can finish a database write while the reserved session's disconnect event is still pending.
+// Validate on the same transaction immediately before TypeORM commits it.
+export async function writeStorageJob<T>(
+    source: DataSource,
+    write: (db: Pick<DataSource, 'getRepository' | 'query'>) => Promise<T>
+): Promise<T> {
+    const signal = storageJobSignal()
+    signal.throwIfAborted()
+    const owner = coordinator
+    if (!owner) return write(source)
+    return source.transaction(async (manager) => {
+        signal.throwIfAborted()
+        const result = await write(manager)
+        await owner.validateWriter((sql, params) => manager.query(sql, params))
+        signal.throwIfAborted()
+        return result
+    })
+}
+
+let pendingStartup: (() => void) | undefined
+export function whenStorageReady(start: () => void) {
+    if (coordinator?.paused()) pendingStartup = start
+    else if (!storageJobsBlocked()) start()
+}
+
 export async function leaseScheduleOccurrence(id: string) {
     if (!coordinator || storageJobsBlocked()) return null
     return coordinator.tryLease('schedule:' + id)
@@ -245,10 +271,16 @@ export async function leaseScheduleOccurrence(id: string) {
 // Only the new UUIDv5 occurrences use coordinator leases. Leave older rows and other live members alone.
 export async function reconcileInterruptedSchedules(dataSource: DataSource) {
     if (!coordinator || storageJobsBlocked()) return
-    await dataSource.query(`UPDATE schedule_trigger_log
+    await writeStorageJob(dataSource, (db) =>
+        db.query(`WITH interrupted AS (UPDATE schedule_trigger_log
         SET status='FAILED', error='Schedule interrupted. Check external results before retrying.'
         WHERE status='RUNNING' AND substring(id::text, 15, 1)='5'
-        AND pg_try_advisory_xact_lock(hashtextextended('schedule:' || id::text, 517))`)
+        AND pg_try_advisory_xact_lock(hashtextextended('schedule:' || id::text, 517))
+        RETURNING "executionId", "targetId", "workspaceId")
+        UPDATE execution e SET state='TERMINATED', "stoppedDate"=now(), "updatedDate"=now()
+        FROM interrupted i WHERE e.id::text=i."executionId" AND e."agentflowId"::text=i."targetId"
+        AND e."workspaceId"::text=i."workspaceId" AND e.state='INPROGRESS'`)
+    )
 }
 
 export function sideStoreAdmission(req: Request, res: Response, next: NextFunction) {
@@ -284,7 +316,7 @@ export async function changeSideStores(
 ) {
     if (!coordinator) throw new SettingsError(409, 'STORAGE_UPGRADE', 'Storage upgrades require a PostgreSQL application database.')
     try {
-        return await coordinator.transition(action, {
+        const result = await coordinator.transition(action, {
             availableBytes: body?.availableBytes,
             confirm: body?.confirm,
             jobsBusy: () => admitted > 0 || runsInProgress() > 0,
@@ -293,6 +325,12 @@ export async function changeSideStores(
                     throw Object.assign(new Error('Wait for current requests and background runs to finish and retry.'), { status: 409 })
             }
         })
+        if (pendingStartup && !storageJobsBlocked()) {
+            const start = pendingStartup
+            pendingStartup = undefined
+            start()
+        }
+        return result
     } catch (error) {
         const failure = storageCoordinatorFailure()
         if (failure) throw new SettingsError(503, failure.code, failure.message)
@@ -306,6 +344,7 @@ export async function changeSideStores(
     }
 }
 export async function closeSideStores() {
+    pendingStartup = undefined
     await coordinator?.close()
     coordinator = undefined
 }

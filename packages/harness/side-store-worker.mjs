@@ -1,12 +1,17 @@
 // Keeps the synchronous harness queue/session API while PostgreSQL I/O runs on its own thread.
 import { parentPort, workerData } from 'node:worker_threads'
 import { createRequire } from 'node:module'
-import { harnessSchema, queueWakeChannel, registerSideSchema } from './side-store-identity.mjs'
+import { checkMembership, harnessSchema, queueWakeChannel, registerSideSchema } from './side-store-identity.mjs'
 import { claimQueuedJobSql, postgresHarnessDdl, turnLeaseStatements } from './side-store-schema.mjs'
 
 const requireServer = createRequire(new URL('../server/package.json', import.meta.url))
 const { Pool, Client, escapeIdentifier, escapeLiteral } = requireServer('pg')
-const pool = new Pool(workerData)
+const { memberPid, ...config } = workerData
+const pool = new Pool(config)
+async function commit(client) {
+    if (memberPid) await checkMembership(async (sql, params) => (await client.query(sql, params)).rows, memberPid)
+    return client.query('COMMIT')
+}
 pool.on('error', () => {})
 const transactions = new Map()
 const leases = new Map()
@@ -99,7 +104,7 @@ async function adoptPreparedSession(scope, key) {
         }
         await client.query(`ALTER SCHEMA ${escapeIdentifier(state.staging)} RENAME TO ${escapeIdentifier(state.schema)}`)
         await registerSideSchema((sql, params = []) => client.query(sql, params), state.schema)
-        await client.query('COMMIT')
+        await commit(client)
         return true
     } catch {
         discardSession(state)
@@ -150,7 +155,8 @@ async function begin(scope, eventJobId, leaseWrite = false, freshSnapshot = fals
 
 async function finish(client, command) {
     try {
-        await client.query(command)
+        if (command === 'COMMIT') await commit(client)
+        else await client.query(command)
     } catch (error) {
         client.release(true)
         throw error
@@ -275,7 +281,7 @@ async function execute({ scope, op, sql, params, owner, key, payload, usage, dea
                     [key, Buffer.from(payload)]
                 )
             }
-            await client.query('COMMIT')
+            await commit(client)
             client.release()
             return result
         } catch (error) {
@@ -284,7 +290,7 @@ async function execute({ scope, op, sql, params, owner, key, payload, usage, dea
         }
     }
     if (op === 'tryLease') {
-        const client = new Client(workerData)
+        const client = new Client(config)
         client.on('error', () => {})
         try {
             await client.connect()

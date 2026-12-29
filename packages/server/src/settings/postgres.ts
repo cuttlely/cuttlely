@@ -179,7 +179,8 @@ export function initPostgresSettings(dir: string, env: Record<string, string | u
             try {
                 durable = probe.hasDurableSettings()
             } catch (error) {
-                if (!allowOutageHealth || !(error instanceof SettingsStorageError) || !error.retryable) throw error
+                if (!allowOutageHealth) throw error
+                if (Number(env.CUTTLELY_COORDINATOR_RECOVERY) && !(error instanceof SettingsStorageError && error.retryable)) throw error
                 pendingApplicationProbe = true
                 return
             }

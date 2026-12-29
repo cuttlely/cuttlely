@@ -204,27 +204,45 @@ function exercise(queueWorker) {
             const connection = { host, port: Number(process.env.CUTTLELY_TEST_REDIS_PORT) }
             const queue = new Queue(prefix + '-schedule', { connection })
             t.after(async () => {
-                await queue.obliterate({ force: true })
-                await queue.close()
+                try {
+                    await queue.obliterate({ force: true })
+                } finally {
+                    await queue.close()
+                }
             })
             const preload = path.join(dir, 'active-job.cjs')
-            // Keep the real scheduler, worker, Redis locks and database. Stand in for an
-            // external provider which accepted work but never acknowledges cancellation.
+            // Only the provider is synthetic. Exercise the real execution and persistence paths.
+            const provider = path.join(dir, 'provider.cjs')
+            fs.writeFileSync(
+                provider,
+                `
+                exports.nodeClass = class {
+                    async run(_node, _input, { abortController }) {
+                        console.log('fixture dispatched')
+                        abortController.signal.addEventListener('abort', () => console.log('fixture cancelled'), { once: true })
+                        return new Promise(() => {})
+                    }
+                }
+            `
+            )
             fs.writeFileSync(
                 preload,
                 `
                 if (process.argv[2] === 'worker' && require('node:worker_threads').isMainThread) {
                     const { Worker } = require(${JSON.stringify(serverRequire.resolve('bullmq'))})
+                    let installed = false
                     const run = Worker.prototype.run
                     Worker.prototype.run = function () {
                         this.opts.stalledInterval = 500
                         this.opts.lockDuration = 2000
                         this.opts.lockRenewTime = 500
-                        const flow = require(${JSON.stringify(path.join(root, 'packages/server/dist/utils/buildAgentflow.js'))})
-                        flow.executeAgentFlow = async ({ signal }) => {
-                            console.log('fixture dispatched')
-                            signal.signal.addEventListener('abort', () => console.log('fixture cancelled'), { once: true })
-                            return new Promise(() => {})
+                        if (!installed) {
+                            installed = true
+                            const flow = require(${JSON.stringify(path.join(root, 'packages/server/dist/utils/buildAgentflow.js'))})
+                            const execute = flow.executeAgentFlow
+                            flow.executeAgentFlow = args => execute({
+                                ...args, componentNodes: { startAgentflow: { filePath: ${JSON.stringify(provider)} } }
+                            })
                         }
                         return run.call(this)
                     }
@@ -241,9 +259,22 @@ function exercise(queueWorker) {
                 `INSERT INTO workspace (name,"organizationId","createdBy","updatedBy") VALUES ('Test',$1,$2,$2)`,
                 [org, owner]
             )
-            const flow = await insert(`INSERT INTO chat_flow (name,"flowData",type,"workspaceId") VALUES ('Test','{}','AGENTFLOW',$1)`, [
-                workspace
+            const startNode = {
+                id: 'startAgentflow_0',
+                name: 'startAgentflow',
+                label: 'Start',
+                inputs: { startInputType: 'scheduleInput' },
+                inputParams: [],
+                inputAnchors: [],
+                outputAnchors: [],
+                outputs: {}
+            }
+            const canvas = JSON.stringify({ nodes: [{ id: startNode.id, data: startNode }], edges: [] })
+            const flow = await insert(`INSERT INTO chat_flow (name,"flowData",type,"workspaceId") VALUES ('Test',$2,'AGENTFLOW',$1)`, [
+                workspace,
+                canvas
             ])
+            const executions = async () => (await admin.query('SELECT state FROM execution WHERE "agentflowId"=$1', [flow])).rows
             const schedule = (enabled) =>
                 insert(
                     `INSERT INTO schedule_record ("triggerType","targetId","cronExpression","scheduleInputMode","workspaceId",enabled)
@@ -290,6 +321,7 @@ function exercise(queueWorker) {
             const dispatched = await queue.add('active', { scheduleRecordId: active }, { jobId: 'active-occurrence' })
             await until(() => output.includes('fixture dispatched'), 'active scheduled job')
             assert.deepEqual(await history(active), ['RUNNING'])
+            assert.deepEqual(await executions(), [{ state: 'INPROGRESS' }])
             // A different live coordinator still owns this occurrence during reconciliation.
             const live = await schedule(true)
             const { v5 } = serverRequire('uuid')
@@ -326,6 +358,8 @@ function exercise(queueWorker) {
             assert.deepEqual(await history(live), ['RUNNING'])
             assert.deepEqual(await history(active), ['FAILED'])
             assert.deepEqual(await history(pending), ['SKIPPED'])
+            assert.deepEqual(await executions(), [{ state: 'TERMINATED' }])
+            assert.deepEqual((await admin.query('SELECT id FROM chat_message WHERE "chatflowid"=$1', [flow])).rows, [])
             // Re-deliver the same occurrence independently of BullMQ's stall limit.
             await dispatched.retry()
             await until(async () => (await dispatched.getState()) === 'completed', 'duplicate delivery suppressed')
@@ -457,24 +491,54 @@ function exercise(queueWorker) {
         await stop()
         assert.doesNotMatch(output, /Restarting Cuttlely after coordinator/)
         offline = false
+        // Invoke the operator service in this isolated server without exposing a test HTTP route.
+        const resume = path.join(dir, 'resume-storage.cjs')
+        const stores = path.join(root, 'packages/server/dist/utils/appStoreSource.js')
+        fs.writeFileSync(
+            resume,
+            `
+            if (process.argv[2] === 'start' && process.env.CUTTLELY_COORDINATOR_RECOVERY) {
+                process.on('SIGUSR2', async () => {
+                    try {
+                        await require(${JSON.stringify(stores)}).changeSideStores('upgrade')
+                        console.log('Storage resume completed')
+                    } catch (error) {
+                        console.error('Storage resume failed', error.code)
+                    }
+                })
+            }
+        `
+        )
+        env.NODE_OPTIONS = ((env.NODE_OPTIONS || '') + ' --require=' + JSON.stringify(resume)).trim()
         await start()
         // An expired schedule has a deterministic side effect: one skipped trigger and deactivation.
         // The paused replacement must leave it pending until a validated owner can handle it.
         await admin.query(`INSERT INTO schedule_record ("triggerType","targetId","cronExpression","scheduleInputMode","workspaceId","endDate")
             VALUES ('AGENTFLOW','recovery','* * * * * *','none','w','2000-01-01')`)
         const triggers = async () => (await admin.query(`SELECT status FROM schedule_trigger_log WHERE "targetId"='recovery'`)).rows
-        await admin.query(`UPDATE cuttlely_storage.upgrade SET state=jsonb_set(state,'{phase}','"copying"') WHERE id=1`)
+        await admin.query(`UPDATE cuttlely_storage.upgrade SET state=jsonb_set(state,'{phase}','"retiring"') WHERE id=1`)
         await loss()
         await until(async () => (await read('chatflows'))[1].includes('store_moving'), 'maintenance on recovery')
         assert.deepEqual(JSON.parse((await read('ping/storage-upgrade'))[1]), { paused: true })
-        assert.equal((await state()).phase, 'copying')
+        assert.equal((await state()).phase, 'retiring')
         assert.equal((await holders()).length, 1)
         await sleep(2200)
         assert.deepEqual(await triggers(), [])
-        await admin.query('UPDATE cuttlely_storage.upgrade SET state=$1 WHERE id=1', [original])
-        await loss()
+        const pausedPid = serverPid()
+        const pausedMember = await holders()
+        const starts = () => output.match(/\[etl\] scheduler started/g)?.length || 0
+        const before = starts()
+        process.kill(pausedPid, 'SIGUSR2')
+        await until(() => output.includes('Storage resume completed') || output.includes('Storage resume failed'), 'operator resume')
+        assert.ok(!output.includes('Storage resume failed'), 'operator resume must complete')
+        await until(() => starts() === before + 1, 'ETL recovery after the transition')
+        assert.equal((await state()).phase, 'postgres')
+        assert.deepEqual(JSON.parse((await read('ping/storage-upgrade'))[1]), { paused: false })
         await ready()
         await until(async () => (await triggers()).length > 0, 'pending schedule after validated recovery')
+        assert.equal(serverPid(), pausedPid)
+        assert.deepEqual(await holders(), pausedMember)
+        assert.equal(starts(), before + 1)
         await sleep(1200)
         assert.deepEqual(await triggers(), [{ status: 'SKIPPED' }])
         assert.equal((await admin.query(`SELECT enabled FROM schedule_record WHERE "targetId"='recovery'`)).rows[0].enabled, false)
@@ -485,7 +549,7 @@ function exercise(queueWorker) {
         assert.equal(child.exitCode, 1)
         child = undefined
         assert.deepEqual(await holders(), [])
-        assert.equal(output.match(/Restarting Cuttlely after coordinator/g)?.length, 3)
+        assert.equal(output.match(/Restarting Cuttlely after coordinator/g)?.length, 2)
         assert.deepEqual(await triggers(), [{ status: 'SKIPPED' }])
 
         // The settings helper runs before command startup. Invalid durable settings must also stop the loop.

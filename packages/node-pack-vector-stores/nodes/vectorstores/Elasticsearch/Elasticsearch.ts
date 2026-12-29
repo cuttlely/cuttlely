@@ -151,12 +151,14 @@ class Elasticsearch_VectorStores implements INode {
             try {
                 if (recordManager) {
                     const vectorStore = await ElasticVectorSearch.fromExistingIndex(embeddings, elasticSearchClientArgs)
+                    options.signal?.throwIfAborted()
                     await recordManager.createSchema()
                     const res = await index({
                         docsSource: finalDocs,
                         recordManager,
                         vectorStore,
                         options: {
+                            signal: options.signal,
                             cleanup: recordManager?.cleanup,
                             sourceIdKey: recordManager?.sourceIdKey ?? 'source',
                             vectorStoreName: indexName
@@ -165,6 +167,7 @@ class Elasticsearch_VectorStores implements INode {
                     await elasticClient.close()
                     return res
                 } else {
+                    options.signal?.throwIfAborted()
                     await vectorStore.addDocuments(finalDocs)
                     await elasticClient.close()
                     return { numAdded: finalDocs.length, addedDocs: finalDocs }

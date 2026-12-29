@@ -10,6 +10,8 @@ On the starting page after an in-place restart, liveness can already answer 200 
 
 Update the server and launcher together. After coordinator loss the launcher now handles exit 77 and restarts when PostgreSQL answers. Direct starts and queue workers require Node 24 with `process.execve` for automatic replacement. Check [coordinator health](./how-to/postgres-side-stores.md#coordinator-connection-health) and resume any interrupted storage change before admitting work.
 
+On PostgreSQL, every BullMQ queue now fails stalled jobs without automatically retrying them. This includes predictions and upserts interrupted by a deploy, a worker crash or an out-of-memory shutdown. Check for completed external actions before retrying a failed job.
+
 ## Upgrading to 2.7.2
 
 Upgrade the server. Existing harnesses keep their settings, models and specialist scopes. [Query Lab](./how-to/query-lab.md) stays optional and off unless enabled. Browsing table metadata without AI still works; a workspace assistant remains separate from the relations a specialist may read.

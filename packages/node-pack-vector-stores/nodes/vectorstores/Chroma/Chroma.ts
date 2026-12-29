@@ -127,12 +127,14 @@ class Chroma_VectorStores implements INode {
             try {
                 if (recordManager) {
                     const vectorStore = await Chroma.fromExistingCollection(embeddings, obj)
+                    options.signal?.throwIfAborted()
                     await recordManager.createSchema()
                     const res = await index({
                         docsSource: finalDocs,
                         recordManager,
                         vectorStore,
                         options: {
+                            signal: options.signal,
                             cleanup: recordManager?.cleanup,
                             sourceIdKey: recordManager?.sourceIdKey ?? 'source',
                             vectorStoreName: collectionName
@@ -140,6 +142,7 @@ class Chroma_VectorStores implements INode {
                     })
                     return res
                 } else {
+                    options.signal?.throwIfAborted()
                     await Chroma.fromDocuments(finalDocs, embeddings, obj)
                     return { numAdded: finalDocs.length, addedDocs: finalDocs }
                 }

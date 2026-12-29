@@ -16,7 +16,8 @@ import { DatabaseSync } from 'node:sqlite'
 import { createTestSource, skipReason } from './pg-source.mjs'
 import { startStorageUpgrade } from '../storage-upgrade.mjs'
 import { appendTurn, readMessages, closeSessions } from '../../harness/session.mjs'
-import { closeQueueDb } from '../../harness/lock.mjs'
+import { beginAgentTurn, agentTurn } from '../../harness/agent-run-context.mjs'
+import { closeQueueDb, database, acquireTurn } from '../../harness/lock.mjs'
 import { configureHarnessPostgres } from '../../harness/side-store-postgres.mjs'
 import { db, closeDb } from '../db.mjs'
 import { saveHarness, getHarness, setHarnessCategory } from '../../harness/store.mjs'
@@ -1208,6 +1209,33 @@ test('loss during upgrade and rollback leaves only a fresh member able to resume
                 await controller.close()
                 await start()
                 assert.equal((await source.query('SELECT * FROM cuttlely_files.files')).length, 2)
+                // Keep the ordinary queue connection open and delay the disconnect notification.
+                await controller.close()
+                await start(true)
+                const queue = database()
+                acquireTurn('fixture', 'interrupted')
+                beginAgentTurn('fixture', 'old', 'interrupted', 'one')
+                queue.exec('BEGIN IMMEDIATE')
+                queue.prepare('UPDATE agent_turns SET turn_id = ? WHERE session_id = ?').run('late', 'old')
+                interrupt = 'stream'
+                await afterQuery('stream')
+                assert.throws(() => queue.exec('COMMIT'), { code: 'coordinator_connection_lost' })
+                assert.deepEqual(failures.splice(0), ['coordinator_connection_lost'])
+                assert.deepEqual(await source.query('SELECT turn_id FROM cuttlely_harness_queue.agent_turns'), [{ turn_id: 'one' }])
+                await controller.close()
+                const peer = await session()
+                try {
+                    await peer.execute("SELECT pg_advisory_lock_shared(hashtextextended('cuttlely-side-store-instances',516))")
+                    await peer.execute(`INSERT INTO cuttlely_harness_queue.agent_turns
+                        VALUES ('live', 'fixture', 'active', 'two', '[]', pg_backend_pid())`)
+                    await start()
+                    assert.equal(agentTurn('fixture', 'old'), null)
+                    assert.equal(agentTurn('fixture', 'live').turnId, 'two')
+                    assert.deepEqual(await source.query('SELECT * FROM cuttlely_harness_queue.turns'), [])
+                } finally {
+                    await peer.release(true)
+                }
+                // The next iteration exercises rollback without an operator clearing any leases.
             }
             assert.equal(controller.failure(), null)
         }

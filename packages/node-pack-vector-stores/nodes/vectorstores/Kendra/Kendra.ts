@@ -170,6 +170,7 @@ class Kendra_VectorStores implements INode {
                             Documents: batch
                         })
 
+                        options.signal?.throwIfAborted()
                         const response = await client.send(command)
 
                         if (response.FailedDocuments && response.FailedDocuments.length > 0) {

@@ -13,15 +13,27 @@ const requireServer = createRequire(new URL('../server/package.json', import.met
 
 let worker
 let config
+let membership
 let records
 export function harnessRecordDatabase() {
     return (records ??= openHarnessPostgres('queue'))
 }
-export function configureHarnessPostgres(options) {
+export function configureHarnessPostgres(options, member) {
     if (worker) void worker.terminate()
     worker = undefined
     records = undefined
     config = options
+    membership = member
+    member?.signal.addEventListener(
+        'abort',
+        () => {
+            if (membership === member && worker) {
+                void worker.terminate()
+                worker = undefined
+            }
+        },
+        { once: true }
+    )
 }
 export function harnessUsesPostgres() {
     return Boolean(config)
@@ -85,9 +97,13 @@ export function listenForQueueWork(wake) {
 }
 
 function postgresWorker() {
+    membership?.signal.throwIfAborted()
     if (!config) throw new Error('Harness PostgreSQL storage has not been selected.')
     if (!worker) {
-        const replica = new Worker(new URL('./side-store-worker.mjs', import.meta.url), { workerData: config, execArgv: [] })
+        const replica = new Worker(new URL('./side-store-worker.mjs', import.meta.url), {
+            workerData: { ...config, memberPid: membership?.pid },
+            execArgv: []
+        })
         replica.on('error', () => {})
         replica.on('exit', () => {
             if (worker === replica) worker = undefined
@@ -110,6 +126,7 @@ function request(data) {
             throw new HarnessError('store_unavailable', 'Harness PostgreSQL storage timed out.', 503)
         }
         const reply = receiveMessageOnPort(port1)?.message
+        if (reply?.error?.code === 'coordinator_connection_lost') membership?.onLost()
         if (!reply || reply.error) throw Object.assign(new Error('Harness PostgreSQL operation failed.'), { code: reply?.error?.code })
         return reply.value
     } finally {
@@ -197,6 +214,7 @@ export function openHarnessPostgres(scope, { existingOnly = false, prepared } = 
         return null
     return {
         dialect: 'postgres',
+        memberPid: membership?.pid,
         ...(scope !== 'queue' && {
             beginTranscriptAppend: () => request({ scope, op: 'beginTranscriptAppend' })
         }),

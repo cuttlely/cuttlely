@@ -34,3 +34,19 @@ export async function registerSideSchema(query, schema) {
         [schema]
     )
 }
+
+export const membershipLock = "pg_catalog.hashtextextended('cuttlely-side-store-instances',516)"
+export const liveMembers = `SELECT pid FROM pg_catalog.pg_locks, (SELECT ${membershipLock} AS k) key
+    WHERE locktype='advisory' AND database=(SELECT oid FROM pg_catalog.pg_database WHERE datname=current_database())
+    AND classid=(k>>32)::oid AND objid=(k & 4294967295)::oid AND objsubid=1 AND mode='ShareLock' AND granted`
+
+// Use the writer's transaction. The shared lock prevents an exclusive transition between validation and commit.
+export async function checkMembership(query, pid) {
+    const rows = await query(
+        `SELECT pg_catalog.pg_try_advisory_xact_lock_shared(${membershipLock}) AS held FROM (${liveMembers}) members WHERE pid=$1`,
+        [pid]
+    )
+    if (!rows.length)
+        throw Object.assign(new Error('The storage coordinator lost its PostgreSQL connection.'), { code: 'coordinator_connection_lost' })
+    if (!rows[0].held) throw new Error('A storage transition blocked the transaction.')
+}

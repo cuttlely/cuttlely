@@ -16,7 +16,13 @@ import { createHash, randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { performance } from 'node:perf_hooks'
 import { configureHarnessPostgres } from '../harness/side-store-postgres.mjs'
-import { harnessPgConfig, registerSideSchema } from '../harness/side-store-identity.mjs'
+import {
+    checkMembership,
+    harnessPgConfig,
+    liveMembers,
+    membershipLock as lock,
+    registerSideSchema
+} from '../harness/side-store-identity.mjs'
 import { hasActiveTryProfiles } from '../harness/profile.mjs'
 import { stopQueueJobs } from '../harness/queue.mjs'
 import { interruptOpenRuns } from '../harness/history.mjs'
@@ -36,7 +42,6 @@ import { copyEtlSnapshot, copyHarnessSnapshot, copyVectorSnapshot, snapshotSqlit
 import { discover, etlDependencyContext, fileFor, inspectStore, inspectRuntime } from './upgrade-inventory.mjs'
 
 const control = 'cuttlely_storage.upgrade'
-const lock = "hashtextextended('cuttlely-side-store-instances',516)"
 const progressing = (phase) => ['copying', 'retiring', 'restoring'].includes(phase)
 const refuse = (message) => {
     throw Object.assign(new Error(message), { status: 409 })
@@ -280,6 +285,16 @@ export async function startStorageUpgrade({
     lifetime.signal.addEventListener('abort', () => {
         for (const release of borrowed) release(lifetime.signal.reason)
     })
+    async function validateWriter(query) {
+        requireMembership()
+        try {
+            await checkMembership(query, memberPid)
+        } catch (error) {
+            if (error.code === 'coordinator_connection_lost') connectionLost()
+            throw error
+        }
+        requireMembership()
+    }
     async function borrow() {
         requireMembership()
         const client = await source.session()
@@ -295,20 +310,7 @@ export async function startStorageUpgrade({
             async execute(sql, params = []) {
                 requireMembership()
                 if (!borrowed.has(release)) throw new Error('The storage transaction has ended.')
-                if (sql === 'COMMIT') {
-                    // The pool may still be reachable before the socket reports its disconnect.
-                    // Hold shared membership through commit so an exclusive upgrade cannot race the check.
-                    const { rows } = await client.execute(
-                        `SELECT pg_try_advisory_xact_lock_shared(k) AS held
-                        FROM pg_locks, (SELECT ${lock} AS k) key
-                        WHERE pid=$1 AND locktype='advisory' AND database=(SELECT oid FROM pg_database WHERE datname=current_database())
-                        AND classid=(k>>32)::oid AND objid=(k & 4294967295)::oid AND objsubid=1 AND mode='ShareLock' AND granted`,
-                        [memberPid]
-                    )
-                    if (!rows.length) connectionLost()
-                    requireMembership()
-                    if (!rows[0].held) throw new Error('A storage transition blocked the transaction.')
-                }
+                if (sql === 'COMMIT') await validateWriter(async (sql, params) => (await client.execute(sql, params)).rows)
                 return client.execute(sql, params)
             }
         }
@@ -347,7 +349,7 @@ export async function startStorageUpgrade({
         await versionHistory?.select(state.phase === 'postgres' ? selected : null)
         if (state.phase === 'postgres') {
             selectEtlBackend({ ...(await openPostgresEtlStore(selected)), tryLease })
-            configureHarnessPostgres(config)
+            configureHarnessPostgres(config, { pid: memberPid, signal: lifetime.signal, onLost: connectionLost })
             const files = await openPostgresFiles(selected)
             await restoreRuntimeFiles(files, state.runtimeFiles, state.promptGeneration)
             await restorePrompts(files, state.prompts, state.promptGeneration)
@@ -369,6 +371,7 @@ export async function startStorageUpgrade({
             if (state.pilot) setDashStore(await openPostgresDashStore(selected))
         }
         requireMembership()
+        if (state.phase === 'postgres') await retireAbandonedTurns()
         backend = pooled
     }
     async function status() {
@@ -539,7 +542,18 @@ export async function startStorageUpgrade({
         return digest
     }
 
+    // A failed member cannot clean up through the closed gate. Preserve untagged rows from older writers.
+    async function retireAbandonedTurns() {
+        const schema = 'cuttlely_harness_queue'
+        if ((await q("SELECT to_regclass('cuttlely_harness_queue.agent_turns') AS present"))[0].present) {
+            await q(`DELETE FROM ${schema}.agent_turns t WHERE (to_jsonb(t)->>'coordinator_pid')::int NOT IN (${liveMembers})`)
+        }
+        if ((await q("SELECT to_regclass('cuttlely_harness_queue.turns') AS present"))[0].present) {
+            await q(`DELETE FROM ${schema}.turns WHERE substring(owner from '^pg:([0-9]+):')::int NOT IN (${liveMembers})`)
+        }
+    }
     async function checkPostgresIdle() {
+        await retireAbandonedTurns()
         const tests = [
             ['cuttlely_etl.runs', "status IN ('queued','running','cancelling','pausing')"],
             ['cuttlely_harness_queue.turns', 'expires_at=0 OR expires_at>extract(epoch FROM clock_timestamp())*1000'],
@@ -1021,6 +1035,7 @@ export async function startStorageUpgrade({
             status,
             transition,
             tryLease,
+            validateWriter,
             jobsPaused: () => holdingStopLock,
             progress: () => ({ activity, failure }),
             paused: () => Boolean(activity) || progressing(state.phase),

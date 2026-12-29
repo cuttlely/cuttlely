@@ -94,7 +94,8 @@ function writeTurnLease(action, ...params) {
 
 export function acquireTurn(name, chatId) {
     const key = sessionKey(name, chatId)
-    const owner = `${process.pid}:${randomUUID()}`
+    const pid = database().memberPid
+    const owner = `${pid ? 'pg:' + pid : process.pid}:${randomUUID()}`
     const now = Date.now()
     try {
         const acquired = writeTurnLease('acquire', key, owner, expiresAt(now))
@@ -183,7 +184,7 @@ export function turnBusyError() {
 export async function acquireTryProfileTurn(scope, { wait = false } = {}) {
     assertJobsAllowed()
     assertStorageReady()
-    const owner = `${process.pid}:${randomUUID()}`
+    const owner = `${process.pid}:${performance.timeOrigin}:${randomUUID()}`
     if (harnessUsesPostgres()) {
         while (!tryProfileLease(scope, owner)) {
             if (!wait) throw new HarnessError('busy', BUSY_MESSAGE)
@@ -204,6 +205,8 @@ export async function acquireTryProfileTurn(scope, { wait = false } = {}) {
                     alive = error?.code !== 'ESRCH'
                 }
                 const currentStart = processStartTicks(row.pid)
+                const [, origin, id] = row.owner.split(':')
+                if (row.pid === process.pid && id && origin !== String(performance.timeOrigin)) alive = false
                 if (alive && (!row.started_at || !currentStart || row.started_at === currentStart)) return false
                 db.prepare('DELETE FROM try_profile_turns WHERE scope = ? AND owner = ?').run(scope, row.owner)
             }

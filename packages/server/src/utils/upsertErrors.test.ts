@@ -266,3 +266,84 @@ describe('document-store upsert HTTP errors', () => {
         await expect(failure).rejects.toMatchObject({ statusCode: 422, message: cardMessage })
     })
 })
+
+test('PostgreSQL dispatches no more vector batches after the first batch loses storage', async () => {
+    const { nodeClass: Postgres } = require('../../../node-pack-vector-stores/nodes/vectorstores/Postgres/Postgres')
+    const controller = new AbortController()
+    const fromDocuments = jest.fn(async () => controller.abort(new Error('storage lost')))
+    const driver = jest.spyOn(Postgres, 'getDriverFromConfig').mockReturnValue({ fromDocuments })
+    try {
+        const document = ['a', 'b', 'c'].map((pageContent) => ({ pageContent, metadata: {} }))
+        const inputs = { document, batchSize: '1', tableName: 'fixture' }
+        await expect(new Postgres().vectorStoreMethods.upsert({ inputs }, { signal: controller.signal })).rejects.toThrow(/storage lost/)
+        expect(fromDocuments).toHaveBeenCalledTimes(1)
+    } finally {
+        driver.mockRestore()
+    }
+})
+
+it.each([true, false])('stops Qdrant batches at loss (record manager=%s)', async (managed) => {
+    const controller = new AbortController()
+    const dispatch = jest.fn(async () => controller.abort(new Error('storage lost')))
+    const pack = path.resolve(__dirname, '../../../node-pack-vector-stores')
+    const client = require.resolve('@qdrant/js-client-rest', { paths: [pack] })
+    const adapter = require.resolve('@langchain/qdrant', { paths: [pack] })
+    jest.doMock(client, () => ({
+        QdrantClient: class {
+            upsert = dispatch
+        }
+    }))
+    jest.doMock(adapter, () => ({
+        QdrantVectorStore: class {
+            static fromDocuments = dispatch
+            ensureCollection = jest.fn()
+            async addDocuments(docs: any[]) {
+                await (this as any).addVectors(
+                    docs.map(() => [1]),
+                    docs
+                )
+            }
+        }
+    }))
+    try {
+        let Qdrant: any
+        jest.isolateModules(() => {
+            Qdrant = require('../../../node-pack-vector-stores/nodes/vectorstores/Qdrant/Qdrant').nodeClass
+        })
+        const document = ['a', 'b', 'c'].map((pageContent) => ({ pageContent, metadata: {} }))
+        const recordManager = {
+            createSchema: jest.fn(),
+            getTime: () => 1,
+            exists: () => [false, false, false],
+            update: jest.fn(),
+            listKeys: () => []
+        }
+        const inputs = {
+            document,
+            batchSize: '1',
+            qdrantServerUrl: 'http://localhost',
+            qdrantCollection: 'fixture',
+            recordManager: managed && recordManager
+        }
+        await expect(new Qdrant().vectorStoreMethods.upsert({ inputs }, { signal: controller.signal })).rejects.toThrow(/storage lost/)
+        expect(dispatch).toHaveBeenCalledTimes(1)
+        expect(recordManager.update).not.toHaveBeenCalled()
+    } finally {
+        jest.dontMock(client)
+        jest.dontMock(adapter)
+    }
+})
+
+it('does not update record metadata or clean up vectors after an interrupted write', async () => {
+    const { index } = require('@cuttlely/components/indexing')
+    const controller = new AbortController()
+    const vectorStore = { addDocuments: jest.fn(async () => controller.abort(new Error('storage lost'))), delete: jest.fn() }
+    const recordManager = { getTime: () => 1, exists: () => [false], update: jest.fn(), listKeys: () => [] }
+    const docsSource = ['a', 'b'].map((pageContent) => ({ pageContent, metadata: {} }))
+    await expect(
+        index({ docsSource, vectorStore, recordManager, options: { batchSize: 1, cleanup: 'full', signal: controller.signal } })
+    ).rejects.toThrow('storage lost')
+    expect(vectorStore.addDocuments).toHaveBeenCalledTimes(1)
+    expect(recordManager.update).not.toHaveBeenCalled()
+    expect(vectorStore.delete).not.toHaveBeenCalled()
+})
