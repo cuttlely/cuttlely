@@ -2,11 +2,11 @@
 
 [Open the Analyst nodes task guide](../how-to/analyst.md) for the steps to get started.
 
-Analyst mode gives one specialist its own database. It can create tables, insert rows, and answer questions about that data. It does not read the application database, where users, credentials, and chat history live.
+Native agent teams use **Postgres (MCP)** to give a specialist read-only access to selected tables in a PostgreSQL reporting database. The separate Analyst practice store supports creating tables, inserting rows, and asking questions about that data in runtimes that support it. Both paths keep the application database, where users, credentials, and chat history live, separate from the specialist's data.
 
 Analyst storage is Auto when `CUTTLELY_ANALYST` is unset. The start script and a server start fill in `auto`, and **Admin** > **Server settings** > **Analyst** shows **Auto**. A host or saved value of `off`, `false`, `0`, or `no` stays off. Saving **Off** stores `off`. A Postgres URL credential on the node, or `CUTTLELY_POSTGRES_URL`, still uses the read-only path and does not use the private store.
 
-Use it when a harness should look at business data you are willing to create for it, and must not see the tables Cuttlely uses to run.
+Use a read-only reporting login that can see only the business data the specialist needs.
 
 Install first. A laptop install is [Docker](../how-to/docker.md) and stays on SQLite. Changing Cuttlely is [From source](../how-to/from-source.md). A public host is [Render](../how-to/render.md#analyst-database). The account is [Sign in](../how-to/sign-in.md). What a harness is: [Harnesses](../how-to/harnesses.md).
 
@@ -14,7 +14,7 @@ Install first. A laptop install is [Docker](../how-to/docker.md) and stays on SQ
 
 ## Developer setup
 
-The following source setup includes examples for the practice store. For a Native agent team, use the [read-only quickstart](../how-to/analyst.md#quick-start) to configure a PostgreSQL reporting connection and selected tables before testing in chat.
+The following source setup uses SQLite for the Cuttlely application database. For the Native team walkthrough, also prepare a separate PostgreSQL reporting database and a [dedicated read-only login](#use-a-dedicated-read-only-login).
 
 This path is a fresh checkout, SQLite, and a real OpenAI key saved in the app. Do not put the key in the shell or in git.
 
@@ -58,24 +58,27 @@ On the canvas (`/harnesscanvas/:id`):
 
 1. The sample Harness Prime model is **xAI Grok**, model `grok-4.7`, with no credential. If you saved an OpenAI key first, the template already shows **ChatOpenAI** with your key instead (see [Connect a chat model](../how-to/harnesses.md#connect-a-chat-model-to-harness-prime)); go to step 3. Otherwise delete that node. Until you do, the first save stays a draft and **Publish** is refused.
 2. Add **OpenAI** from Chat Models. Under **Model Name**, choose a model. Under **Connect Credential**, select the OpenAI credential. Connect the node to **Harness Prime**.
-3. Open **Postgres (MCP)**. Under **Tools it can use**, select **QUERY**. The sample stores no action. Until QUERY is selected, the node runs nothing. With QUERY selected, the line under the field is the action description. In auto mode that line starts with `Run one SQL statement in the isolated analyst store`. That sentence is the sign auto mode is on. Opening the list shows the same description under **QUERY**. `Run a read-only SQL query` means a Postgres URL or a Postgres URL credential is set. In auto mode, with no credential saved, **Database connection** reads `Auto mode: isolated analyst store, no credential needed`.
-4. Save.
+3. Open the **Postgres (MCP)** card wired to **analyst**. Under **Data source → Database connection**, choose a saved read-only PostgreSQL reporting connection. To add one, select **Create New** and enter the reporting database's **Postgres URL**. The card shows **Read-only database**.
+4. Under **What it can see → Tables and views**, select at least one table or view. The template has no saved query action, so under **Tools it can use**, select **Run SQL queries (QUERY)**.
+5. Select **Save Harness**, then open **Chat**. Ask a read-only question about a table you selected, such as “How many orders are in the orders table?” Expand **analyst** on the **Run** card to check the query tool result.
 
 A harness saved before the handle-id repair still has the old edge ids in stored JSON. The canvas repairs those ids when it loads, and **Try it** and the runs API already accept them. You do not have to re-save before a run. Saving the canvas writes the new ids.
 
 Each specialist **Chat Model** input can stay empty. The specialist uses Harness Prime's model. An orange triangle on the card is the outdated-node notice when the saved version is behind the current Harness Specialist or Harness Prime. It is not a missing chat model. A harness made from the template today shows no triangle. One saved from an older template or an older Cuttlely shows it until you select **Sync Nodes** and then save. Saving without **Sync Nodes** leaves it.
 
-![The chief-of-staff harness canvas in the dark theme, with the PostgreSQL MCP card in view. Available Actions has QUERY selected with its description below, Connect Credential reads Auto mode: isolated analyst store, no credential needed, and Tables and views says isolated analyst storage has nothing to pick.](../images/analyst/postgres-mcp-query.png)
-
-This picture is from before the panel was regrouped. Today the same card says **Sandbox.** in its **Data source** group, and **Tables and views** is not shown in sandbox mode.
-
 **Try it** is on `/harnesses/chief-of-staff`. The chat on the harness canvas (`/harnesscanvas/<id>`) and **Try it** run the draft when one exists, and Live otherwise. They do not build the canvas as a chatflow. External callers use `POST /api/v1/harnesses/chief-of-staff/runs`, which stays on Live until you publish. The trace on that page shows who ran, the model, and tool names with done, retried, or failed chips. An analyst query chip also shows how many rows that query returned, and a short preview of them. When a specialist on the agent runtime queries Postgres through a Postgres URL credential, `CUTTLELY_POSTGRES_URL`, the Postgres (MCP) node or auto storage on Postgres, that query step in the run trace also carries `timings`, in milliseconds unless noted: `connectMs`, `guardMs` (the read-only transactions and the table, view and function checks; for auto storage, the session settings), `planMs`, `countMs`, `pageMs`, `probeMs` (the column type probe and the row length pass), `serializeMs` (Postgres (MCP) node only), `totalMs`, and the counts `statementRuns` and `roundTrips`. Those steps are wall time. The same total is also split three ways: `dbMs` is the summed round trip of every query sent to Postgres (the statement, its count and probes, the transaction and `SET LOCAL` lines, the table and function checks, savepoints, the rollback, and the Postgres (MCP) node's table selection lookup when it is not cached), `connectMs` is the connection or connections, and `cuttlelyMs` is the rest: the check logic, parsing, page shaping, serialization and the gateway bridge (`bridgeMs`, the tool call's time outside its query and lookup). `connectMs`, `dbMs` and `cuttlelyMs` add up to `totalMs`. The guard's catalog checks run with JIT off and fold their transaction ends into the next batch, which saves round trips; your own statement keeps the login's JIT setting. The run card does not draw them. The answer shows the rows and, when the tool stopped at the cap, a page line such as `rows 1-100 of 150 (page 1 of 2, say "show more" for the next page)`. The raw tool text is also in the agent runtime profile database, `state.db`, under that specialist. See [Read the run card](./harnesses.md#read-the-run-card) for the trace and query preview.
 
-This is the canvas chat after the sales prompt from [Prompts](#prompts). The Run card names the analyst, its model, and the tool count. The answer shown here opens with the totals by region before the update.
+#### Historical practice-store example
+
+These screenshots show the earlier practice-store walkthrough with `CUTTLELY_ANALYST=auto` and no reporting connection. Its query action said `Run one SQL statement in the isolated analyst store`. In the current panel that data source is labeled **Sandbox** and has no **Tables and views** picker. For ad hoc SQL in CHROMATA, use the reporting connection and saved table selection in the walkthrough above.
+
+![The chief-of-staff harness canvas in the dark theme, with the PostgreSQL MCP card in view. Available Actions has QUERY selected with its description below, Connect Credential reads Auto mode: isolated analyst store, no credential needed, and Tables and views says isolated analyst storage has nothing to pick.](../images/analyst/postgres-mcp-query.png)
+
+The canvas chat shows the historical sales prompt from [Prompts](#prompts). The Run card names the analyst, its model, and the tool count. The answer opens with the totals by region before the update.
 
 ![Harness canvas for chief-of-staff in the dark theme, with the chat panel open. The sales prompt was sent, the Run card says Harness Prime sent work to analyst, the analyst row is done with 6 tools, and the visible answer is Total units by region before the update: west 15, east 20.](../images/analyst/canvas-chat-sales.png)
 
-Docker is the same switch in `.env`, then `docker compose up -d`. The workspace file lands at `/var/cuttlely/data/analyst-<tag>.db`, beside `database.sqlite`. `<tag>` is 10 hex characters from the workspace id. See [Docker](../how-to/docker.md) and [Workspaces](#workspaces).
+On a Docker deployment that supports the practice store, set `CUTTLELY_ANALYST=auto` in `.env` and run `docker compose up -d`. The workspace file lands at `/var/cuttlely/data/analyst-<tag>.db`, beside `database.sqlite`. `<tag>` is 10 hex characters from the workspace id. See [Docker](../how-to/docker.md) and [Workspaces](#workspaces).
 
 ## The Postgres (MCP) card
 
@@ -175,7 +178,7 @@ A copy of that harness in a second team, Demo team B, gets its own `analyst-<tag
 
 ## Prompts
 
-On `/harnesses/chief-of-staff`, **Try it**. These need `CUTTLELY_ANALYST=auto` and no `CUTTLELY_POSTGRES_URL` or Postgres URL credential. An explicit URL is read-only and will not create tables. See [Which setting wins](#which-setting-wins).
+These historical prompts used **Try it** on `/harnesses/chief-of-staff` with a runtime that supported the practice store, `CUTTLELY_ANALYST=auto`, and no `CUTTLELY_POSTGRES_URL` or Postgres URL credential. For CHROMATA, ask a read-only question about a selected reporting table as shown in [Harness](#harness). An explicit URL uses read-only access. See [Which setting wins](#which-setting-wins).
 
 Sales:
 
@@ -700,7 +703,7 @@ Encode the password, restart, and select **QUERY** again.
 
 **Tables and views says Could not list tables and views.** The node could not reach the database with that credential. The description under it is the database error, with the password removed. Fix the URL and select the refresh button.
 
-**Create or insert fails, and the action says read-only.** `CUTTLELY_POSTGRES_URL` or a Postgres URL credential is set. That path is `Run a read-only SQL query`. Unset both to use auto storage, or point them at a database you only want to read.
+**Create or insert fails, and the action says read-only.** `CUTTLELY_POSTGRES_URL` or a Postgres URL credential is set. Prepare the data in PostgreSQL and ask a read-only question about a selected table. For runtimes that support the practice store, [Which setting wins](#which-setting-wins) explains how the connection settings affect Auto mode.
 
 **Could not list tools, and the description is the create-roles sentence.** The application user cannot create roles. Use a separate database. [Fail closed](#fail-closed).
 
@@ -736,7 +739,7 @@ Encode the password, restart, and select **QUERY** again.
 
 **The Runs chip says completed with errors.** The run finished, and a specialist tool returned a database error or `Analyst mode refused` that the answer reports, or the chat says the analyst did not run the query, or the analyst tool is unavailable, or a required trusted output was missing or failed. **failed** is a run that crashed. **succeeded** means the specialist tools finished, including a `tool_call` chip that says **retried**. It also means a verified report was delivered and an optional interpretation was left out only because the source had no evidence for it. That omission stays on the specialist row; it does not mark the run as an error.
 
-**Connect Credential says no credential is saved, and queries still work.** That is auto mode. The line should read `Auto mode: isolated analyst store, no credential needed`. The warning stays when a Postgres URL is configured and no credential is saved.
+**Database connection shows Sandbox.** This identifies the Auto practice store. The older card called it `Auto mode: isolated analyst store, no credential needed`. To run ad hoc SQL in a Native agent team, [choose a read-only reporting connection and save a table selection](../how-to/analyst.md#quick-start).
 
 **analyst.db never appears.** `CUTTLELY_ANALYST` is not `auto`, QUERY is not selected, or a Postgres URL is set so auto storage is not used. On Postgres the store is schema `analyst`, not a file.
 

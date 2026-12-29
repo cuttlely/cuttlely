@@ -72,7 +72,7 @@ After a successful refresh, choose **Meeting brief** on your draft, preview, pub
 1. Wait for the saved draft and snapshot time. On the card choose **Inspect evidence**. In 2.2.1 the panel opens above the canvas in both edit and preview modes.
 2. Compare the source data date, when supplied, with the stored snapshot time. A refresh today can still contain last week’s data.
 3. For a calculated card, expand **Calculation and inputs**. Check the measure, grouping and input count. Look at the available records and any coverage warning before reproducing the total. A partial list cannot establish a total for the entire population.
-4. Choose **Close** to return to the chart. If you are following a public link, ask the publisher for an authorized workspace view to inspect records.
+4. Choose **Close** to return to the chart. If you are following a display-only public link, ask the publisher for an authorized workspace view to inspect records.
 
 For example, in the [renewal walkthrough](../how-to/dashflows-tutorials.md#check-the-renewal-total), two flagged contracts contribute $960k and $640k. The other four contribute $0 to the at-risk amount. Summing all six contract values would answer a different question.
 
@@ -86,9 +86,14 @@ Choose **Publish**. Select **Workspace viewers**, **Selected people** or **Anyon
 
 _This chart already groups the six contracts into three regions. The preview counts the three displayed groups. To limit records by region for each reader, start with ungrouped rows._
 
-New public links show the chart values, notes, images and first ten displayed table rows. Anyone who has the link can see those values. Hidden fields, supporting records and live actions stay off. Older links can retain broader access until revoked or republished. See [public dashboard links](#public-dashboard-links).
+For **Anyone with the link**, check what each option exposes before publishing:
 
-Select **Publish snapshot** to release the refreshed version. For a frozen publication, only explicit publication changes what readers see. An interactive team publication lets permitted readers change the selected filters without republishing; see [Let readers change filters](#let-readers-change-filters). **Revoke publication** removes access to that snapshot. Review all displayed labels, notes, images and table values before choosing a public link.
+-   **New link without a password.** Anyone with the link can see chart values, notes, images and the first ten displayed table rows. Choose the visible columns for each table card in its **Data** tab before publishing. The display omits hidden fields and supporting evidence and disables live actions.
+-   **Link with a password.** After unlocking, anyone with the password can access the full published snapshot, including stored fields and supporting evidence, and request supported health reports. Choose **Selected people** if access needs to be limited to specific workspace members.
+
+Older links can retain broader access until revoked or republished. See [public dashboard links](#public-dashboard-links) for CSV export and other limits.
+
+Select **Publish snapshot** to release the refreshed version. For a frozen publication, only explicit publication changes what readers see. An interactive team publication lets permitted readers change the selected filters without republishing; see [Let readers change filters](#let-readers-change-filters). **Revoke publication** removes access to that snapshot. Review the displayed labels, notes, images and table values before choosing a public link. For a password-protected link, review the stored fields and evidence too.
 
 ## Format amounts and dates
 
@@ -395,7 +400,7 @@ Public links remain frozen, including after password unlock. They have no intera
 
 New public links without a password serve a frozen projection of the visible dashboard. Tables require explicit visible columns and expose the first ten rows. Readers of these open links cannot inspect underlying evidence, request health reports or poll report results. CSV download is off by default: unless the publisher turns on **Allow CSV export on this public link**, public readers also cannot export records. When that option is on, readers of an open public link can download a card as CSV with its visible columns and every stored table row, including rows beyond the ten shown on the page; underlying evidence is still not included. A password-protected link requires the password before any CSV download. After unlocking, its CSV is not limited to the display projection, so it can include stored card fields that the page does not show; only enable CSV export on a password-protected link when everyone who has the password may see those fields. A password-protected link shows nothing until the password is entered, but after unlocking, the reader receives the full published snapshot, including stored fields and supporting evidence, and can request health reports and poll their results, whether or not CSV export is enabled. Use a password only when everyone who has it may see the full snapshot. Signed-in workspace viewers can still open the team version under its normal grants. Use a selected audience instead of a public link when access must be restricted.
 
-Older public links can still expose stored evidence, prepared periods and account-scoped reports until revoked or republished. Republish to convert an existing link to display-only access. To replace the link itself, revoke it first and publish again. Public routes return no-store and noindex headers. Turning off Dashflows disables them.
+Older public links can still expose stored evidence, prepared periods and account-scoped reports until revoked or republished. Republish without a password to convert an existing link to display-only access. If the link has a password, select **Remove password protection** before publishing. To replace the link itself, revoke it first and publish again. Public routes return no-store and noindex headers. Turning off Dashflows disables them.
 
 ### Team publications and ownership
 

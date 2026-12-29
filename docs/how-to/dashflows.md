@@ -21,6 +21,8 @@ This path requires dashboard design and SQL author permissions and the pinned-qu
 
 ## Reusable SQL datasets
 
+Ask a server administrator to [enable pinned queries](./pinned-queries.md#turn-the-flag-on) before you preview SQL or save a version. Existing saved versions remain readable while the feature is off.
+
 Open **SQL datasets** under **Data & Dashboards** in Classic or under **Grasp** in New UI when you want to reuse a tested SQL query across cards. Pick an **Agent team**, enter a **Dataset title**, and choose an **Approved connection**. Enter a SELECT with a literal LIMIT in **Read-only SQL**. For a parameterized query, add the parameter definitions and sample values under **Optional inputs**. Select **Preview SQL** and check the results before selecting **Test and save version**. When no connections appear, see [how to enable a published source](../reference/dashflows.md#reusable-sql-datasets).
 
 Back in Dashflows, open the card’s settings in the advanced editor. In the measure builder, **Advanced: edit SQL** opens the bounded SQL expression behind the visual calculation.

@@ -8,7 +8,7 @@ Use a harness when one chat has to do several different jobs and each job needs 
 
 Install first: [Docker](../how-to/docker.md), [From source](../how-to/from-source.md), or [Render](../how-to/render.md). The account is [Sign in](../how-to/sign-in.md). The database specialist in this guide is [Analyst mode](../how-to/analyst.md). Every save is kept in [Version history](../how-to/versioning.md). Most canvas pictures here show classic cards, with every setting on the card. With the default compact cards, select a card to change the same settings in its side panel. The [Build a team with AI](#build-a-team-with-ai) pictures show the compact cards. See [Canvas cards](../how-to/canvas.md).
 
-The steps below build the **Chief of Staff Harness** template with an OpenAI model. Analyst storage is Auto when it was not set, so the analyst specialist gets its own database. A host value of `off` leaves the private store off; the harness still saves and the researcher still works, and the analyst then needs a Postgres URL. See [Analyst mode](../how-to/analyst.md).
+The steps below build the **Chief of Staff Harness** template with an OpenAI model. For the analyst to run ad hoc SQL through CHROMATA, give it a read-only PostgreSQL reporting connection and save at least one table or view. The researcher's sample-note walkthrough can run after you remove the unconfigured database card. See [Analyst nodes](../how-to/analyst.md).
 
 ## Open the agent team page
 
@@ -100,7 +100,7 @@ The template stores no action on Postgres (MCP). Until you pick one, the analyst
 1. On the existing **Postgres (MCP)** card, select a saved read-only connection and at least one table or view. See the [Analyst quickstart](../how-to/analyst.md#quick-start).
 2. Under **Tools it can use**, select **Run SQL queries (QUERY)**.
 
-The practice-store mode pictured below uses `CUTTLELY_ANALYST=auto`. The description under the field starts with `Run one SQL statement in the isolated analyst store`, and **Database connection** reads `Auto mode: isolated analyst store, no credential needed`. See the [Postgres (MCP) card reference](./analyst.md#the-postgres-mcp-card) for data source modes and Native requirements.
+This historical screenshot shows the practice store with `CUTTLELY_ANALYST=auto`. The description under the field starts with `Run one SQL statement in the isolated analyst store`, and **Database connection** reads `Auto mode: isolated analyst store, no credential needed`. See the [Postgres (MCP) card reference](./analyst.md#the-postgres-mcp-card) for data source modes and Native requirements.
 
 ![The PostgreSQL MCP node in the dark theme, with QUERY selected under Available Actions. Connect Credential reads Auto mode: isolated analyst store, no credential needed, and the QUERY description is below the field. Tables and views says isolated analyst storage has nothing to pick.](../images/harnesses/postgres-mcp-query.png)
 

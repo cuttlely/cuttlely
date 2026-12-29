@@ -8,11 +8,11 @@ Open **Build → Harness · Agent Team** in Classic or **Studio → Harness · A
 
 1. On **Canvas**, connect a database node with a dedicated read-only credential to a **Harness Specialist**. For **Postgres (MCP)**, select **Run SQL queries (QUERY)** under **Tools it can use**. If the team is new, save it before opening Query Lab.
 2. Select **Set up Query Lab**, or open **Settings → Configuration → Advanced → Query Lab**. Turn on **Enable Query Lab** and choose **Enable without AI**. You can browse and choose tables without sending anything to a model.
-3. Close settings and select **Query Lab** beside **Canvas**. Select the database in the left panel, then select **Refresh** to reload the catalog if needed. [Choose an assistant or connect another source](../reference/query-lab.md#opt-in-requirements) for other setup options.
+3. Close settings and select **Query Lab** beside **Canvas**. Under **Specialists** in the left panel, select the specialist wired to your database. In **Chief of Staff Harness**, choose **analyst**. Query Lab opens the connected database under **Databases**. Select **Refresh** there if you need to reload the catalog. [Choose an assistant or connect another source](../reference/query-lab.md#opt-in-requirements) for other setup options.
 
 ## Mapping relations per specialist
 
-1. Select a specialist and tick the tables or views it may read. This list is its **scope**. **Using saved tables** means the specialist is using the table list on the connected database node. Use **Select all shown** or **Unselect shown** to change the visible list together.
+1. Tick the tables or views the selected specialist may read. This list is its **scope**. **Using saved tables** means the specialist is using the table list on the connected database node. Use **Select all shown** or **Unselect shown** to change the visible list together.
 2. Select **Review changes**, check the plan, then select **Apply changes**. The checkboxes stage edits, and Apply updates the canvas.
 3. Select **Save** to keep the changes. Switch to **Canvas** and open **Chat** to try a question about a table you selected and one about a table you left out. If the header shows a draft, select **Publish** when the scope is ready for Live. Query Lab tells you when Save updates Live directly.
 
