@@ -541,6 +541,22 @@ describe('template copies switch only to fully configured chat models', () => {
                     expect({ ...where, empty }).toEqual({ ...where, empty: [] })
                     const switched = JSON.stringify(before.slice().sort()) !== JSON.stringify(after.map((row) => row.component).sort())
                     if (switched) switches += 1
+                    // Only providers in PREFERRED_CHAT_MODELS are switch targets.
+                    const allowed = new Set([
+                        'chatOpenAI',
+                        'chatAnthropic',
+                        'chatXAI',
+                        'chatGoogleGenerativeAI',
+                        'chatMistralAI',
+                        'groqChat',
+                        'chatDeepseek',
+                        'chatOpenRouter'
+                    ])
+                    const targets = after.map((row) => row.component).filter((component) => !before.includes(component))
+                    expect({ ...where, outsideAllowlist: targets.filter((component) => !allowed.has(component)) }).toEqual({
+                        ...where,
+                        outsideAllowlist: []
+                    })
                     const claim =
                         /^This template now uses (.+?)(?: \((.+?)\))? instead of (.+?), (?:with your key|pick your key on the card)\./.exec(
                             note
@@ -560,23 +576,46 @@ describe('template copies switch only to fully configured chat models', () => {
         expect(switches).toBeGreaterThan(0)
     })
 
-    it('does not switch an agent with knowledge to a provider that cannot call tools', () => {
-        const shipped = JSON.parse(fs.readFileSync(path.join(root, 'packages/server/marketplaces/agentflowsv2/Simple RAG.json'), 'utf8'))
-        for (const credentialName of ['cloudflareApi', 'perplexityApi', 'AlibabaApi', 'baiduQianfanApi']) {
-            const key = { id: 'key-' + credentialName, name: credentialName, credentialName }
-            const { flow, note } = templateForUse(structuredClone(shipped), 'AgentflowV2', catalog, [key])
-            expect(modelRows(flow).map((row) => row.component)).toEqual(['chatOpenAI'])
-            expect(note).not.toContain('instead of OpenAI')
+    it('keeps the template provider when the only key is for a provider outside the switch list', () => {
+        const credentialTypes = new Map()
+        for (const descriptor of catalog) {
+            for (const name of descriptor.credential?.credentialNames || []) {
+                if (!credentialTypes.has(name)) credentialTypes.set(name, descriptor.name)
+            }
         }
-    })
-
-    it('does not switch a Tool Agent model to a provider that cannot call tools', () => {
-        const shipped = JSON.parse(fs.readFileSync(path.join(root, 'packages/server/marketplaces/chatflows/Tool Agent.json'), 'utf8'))
-        for (const credentialName of ['cloudflareApi', 'perplexityApi', 'AlibabaApi', 'baiduQianfanApi', 'huggingFaceApi']) {
-            const key = { id: 'key-' + credentialName, name: credentialName, credentialName }
-            const { flow, note } = templateForUse(structuredClone(shipped), 'Chatflow', catalog, [key])
-            expect(modelRows(flow).map((row) => row.component)).toEqual(['chatOpenAI'])
-            expect(note).not.toContain('instead of ChatOpenAI')
+        const allowed = new Set([
+            'chatOpenAI',
+            'chatAnthropic',
+            'chatXAI',
+            'chatGoogleGenerativeAI',
+            'chatMistralAI',
+            'groqChat',
+            'chatDeepseek',
+            'chatOpenRouter'
+        ])
+        const outside = [...credentialTypes].filter(([, component]) => !allowed.has(component))
+        expect(outside.length).toBeGreaterThan(5)
+        for (const [folder, type] of [
+            ['chatflows', 'Chatflow'],
+            ['agentflowsv2', 'AgentflowV2']
+        ]) {
+            const dir = path.join(root, 'packages/server/marketplaces', folder)
+            for (const file of fs.readdirSync(dir).filter((name) => name.endsWith('.json'))) {
+                const shipped = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'))
+                const before = modelRows(shipped).map((row) => row.component)
+                for (const [credentialName, component] of outside) {
+                    // A key for the template's own provider is filled in as before, so only other providers count.
+                    if (before.includes(component)) continue
+                    const key = { id: 'key-' + credentialName, name: credentialName, credentialName }
+                    const { flow, note } = templateForUse(structuredClone(shipped), type, catalog, [key])
+                    const where = { file: folder + '/' + file, credentialName }
+                    expect({ ...where, components: modelRows(flow).map((row) => row.component) }).toEqual({ ...where, components: before })
+                    expect({ ...where, claimsSwitch: /instead of .+, (?:with your key|pick your key on the card)/.test(note) }).toEqual({
+                        ...where,
+                        claimsSwitch: false
+                    })
+                }
+            }
         }
     })
 })

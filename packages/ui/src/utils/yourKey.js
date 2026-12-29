@@ -137,32 +137,13 @@ export const switchLeavesCardConfigured = (component) => {
 const configuredForSwitch = (components) =>
     components.filter((component) => !isChatModel(component) || switchLeavesCardConfigured(component))
 
-// Chat models whose client has no bindTools, so a Tool Agent or an Agentflow agent with tools fails on them.
-const NO_TOOL_CALLING_CHAT_MODELS = new Set(['chatCloudflareWorkersAI', 'chatPerplexity', 'chatAlibabaTongyi', 'chatBaiduWenxin'])
+// Use Template only switches to a provider in PREFERRED_CHAT_MODELS: OpenAI, Anthropic, xAI, Google Generative AI,
+// Mistral, Groq, DeepSeek and OpenRouter. Each supports tool calling and structured output, and each switched card
+// is fully configured. A key for any other provider leaves the template on its own provider.
+const SWITCH_PROVIDERS = new Set(PREFERRED_CHAT_MODELS.map(([name]) => name))
 
-const candidatesForSwitch = (components, needsTools) =>
-    configuredForSwitch(components).filter((component) => !needsTools || !NO_TOOL_CALLING_CHAT_MODELS.has(component?.name))
-
-const hasItems = (value) => {
-    let list = value
-    if (typeof list === 'string') {
-        try {
-            list = JSON.parse(list)
-        } catch {
-            return false
-        }
-    }
-    return Array.isArray(list) && list.length > 0
-}
-
-// A chat model card that a Tool Agent uses, where that agent has tools connected.
-const chatflowModelNeedsTools = (flow, nodeId) =>
-    (flow.edges || []).some((edge) => {
-        if (edge?.source !== nodeId) return false
-        const agent = flow.nodes.find((item) => item?.id === edge.target)
-        if (agent?.data?.name !== 'toolAgent') return false
-        return (flow.edges || []).some((item) => item?.target === agent.id && /-input-tools-/.test(String(item.targetHandle || '')))
-    })
+const candidatesForSwitch = (components) =>
+    configuredForSwitch(components).filter((component) => !isChatModel(component) || SWITCH_PROVIDERS.has(component?.name))
 
 const hasCredential = (data) => Boolean(data?.credential || data?.inputs?.[FLOWISE_CREDENTIAL_ID])
 
@@ -211,10 +192,7 @@ export const templateWithYourKey = (flow, specs, credentials = [], { keepLocalMo
             continue
         }
         if (keepLocalModels && runsWithoutCredential(spec || data)) continue
-        const pick = modelForKeys(
-            keepLocalModels ? candidatesForSwitch(components, chatflowModelNeedsTools(flow, node.id)) : components,
-            credentials
-        )
+        const pick = modelForKeys(keepLocalModels ? candidatesForSwitch(components) : components, credentials)
         if (!pick) continue
         const oldId = node.id
         const newId = uniqueId(pick.component.name, taken)
@@ -314,13 +292,7 @@ export const agentflowWithYourKey = (flow, specs, credentials = []) => {
             if (runsWithoutCredential(component)) continue
             // Built-in tools need the template's provider; leave its model and config for key selection on the card.
             if (key === 'agentModel' && hasBuiltInTools(inputs, component.name)) continue
-            // Knowledge (document stores or vector stores) becomes a retrieval tool at run time, which also needs bindTools.
-            const needsTools =
-                key === 'agentModel' &&
-                (hasItems(inputs.agentTools) ||
-                    hasItems(inputs.agentKnowledgeDocumentStores) ||
-                    hasItems(inputs.agentKnowledgeVSEmbeddings))
-            const pick = modelForKeys(candidatesForSwitch([...byName.values()], needsTools), credentials)
+            const pick = modelForKeys(candidatesForSwitch([...byName.values()]), credentials)
             if (!pick) continue
             const name = pick.component.name
             const data = normalizeNodeData(
