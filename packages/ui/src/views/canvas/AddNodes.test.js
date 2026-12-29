@@ -36,9 +36,9 @@ const nodesData = [
     }
 ]
 
-const openPanel = async () => {
+const openPanel = async (props = {}) => {
     await act(async () => {
-        render(createElement(ThemeProvider, { theme }, createElement(AddNodes, { nodesData })))
+        render(createElement(ThemeProvider, { theme }, createElement(AddNodes, { nodesData, ...props })))
     })
     await act(async () => {
         fireEvent.click(screen.getByRole('button', { name: 'add' }))
@@ -98,5 +98,50 @@ describe('Add Nodes search field', () => {
         expect(panel.getByText('Memory')).toBeTruthy()
         expect(panel.getByText('Calculator')).toBeTruthy()
         expect(panel.getByText('Buffer Memory')).toBeTruthy()
+    })
+
+    test('no match shows suggestions and Clear search', async () => {
+        await openPanel()
+        fireEvent.change(screen.getByRole('textbox', { name: 'Search nodes' }), { target: { value: 'zzzz' } })
+        await act(async () => jest.advanceTimersByTime(500))
+        const empty = screen.getByTestId('add-nodes-empty')
+        expect(empty.getAttribute('role')).toBe('status')
+        expect(empty.textContent).toContain('No nodes match “zzzz”')
+        expect(empty.textContent).toContain('Try a shorter word, or pick a suggestion:')
+        for (const term of ['chat model', 'tool', 'memory']) expect(within(empty).getByRole('button', { name: term })).toBeTruthy()
+
+        fireEvent.click(within(empty).getByRole('button', { name: 'tool' }))
+        await act(async () => jest.advanceTimersByTime(500))
+        expect(screen.queryByTestId('add-nodes-empty')).toBeNull()
+        expect(screen.getByText('Calculator')).toBeTruthy()
+        expect(screen.queryByText('Buffer Memory')).toBeNull()
+
+        fireEvent.change(screen.getByRole('textbox', { name: 'Search nodes' }), { target: { value: 'zzzz' } })
+        await act(async () => jest.advanceTimersByTime(500))
+        fireEvent.click(screen.getByRole('button', { name: 'Clear search' }))
+        await act(async () => jest.advanceTimersByTime(500))
+        expect(screen.getByRole('textbox', { name: 'Search nodes' }).value).toBe('')
+        expect(screen.queryByTestId('add-nodes-empty')).toBeNull()
+        expect(screen.getByText('Calculator')).toBeTruthy()
+        expect(screen.getByText('Buffer Memory')).toBeTruthy()
+        fireEvent.click(screen.getByRole('button', { name: 'add' }))
+        await act(async () => jest.advanceTimersByTime(500))
+        expect(screen.queryByRole('textbox', { name: 'Search nodes' })).toBeNull()
+    })
+
+    test.each([
+        ['harness', { isHarnessCanvas: true }, ['specialist', 'database', 'Query Lab', 'chat model']],
+        ['agentflow', { isAgentCanvas: true }, ['agent', 'LLM', 'tool']]
+    ])('suggestions fit the %s canvas', async (kind, props, terms) => {
+        window.history.replaceState({}, '', kind === 'agentflow' ? '/v2/agentcanvas' : '/harnesscanvas')
+        try {
+            await openPanel(props)
+            fireEvent.change(screen.getByRole('textbox', { name: 'Search nodes' }), { target: { value: 'zzzz' } })
+            await act(async () => jest.advanceTimersByTime(500))
+            const empty = screen.getByTestId('add-nodes-empty')
+            for (const term of terms) expect(within(empty).getByRole('button', { name: term })).toBeTruthy()
+        } finally {
+            window.history.replaceState({}, '', '/')
+        }
     })
 })

@@ -9,6 +9,7 @@ import {
     AccordionSummary,
     AccordionDetails,
     Box,
+    Button,
     ClickAwayListener,
     Divider,
     InputAdornment,
@@ -543,6 +544,32 @@ const AddNodes = ({ nodesData, isAgentCanvas, isHarnessCanvas, isEtlCanvas, buil
                                         }}
                                     >
                                         <Box sx={{ p: 2, pt: 0 }}>
+                                            {searchValue.trim() && Object.keys(nodes).length === 0 && (
+                                                <Box role='status' data-testid='add-nodes-empty' sx={{ py: 2, color: 'text.primary' }}>
+                                                    <Typography variant='h5'>No nodes match “{searchValue}”</Typography>
+                                                    <Typography variant='body2' color='text.secondary' sx={{ mt: 1 }}>
+                                                        Try a shorter word, or pick a suggestion:
+                                                    </Typography>
+                                                    <Stack direction='row' useFlexGap flexWrap='wrap' spacing={1} sx={{ my: 1.5 }}>
+                                                        {(isHarnessCanvas
+                                                            ? ['specialist', 'database', 'Query Lab', 'chat model']
+                                                            : isAgentCanvasV2
+                                                            ? ['agent', 'LLM', 'tool']
+                                                            : ['chat model', 'tool', 'memory']
+                                                        ).map((term) => (
+                                                            <Chip
+                                                                key={term}
+                                                                label={term}
+                                                                variant='outlined'
+                                                                onClick={() => filterSearch(term)}
+                                                            />
+                                                        ))}
+                                                    </Stack>
+                                                    <Button variant='outlined' color='inherit' onClick={() => filterSearch('')}>
+                                                        Clear search
+                                                    </Button>
+                                                </Box>
+                                            )}
                                             <List
                                                 sx={{
                                                     width: '100%',
