@@ -8,7 +8,7 @@ On the starting page after an in-place restart, liveness can already answer 200 
 
 ## Unreleased PostgreSQL recovery
 
-Update the server and launcher together. After coordinator loss the launcher now handles exit 77 and restarts when PostgreSQL answers. Direct starts and queue workers require Node 24 with `process.execve` for automatic replacement. Check [coordinator health](./how-to/postgres-side-stores.md#coordinator-connection-health) and resume any interrupted storage change before admitting work.
+Update the server and launcher together. The PostgreSQL migration adds a nullable execution owner column. On coordinator loss the server exits immediately with status 77 under the launcher. The launcher waits for PostgreSQL before restarting. Direct starts and queue workers require Node 24 with `process.execve` for automatic replacement. Check [coordinator health](./how-to/postgres-side-stores.md#coordinator-connection-health) and resume any interrupted storage change before admitting work.
 
 On PostgreSQL, every BullMQ queue now fails stalled jobs without automatically retrying them. This includes predictions and upserts interrupted by a deploy, a worker crash or an out-of-memory shutdown. Check for completed external actions before retrying a failed job.
 

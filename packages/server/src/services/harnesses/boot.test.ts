@@ -561,16 +561,27 @@ findStartup(source)
 describe('listener Hermes warm-up scheduling', () => {
     afterEach(() => jest.useRealTimers())
 
-    test.each([false, true])('bundled profiles enabled: %s', async (bundled) => {
+    test.each([
+        [false, false],
+        [false, true],
+        [true, false],
+        [true, true]
+    ])('bundled profiles enabled %s, deferred storage %s', async (bundled, deferred) => {
         expect(startup).not.toBe('')
         jest.useFakeTimers()
         const warmHarnesses = jest.fn()
         const interval = jest.fn(setInterval)
         const health = jest.fn()
+        const resumeEtlRuns = jest.fn()
+        let ready: (() => void) | undefined
         vm.runInNewContext(ts.transpileModule(startup, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, {
             harnessesService: { startHarnessRuntime: jest.fn(), warmHarnesses },
             preparesBundledProfiles: () => bundled,
-            etlService: { resumeEtlRuns: jest.fn() },
+            etlService: { resumeEtlRuns },
+            whenStorageReady: (start: () => void) => {
+                if (deferred) ready = start
+                else start()
+            },
             startHarnessSchedulerIfReady: jest.fn(),
             startDashflowScheduler: jest.fn(),
             serverApp: {},
@@ -579,6 +590,9 @@ describe('listener Hermes warm-up scheduling', () => {
             fetch: health,
             setInterval: interval
         })
+        expect(resumeEtlRuns).toHaveBeenCalledTimes(deferred ? 0 : 1)
+        ready?.()
+        expect(resumeEtlRuns).toHaveBeenCalledTimes(1)
         expect(warmHarnesses).toHaveBeenCalledTimes(bundled ? 1 : 0)
         expect(interval).toHaveBeenCalledTimes(bundled ? 1 : 0)
         await jest.advanceTimersByTimeAsync(24 * 5 * 60000)

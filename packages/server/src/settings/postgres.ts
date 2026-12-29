@@ -41,6 +41,10 @@ export class PostgresSettings {
 
     constructor(private readonly options: { connection: Record<string, unknown>; secret: string; generation?: string; dir: string }) {}
 
+    disconnect() {
+        void this.worker?.terminate()
+    }
+
     private request<T>(request: SettingsRequest): T {
         if (request.op !== 'release' && this.retryAfter > Date.now()) throw new SettingsStorageError()
         if (!this.worker) {
@@ -85,7 +89,7 @@ export class PostgresSettings {
         try {
             return this.request<boolean>({ op: 'probe' })
         } finally {
-            void this.worker?.terminate()
+            this.disconnect()
         }
     }
 
@@ -141,6 +145,10 @@ export class PostgresSettings {
 }
 
 let configured: { dir: string; store: PostgresSettings } | undefined
+
+export function disconnectPostgresSettings() {
+    configured?.store.disconnect()
+}
 
 export function settingsPostgresConnection(env: Record<string, string | undefined>): Record<string, unknown> | undefined {
     const url = env[POSTGRES_SETTINGS_URL]?.trim()

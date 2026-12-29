@@ -5,13 +5,7 @@ import { QueueManager } from '../queue/QueueManager'
 import { BaseCommand } from './base'
 import { getDataSource } from '../DataSource'
 import { applicationFileStorage } from '../utils'
-import {
-    registerAppStoreSource,
-    reconcileInterruptedSchedules,
-    closeSideStores,
-    setCoordinatorFailureListener,
-    storageCoordinatorFailure
-} from '../utils/appStoreSource'
+import { registerAppStoreSource, reconcileInterruptedWork, closeSideStores, setCoordinatorFailureListener } from '../utils/appStoreSource'
 import { registerAppCredentialSource } from '../utils/credentialSource'
 import { logUnsupportedFlowiseUpgrade, runSupportedMigrations } from '../startup/flowiseUpgradeGuard'
 import { Telemetry } from '../utils/telemetry'
@@ -33,26 +27,17 @@ interface CustomListener extends QueueEventsListener {
 export default class Worker extends BaseCommand {
     private consumers: QueueWorker[] = []
     private closing?: Promise<void>
-    private recovery = coordinatorRecovery({
-        log: logger,
-        shutdown: () => this.close()
-    })
+    private recovery = coordinatorRecovery({ log: logger })
 
     async run(): Promise<void> {
         logger.info('Starting Cuttlely Worker...')
+        setCoordinatorFailureListener(this.recovery.failed)
         registerCuttlelyTraces()
         installHttpLocalhostReader()
 
         const { appDataSource, telemetry, componentNodes, cachePool, abortControllerPool, usageCacheManager, identityManager } =
             await this.prepareData()
 
-        setCoordinatorFailureListener((failure) => {
-            abortControllerPool.pauseForStorage(true)
-            // Stop fetching from all queues immediately, even if the database stays offline.
-            for (const consumer of this.consumers) void consumer.pause(true).catch(() => consumer.close(true))
-            void this.recovery.failed(failure)
-        })
-        if (storageCoordinatorFailure()) return
         const queueManager = QueueManager.getInstance()
         queueManager.setupAllQueues({
             componentNodes,
@@ -102,7 +87,7 @@ export default class Worker extends BaseCommand {
             await registerAppStoreSource(appDataSource, logger, undefined, { worker: true, ...applicationFileStorage() })
         }
         await runSupportedMigrations(appDataSource)
-        await reconcileInterruptedSchedules(appDataSource)
+        await reconcileInterruptedWork(appDataSource)
         await registerAppCredentialSource(appDataSource)
 
         // Initialize abortcontroller pool

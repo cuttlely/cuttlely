@@ -27,10 +27,8 @@ export function setRestartHandler(next: Handler | null): void {
     handler = next
 }
 
-export function claimCoordinatorRestart(): boolean {
-    if (requested) return false
+export function claimCoordinatorRestart(): void {
     requested = true
-    return true
 }
 
 export function restartRequested(): boolean {

@@ -83,8 +83,9 @@ export function listenForQueueWork(wake) {
             .then(() => !stopped && next.query('LISTEN ' + queueWakeChannel))
             .catch(retire)
     }
-    connect()
-    return async () => {
+    const signal = membership?.signal
+    async function close() {
+        signal?.removeEventListener('abort', close)
         stopped = true
         clearTimeout(retry)
         if (session) {
@@ -94,6 +95,10 @@ export function listenForQueueWork(wake) {
         }
         await closing
     }
+    signal?.throwIfAborted()
+    signal?.addEventListener('abort', close, { once: true })
+    connect()
+    return close
 }
 
 function postgresWorker() {

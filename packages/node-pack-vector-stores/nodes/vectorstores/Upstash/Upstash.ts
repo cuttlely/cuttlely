@@ -142,14 +142,12 @@ class Upstash_VectorStores implements INode {
             try {
                 if (recordManager) {
                     const vectorStore = await UpstashVectorStore.fromExistingIndex(embeddings, obj)
-                    options.signal?.throwIfAborted()
                     await recordManager.createSchema()
                     const res = await index({
                         docsSource: finalDocs,
                         recordManager,
                         vectorStore,
                         options: {
-                            signal: options.signal,
                             cleanup: recordManager?.cleanup,
                             sourceIdKey: recordManager?.sourceIdKey ?? 'source',
                             vectorStoreName: UPSTASH_VECTOR_REST_URL
@@ -158,7 +156,6 @@ class Upstash_VectorStores implements INode {
 
                     return res
                 } else {
-                    options.signal?.throwIfAborted()
                     await UpstashVectorStore.fromDocuments(finalDocs, embeddings, obj)
                     return { numAdded: finalDocs.length, addedDocs: finalDocs }
                 }

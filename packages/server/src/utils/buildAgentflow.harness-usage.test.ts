@@ -6,7 +6,6 @@ import fs from 'fs'
 import os from 'os'
 import path from 'path'
 import { executeAgentFlow } from './buildAgentflow'
-import { setStorageJobsStopped } from '../settings/runs'
 import * as usage from '../services/usage'
 
 jest.mock('./logger', () => ({
@@ -222,54 +221,4 @@ describe('agentflow harness tool usage', () => {
             spy.mockRestore()
         }
     }, 15000)
-})
-
-it.each([true, false])('does not save results after storage loss inside a node (throws=%s)', async (throws) => {
-    const source = dataSource()
-    const saves = jest.fn()
-    const getRepository = source.getRepository
-    source.getRepository = (entity) => {
-        const repo = getRepository(entity)
-        return {
-            ...repo,
-            save: async (row: any) => {
-                saves(entity.name, row.state)
-                return repo.save(row)
-            }
-        }
-    }
-    const telemetry = { sendTelemetry: jest.fn() }
-    const run = jest.spyOn(require(startFile).nodeClass.prototype, 'run').mockImplementation(async () => {
-        setStorageJobsStopped(true)
-        if (throws) throw new Error('Aborted')
-        return { id: 'startAgentflow_0', name: 'startAgentflow', output: { content: 'late' } }
-    })
-    try {
-        await expect(
-            executeAgentFlow({
-                componentNodes,
-                incomingInput: { question: 'fixture', streaming: false },
-                chatflow: {
-                    id: 'fixture',
-                    type: 'AGENTFLOW',
-                    flowData: JSON.stringify({ nodes: [JSON.parse(canvas).nodes[0]], edges: [] }),
-                    workspaceId: 'ws-1'
-                },
-                chatId: 'fixture',
-                appDataSource: source,
-                telemetry,
-                usageCacheManager: {},
-                cachePool: {},
-                isInternal: true,
-                orgId: 'org-1',
-                workspaceId: 'ws-1'
-            } as any)
-        ).rejects.toThrow(/Storage jobs stopped/)
-        expect(run).toHaveBeenCalled()
-        expect(saves.mock.calls).toEqual([['Execution', 'INPROGRESS']])
-        expect(telemetry.sendTelemetry).not.toHaveBeenCalled()
-    } finally {
-        setStorageJobsStopped(false)
-        run.mockRestore()
-    }
 })

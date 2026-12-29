@@ -5,7 +5,8 @@ export const turnLeaseStatements = Object.freeze({
     release: 'DELETE FROM turns WHERE session_key = ? AND owner = ?'
 })
 
-export const claimQueuedJobSql = `UPDATE jobs SET status = 'running', updated_at = ?
+export const claimQueuedJobSql = (memberPid) => `UPDATE jobs SET status = 'running', updated_at = ?
+    ${Number.isSafeInteger(memberPid) ? ', coordinator_pid = ' + memberPid : ''}
     WHERE id = (SELECT id FROM jobs WHERE status = 'queued' ORDER BY created_at LIMIT 1)
       AND status = 'queued' RETURNING id, payload, cancel_requested`
 
@@ -178,6 +179,7 @@ export function postgresHarnessDdl(scope) {
         ? [
               QUEUE_SCHEMA,
               AGENT_SCHEMA,
+              'ALTER TABLE jobs ADD COLUMN IF NOT EXISTS coordinator_pid INTEGER',
               'ALTER TABLE agent_turns ADD COLUMN IF NOT EXISTS coordinator_pid INTEGER',
               SCHEDULE_SCHEMA,
               HISTORY_SCHEMA,

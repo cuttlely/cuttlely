@@ -123,21 +123,40 @@ function exercise(queueWorker) {
         const duration = Number(process.env.CUTTLELY_TEST_OUTAGE_MS || 0)
         if (!duration) {
             const preload = path.join(dir, 'short-probes.cjs')
-            const recovery = path.join(root, 'packages/server/dist/utils/coordinatorRecovery.js')
             fs.writeFileSync(
                 preload,
                 `
-                if (process.argv[2] === 'start' && process.env.CUTTLELY_SUPERVISED) {
-                    const module = require(${JSON.stringify(recovery)})
-                    const create = module.coordinatorRecovery
-                    module.coordinatorRecovery = options => create({
-                        ...options, wait: ms => require('node:timers/promises').setTimeout(Math.min(500, ms))
-                    })
+                if (process.argv[1]?.endsWith('/coordinatorRecovery.js')) {
+                    const timers = require('node:timers/promises')
+                    const wait = timers.setTimeout
+                    timers.setTimeout = ms => wait(Math.min(500, ms))
                 }
             `
             )
             env.NODE_OPTIONS = '--require=' + JSON.stringify(preload)
         }
+        // A retained TypeORM handle bypasses side-store admission, job signals and controller checks.
+        // Give each committed write a quiet interval so termination happens between statements.
+        const writer = path.join(dir, 'writer.cjs')
+        fs.writeFileSync(
+            writer,
+            `
+            if (process.argv[2] === 'start' && require('node:worker_threads').isMainThread) {
+                process.once('SIGWINCH', async () => {
+                    const db = require(${JSON.stringify(path.join(root, 'packages/server/dist/DataSource.js'))}).getDataSource()
+                    const runner = db.createQueryRunner()
+                    await runner.startTransaction()
+                    await runner.query('INSERT INTO old_process_writes (owner) VALUES ($1)', [-process.pid])
+                    for (let step = 0; ; step++) {
+                        if (step === 5) await runner.commitTransaction()
+                        await db.query('INSERT INTO old_process_writes (owner) VALUES ($1)', [process.pid])
+                        await new Promise(resolve => setTimeout(resolve, 250))
+                    }
+                })
+            }
+        `
+        )
+        env.NODE_OPTIONS = ((env.NODE_OPTIONS || '') + ' --require=' + JSON.stringify(writer)).trim()
         const read = async (url) => {
             try {
                 const res = await fetch('http://' + host + ':' + port + '/api/v1/' + url, { signal: AbortSignal.timeout(4000) })
@@ -151,7 +170,7 @@ function exercise(queueWorker) {
             (
                 await admin.query(`SELECT pid FROM pg_locks, (SELECT hashtextextended('cuttlely-side-store-instances',516) AS k) key
         WHERE database=(SELECT oid FROM pg_database WHERE datname=current_database()) AND locktype='advisory'
-        AND classid=(k>>32)::oid AND objid=(k & 4294967295)::oid AND objsubid=1 AND mode='ShareLock' AND granted ORDER BY pid`)
+        AND classid=(k>>32)::oid AND objid=(k & 4294967295)::oid AND objsubid=1 AND mode='ShareLock' AND granted AND pid <> pg_backend_pid() ORDER BY pid`)
             ).rows.map((r) => r.pid)
         const terminate = async (pid) =>
             assert.equal((await admin.query('SELECT pg_terminate_backend($1) AS killed', [pid])).rows[0].killed, true)
@@ -188,11 +207,7 @@ function exercise(queueWorker) {
         async function loss() {
             const [pid] = await holders()
             await terminate(pid)
-            await until(
-                async () => (await health()).every(([status, body]) => status === 503 && body.includes('coordinator_connection_lost')),
-                'fenced health',
-                5000
-            )
+            await until(async () => (await health()).every(([status]) => status === 503), 'fenced health', 5000)
             assert.equal((await read('chatflows'))[0], 503)
             return pid
         }
@@ -240,9 +255,12 @@ function exercise(queueWorker) {
                             installed = true
                             const flow = require(${JSON.stringify(path.join(root, 'packages/server/dist/utils/buildAgentflow.js'))})
                             const execute = flow.executeAgentFlow
-                            flow.executeAgentFlow = args => execute({
-                                ...args, componentNodes: { startAgentflow: { filePath: ${JSON.stringify(provider)} } }
-                            })
+                            flow.executeAgentFlow = args => {
+                                const componentNodes = { startAgentflow: { filePath: ${JSON.stringify(provider)} } }
+                                const chatflow = { ...args.chatflow, flowData: args.chatflow.flowData.replace('scheduleInput','chatInput') }
+                                void execute({...args, chatflow, componentNodes, chatId: 'interactive', chatType: 'INTERNAL', scheduleOccurrenceId: undefined})
+                                return execute({...args, componentNodes})
+                            }
                         }
                         return run.call(this)
                     }
@@ -319,9 +337,9 @@ function exercise(queueWorker) {
             const pid = workerPid()
             assert.ok(pid)
             const dispatched = await queue.add('active', { scheduleRecordId: active }, { jobId: 'active-occurrence' })
-            await until(() => output.includes('fixture dispatched'), 'active scheduled job')
+            await until(() => output.match(/fixture dispatched/g)?.length === 2, 'active scheduled and interactive jobs')
             assert.deepEqual(await history(active), ['RUNNING'])
-            assert.deepEqual(await executions(), [{ state: 'INPROGRESS' }])
+            assert.deepEqual(await executions(), [{ state: 'INPROGRESS' }, { state: 'INPROGRESS' }])
             // A different live coordinator still owns this occurrence during reconciliation.
             const live = await schedule(true)
             const { v5 } = serverRequire('uuid')
@@ -333,11 +351,17 @@ function exercise(queueWorker) {
                 [liveId, live, flow, workspace]
             )
             const [first] = await holders()
+            await admin.query("SELECT pg_advisory_lock_shared(hashtextextended('cuttlely-side-store-instances',516))")
+            const other = await insert(
+                `INSERT INTO execution ("executionData", state, "agentflowId", "sessionId", "workspaceId", "coordinatorPid")
+                VALUES ('[]','INPROGRESS',$1,'peer',$2,pg_backend_pid())`,
+                [flow, workspace]
+            )
             await terminate(first)
             await until(() => output.includes('fixture cancelled'), 'immediate cancellation', 3000)
             const late = await queue.add('pending', { scheduleRecordId: pending })
             // Force a real settings statement timeout after the probe succeeds.
-            await until(() => output.includes('Replacing process after coordinator loss'), 'worker recovery backoff')
+            await until(() => output.includes('Restarting Cuttlely after coordinator loss'), 'worker recovery backoff')
             await admin.query('BEGIN')
             try {
                 await admin.query('LOCK TABLE public.cuttlely_server_settings IN ACCESS EXCLUSIVE MODE')
@@ -358,13 +382,14 @@ function exercise(queueWorker) {
             assert.deepEqual(await history(live), ['RUNNING'])
             assert.deepEqual(await history(active), ['FAILED'])
             assert.deepEqual(await history(pending), ['SKIPPED'])
-            assert.deepEqual(await executions(), [{ state: 'TERMINATED' }])
+            assert.deepEqual((await admin.query('SELECT state FROM execution WHERE id=$1', [other])).rows, [{ state: 'INPROGRESS' }])
+            assert.equal((await executions()).filter((row) => row.state === 'TERMINATED').length, 2)
             assert.deepEqual((await admin.query('SELECT id FROM chat_message WHERE "chatflowid"=$1', [flow])).rows, [])
             // Re-deliver the same occurrence independently of BullMQ's stall limit.
             await dispatched.retry()
             await until(async () => (await dispatched.getState()) === 'completed', 'duplicate delivery suppressed')
             assert.deepEqual(await history(active), ['FAILED'])
-            assert.equal(output.match(/fixture dispatched/g)?.length, 1)
+            assert.equal(output.match(/fixture dispatched/g)?.length, 2)
             assert.equal(await (await fetch('http://' + host + ':' + port + '/healthz')).text(), 'OK')
             await terminate(second)
             offline = true
@@ -382,30 +407,37 @@ function exercise(queueWorker) {
         assert.equal(saved.length, 1)
         const original = await state()
         assert.equal(original.phase, 'postgres')
+        await admin.query('CREATE TABLE old_process_writes (owner integer)')
+        const writes = async (pid) => (await admin.query('SELECT owner FROM old_process_writes WHERE owner=$1', [pid])).rowCount
         const launcher = child.pid
         for (let attempt = 1; attempt <= 3; attempt++) {
             const old = serverPid()
             assert.ok(old)
+            process.kill(old, 'SIGWINCH')
+            await until(async () => (await writes(old)) >= 3, 'running application writer')
+            const count = await writes(old)
             const backend = await loss()
+            assert.ok(!fs.existsSync('/proc/' + old), 'failed server must exit before backoff')
+            assert.equal(await writes(old), count, 'old process kept writing after coordinator loss')
             if (attempt === 1) {
                 offline = true
                 for (const socket of sockets) socket.destroy()
                 const started = Date.now()
-                const probes = () => [...output.matchAll(/Coordinator recovery probe (\d+) failed after waiting (\d+)s/g)]
+                const probes = () => [...output.matchAll(/Coordinator recovery probe (\d+) failed .*Retrying in (\d+)s/g)]
                 while (duration ? Date.now() - started < duration : probes().length < 7) {
                     assert.ok(Date.now() - started < (duration || 20000), 'probe deadline exceeded')
                     assert.ok((await health()).every(([status]) => status === 503))
                     await sleep(250)
                 }
-                assert.equal(serverPid(), old)
-                assert.doesNotMatch(output, /Restarting Cuttlely after coordinator/)
+                assert.equal(await writes(old), count, 'old process kept writing after coordinator loss')
+                assert.equal(output.match(/Restarting Cuttlely after coordinator/g)?.length, 1)
                 const attempts = probes()
                 assert.ok(attempts.length >= (duration ? (duration >= 63000 ? 6 : 1) : 7))
-                let minimumWait = 0
+                let minimumWait = duration ? 2000 : 500
                 for (const [i, [, number, seconds]] of attempts.entries()) {
                     assert.equal(Number(number), i + 1)
                     assert.equal(Number(seconds), Math.min(30, 2 ** i))
-                    minimumWait += duration ? Number(seconds) * 1000 : 500
+                    if (i + 1 < attempts.length) minimumWait += duration ? Number(seconds) * 1000 : 500
                 }
                 assert.ok(minimumWait <= Date.now() - started + 1000, 'probes ran faster than the capped backoff')
                 offline = false
@@ -413,6 +445,8 @@ function exercise(queueWorker) {
             await ready()
             assert.equal(child.pid, launcher)
             assert.notEqual(serverPid(), old)
+            assert.equal(await writes(old), count)
+            assert.equal(await writes(-old), 0, 'a held transaction must roll back')
             assert.notEqual((await holders())[0], backend)
             assert.equal(output.match(/Restarting Cuttlely after coordinator/g)?.length, attempt)
             assert.equal(output.match(/coordinator_connection_lost: The storage coordinator/g)?.length, attempt)
@@ -425,15 +459,21 @@ function exercise(queueWorker) {
         assert.deepEqual(await holders(), [])
         await start(true)
         const direct = child.pid
+        process.kill(direct, 'SIGWINCH')
+        await until(async () => (await writes(direct)) >= 3, 'direct application writer')
+        const count = await writes(direct)
         const backend = await loss()
-        // Lose connectivity again after SELECT 1, before the new process can read durable settings.
-        await until(() => output.includes('Replacing process after coordinator loss'), 'direct backoff')
+        // The new direct process stays on the starting page while PostgreSQL is offline.
+        await until(() => output.includes('Restarting Cuttlely after coordinator loss'), 'direct backoff')
         offline = true
         for (const socket of sockets) socket.destroy()
-        await until(() => output.includes('Database unavailable while loading settings'), 'failed replacement startup')
+        await until(() => output.includes('Coordinator recovery probe'), 'direct recovery probe')
+        assert.ok((await health()).every(([status]) => status === 503))
         offline = false
         await ready()
         assert.equal(child.pid, direct)
+        assert.equal(await writes(direct), count)
+        assert.equal(await writes(-direct), 0)
         assert.notEqual((await holders())[0], backend)
         assert.deepEqual(children(direct), [])
         await stop()
@@ -467,7 +507,7 @@ function exercise(queueWorker) {
             await admin.query('SELECT pid FROM pg_stat_activity WHERE pid=ANY($1) AND client_port=ANY($2)', [[first, second], workerPorts])
         ).rows[0].pid
         await terminate(workerBackend)
-        await until(() => output.includes('Harness worker exited with status 1'), 'worker exit')
+        await until(() => output.includes('Harness worker exited with status 77'), 'worker exit')
         await ready(2)
         assert.equal(serverPid(), web)
         const webBackend = first === workerBackend ? second : first
@@ -475,7 +515,7 @@ function exercise(queueWorker) {
         assert.ok(previous.includes(webBackend))
         assert.equal(output.match(/Harness worker exited/g)?.length, 1)
         await terminate(webBackend)
-        await until(() => output.includes('Restarting Cuttlely after coordinator'), 'stack replacement')
+        await until(() => output.match(/Restarting Cuttlely after coordinator/g)?.length === 2, 'stack replacement')
         await ready(2)
         assert.notEqual(serverPid(), web)
         assert.ok(
@@ -489,7 +529,7 @@ function exercise(queueWorker) {
         for (const socket of sockets) socket.destroy()
         await until(() => output.includes('Coordinator recovery probe'), 'outage wait')
         await stop()
-        assert.doesNotMatch(output, /Restarting Cuttlely after coordinator/)
+        assert.equal(output.match(/Restarting Cuttlely after coordinator/g)?.length, 1)
         offline = false
         // Invoke the operator service in this isolated server without exposing a test HTTP route.
         const resume = path.join(dir, 'resume-storage.cjs')

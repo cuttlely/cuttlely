@@ -4,7 +4,8 @@ async function run() {
     // Command discovery turns a settings import failure into "command not found". Check the
     // durable settings first on replacement so a second outage can follow the same backoff.
     if (process.env.CUTTLELY_COORDINATOR_RECOVERY && ['start', 'worker'].includes(process.argv[2])) {
-        const { coordinatorRecovery, retryRecoveryStart } = require('../dist/utils/coordinatorRecovery')
+        const { coordinatorRecovery, retryRecoveryStart, recoveryBoot } = require('../dist/utils/coordinatorRecovery')
+        if (process.env.CUTTLELY_SUPERVISED !== '1') await recoveryBoot(process.argv[2] === 'start')
         try {
             require('../dist/settings/bootstrap')
         } catch (error) {

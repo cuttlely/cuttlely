@@ -1,4 +1,4 @@
-import { coordinatorRecovery, recoveryRefusal, retryRecoveryStart } from './coordinatorRecovery'
+import { waitForRecovery, coordinatorRecovery, recoveryRefusal, retryRecoveryStart } from './coordinatorRecovery'
 import { requestRestart, resetRestartRequest, setRestartHandler } from '../settings/restart'
 
 const failure = { code: 'coordinator_connection_lost' }
@@ -7,9 +7,7 @@ const setup = () => ({
     env,
     log: { warn: jest.fn(), error: jest.fn() },
     wait: jest.fn(async (_ms: number) => {}),
-    busy: jest.fn(() => false),
     probe: jest.fn(async () => {}),
-    shutdown: jest.fn(async () => {}),
     exit: jest.fn(),
     exec: jest.fn((): never => {
         throw new Error('sensitive detail')
@@ -23,75 +21,75 @@ afterEach(() => {
     jest.useRealTimers()
 })
 
-it('waits for activity and probes with capped backoff, then drains and exits only once', async () => {
+it('exits synchronously on loss even with a settings restart pending', () => {
+    jest.useFakeTimers()
     const options = setup()
-    options.busy.mockReturnValueOnce(true)
-    for (let i = 0; i < 7; i++) options.probe.mockRejectedValueOnce(Object.assign(new Error('sensitive detail'), { code: 'ECONNREFUSED' }))
     const recovery = coordinatorRecovery(options)
-    await recovery.failed({ code: 'storage_activation_failed' })
-    expect(options.wait).not.toHaveBeenCalled()
-    const done = recovery.failed(failure)
-    await recovery.failed(failure)
+    recovery.failed({ code: 'storage_activation_failed' })
+    expect(options.exit).not.toHaveBeenCalled()
     setRestartHandler(jest.fn())
-    expect(requestRestart({ env })).toBe(false)
-    await done
-    expect(options.wait.mock.calls.flat()).toEqual([250, 1000, 2000, 4000, 8000, 16000, 30000, 30000, 30000])
-    expect(options.log.warn).toHaveBeenCalledTimes(7)
-    expect(JSON.stringify(options.log.warn.mock.calls)).not.toContain('sensitive')
-    expect(options.shutdown).toHaveBeenCalledTimes(1)
+    expect(requestRestart({ env })).toBe(true)
+    recovery.failed(failure)
+    recovery.failed(failure)
+    expect(options.wait).not.toHaveBeenCalled()
+    expect(options.probe).not.toHaveBeenCalled()
+    expect(options.exit).toHaveBeenCalledTimes(1)
     expect(options.exit).toHaveBeenCalledWith(77)
     expect(options.exec).not.toHaveBeenCalled()
 })
 
-it('bounds a stuck transition, unresponsive probe and drain', async () => {
+it('only the replacement waits and retries with a capped backoff and bounded probes', async () => {
     jest.useFakeTimers()
     const options = setup()
-    const hang = () => new Promise<void>(() => {})
-    options.busy.mockReturnValue(true)
-    options.probe.mockImplementationOnce(hang)
-    options.shutdown.mockImplementation(hang)
-    const done = coordinatorRecovery(options).failed(failure)
+    options.probe.mockImplementationOnce(() => new Promise<void>(() => {}))
+    for (let i = 0; i < 6; i++) options.probe.mockRejectedValueOnce(Object.assign(new Error('sensitive detail'), { code: 'ECONNREFUSED' }))
+    const done = waitForRecovery(options)
     await jest.advanceTimersByTimeAsync(3000)
-    expect(options.busy).toHaveBeenCalledTimes(120)
-    expect(options.log.warn).toHaveBeenCalledWith(expect.stringContaining('timed out'))
-    expect(options.exit).not.toHaveBeenCalled()
-    await jest.advanceTimersByTimeAsync(5000)
     await done
-    expect(options.exit).toHaveBeenCalledWith(77)
+    expect(options.wait.mock.calls.flat()).toEqual([2000, 1000, 2000, 4000, 8000, 16000, 30000, 30000])
+    expect(options.log.warn).toHaveBeenCalledWith(expect.stringContaining('timed out'))
+    expect(JSON.stringify(options.log.warn.mock.calls)).not.toContain('sensitive')
 })
 
-it.each(['probe', 'shutdown'] as const)('operator stop during %s prevents replacement', async (step) => {
+it('stops before startup on an authentication refusal without logging connection details', async () => {
+    const options = setup()
+    options.probe.mockRejectedValueOnce(Object.assign(new Error('sensitive detail'), { code: '28P01' }))
+    await expect(waitForRecovery(options)).rejects.toThrow(/connection settings/)
+    expect(options.probe).toHaveBeenCalledTimes(1)
+    expect(JSON.stringify(options.log.warn.mock.calls)).not.toContain('sensitive')
+})
+
+it('operator shutdown preempts replacement on loss', () => {
     const options = setup()
     const recovery = coordinatorRecovery(options)
-    options[step].mockImplementation(async () => recovery.cancel())
-    await recovery.failed(failure)
-    expect(options.exit).not.toHaveBeenCalled()
+    recovery.cancel()
+    recovery.failed(failure)
+    expect(options.exit).toHaveBeenCalledWith(0)
     expect(options.exec).not.toHaveBeenCalled()
 })
 
 it.each([
-    [10, 60, 6],
-    [600, 2, 1]
-])('direct replacement carries its launch inputs and backs off at uptime %i', async (uptime, seconds, attempt) => {
+    [10, 6],
+    [600, 1]
+])('direct replacement immediately carries its launch inputs at uptime %i', (uptime, attempt) => {
     const options = setup()
     const direct = { CUTTLELY_COORDINATOR_RECOVERY: '5', PORT: '1234' }
     const recovery = coordinatorRecovery({ ...options, env: direct, uptime: () => uptime })
-    await recovery.failed(failure)
-    expect(options.wait).toHaveBeenLastCalledWith(seconds * 1000)
+    recovery.failed(failure)
+    expect(options.wait).not.toHaveBeenCalled()
     expect(options.exec).toHaveBeenCalledWith(process.execPath, [process.execPath, ...process.execArgv, ...process.argv.slice(1)], {
         ...direct,
         CUTTLELY_COORDINATOR_RECOVERY: String(attempt)
     })
-    expect(options.exit).not.toHaveBeenCalled()
+    expect(options.exit).toHaveBeenCalledWith(1)
     expect(options.log.error).toHaveBeenCalledWith(expect.stringContaining('manually'))
     expect(JSON.stringify(options.log.error.mock.calls)).not.toContain('sensitive')
 })
 
-it('leaves the fenced process available for inspection when execve is unavailable', async () => {
+it('exits when execve is unavailable', () => {
     const options = setup()
-    await coordinatorRecovery({ ...options, env: {}, exec: null }).failed(failure)
-    expect(options.log.error).toHaveBeenCalledWith(expect.stringContaining('manually'))
-    expect(options.shutdown).not.toHaveBeenCalled()
+    coordinatorRecovery({ ...options, env: {}, exec: null }).failed(failure)
+    expect(options.exit).toHaveBeenCalledWith(1)
 })
 
 it('only retries recovery starts, never a durable refusal, and skips the uninitialized pool', async () => {
@@ -114,6 +112,5 @@ it('only retries recovery starts, never a durable refusal, and skips the uniniti
     const options = setup()
     await coordinatorRecovery(options).retryStart()
     expect(options.probe).not.toHaveBeenCalled()
-    expect(options.shutdown).not.toHaveBeenCalled()
     expect(options.exit).toHaveBeenCalledWith(77)
 })

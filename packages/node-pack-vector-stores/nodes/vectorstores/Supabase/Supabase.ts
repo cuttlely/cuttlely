@@ -133,14 +133,7 @@ class Supabase_VectorStores implements INode {
             const credentialData = await getCredentialData(nodeData.credential ?? '', options)
             const supabaseApiKey = getCredentialParam('supabaseApiKey', credentialData, nodeData)
 
-            const client = createClient(supabaseProjUrl, supabaseApiKey, {
-                global: {
-                    fetch: (url, init) => {
-                        options.signal?.throwIfAborted()
-                        return fetch(url, init)
-                    }
-                }
-            })
+            const client = createClient(supabaseProjUrl, supabaseApiKey)
 
             const flattenDocs = docs && docs.length ? flatten(docs) : []
             const finalDocs = []
@@ -157,14 +150,12 @@ class Supabase_VectorStores implements INode {
                         tableName: tableName,
                         queryName: queryName
                     })
-                    options.signal?.throwIfAborted()
                     await recordManager.createSchema()
                     const res = await index({
                         docsSource: finalDocs,
                         recordManager,
                         vectorStore,
                         options: {
-                            signal: options.signal,
                             cleanup: recordManager?.cleanup,
                             sourceIdKey: recordManager?.sourceIdKey ?? 'source',
                             vectorStoreName: tableName + '_' + queryName
@@ -172,7 +163,6 @@ class Supabase_VectorStores implements INode {
                     })
                     return res
                 } else {
-                    options.signal?.throwIfAborted()
                     await SupabaseUpsertVectorStore.fromDocuments(finalDocs, embeddings, {
                         client,
                         tableName: tableName,

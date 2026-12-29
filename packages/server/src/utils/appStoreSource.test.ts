@@ -235,16 +235,24 @@ it('discards a timed-out reserved session once and refuses any later query', asy
 it('fences jobs immediately and delivers a loss that occurred before command startup finished', async () => {
     process.env.DATABASE_TYPE = 'postgres'
     const { dataSource } = fakeDataSource()
+    const end = jest.fn(() => new Promise<void>(() => {}))
+    const master = Object.assign(new EventEmitter(), { end })
+    const active = { end: jest.fn(async () => {}) }
+    dataSource.driver = { master, slaves: [Object.assign(new EventEmitter(), { end })] }
     const pausePredictions = jest.fn()
     const listener = jest.fn()
     const failure = { code: 'coordinator_connection_lost', message: 'lost' }
-    const startStorageUpgrade = async ({ onFailure }: any) => {
+    const startStorageUpgrade = async ({ disconnect, onFailure }: any) => {
+        master.emit('acquire', active)
+        disconnect()
         onFailure(failure)
         return { failure: () => failure, close: jest.fn() }
     }
     try {
         await registerAppStoreSource(dataSource, console, async () => ({ startStorageUpgrade }), { pausePredictions })
         expect(isDraining()).toBe(true)
+        expect(end).toHaveBeenCalledTimes(2)
+        expect(active.end).toHaveBeenCalledTimes(1)
         expect(pausePredictions).toHaveBeenCalledWith(true)
         setCoordinatorFailureListener(listener)
         expect(listener).toHaveBeenCalledWith(failure)

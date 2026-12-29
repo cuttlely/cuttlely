@@ -244,7 +244,6 @@ class Qdrant_VectorStores implements INode {
             try {
                 if (recordManager) {
                     const vectorStore = new QdrantVectorStore(embeddings, dbConfig)
-                    options.signal?.throwIfAborted()
                     await vectorStore.ensureCollection()
 
                     vectorStore.addVectors = async (
@@ -256,7 +255,6 @@ class Qdrant_VectorStores implements INode {
                             return
                         }
 
-                        options.signal?.throwIfAborted()
                         await vectorStore.ensureCollection()
 
                         const points = vectors.map((embedding, idx) => ({
@@ -274,14 +272,12 @@ class Qdrant_VectorStores implements INode {
                                 const batchSize = parseInt(_batchSize, 10)
                                 for (let i = 0; i < points.length; i += batchSize) {
                                     const batchPoints = points.slice(i, i + batchSize)
-                                    options.signal?.throwIfAborted()
                                     await client.upsert(collectionName, {
                                         wait: true,
                                         points: batchPoints
                                     })
                                 }
                             } else {
-                                options.signal?.throwIfAborted()
                                 await client.upsert(collectionName, {
                                     wait: true,
                                     points
@@ -297,9 +293,8 @@ class Qdrant_VectorStores implements INode {
                         const { ids } = params
 
                         if (ids?.length) {
-                            options.signal?.throwIfAborted()
                             try {
-                                await client.delete(collectionName, {
+                                client.delete(collectionName, {
                                     points: ids
                                 })
                             } catch (e) {
@@ -308,7 +303,6 @@ class Qdrant_VectorStores implements INode {
                         }
                     }
 
-                    options.signal?.throwIfAborted()
                     await recordManager.createSchema()
 
                     const res = await index({
@@ -316,7 +310,6 @@ class Qdrant_VectorStores implements INode {
                         recordManager,
                         vectorStore,
                         options: {
-                            signal: options.signal,
                             cleanup: recordManager?.cleanup,
                             sourceIdKey: recordManager?.sourceIdKey ?? 'source',
                             vectorStoreName: collectionName
@@ -329,11 +322,9 @@ class Qdrant_VectorStores implements INode {
                         const batchSize = parseInt(_batchSize, 10)
                         for (let i = 0; i < finalDocs.length; i += batchSize) {
                             const batch = finalDocs.slice(i, i + batchSize)
-                            options.signal?.throwIfAborted()
                             await QdrantVectorStore.fromDocuments(batch, embeddings, dbConfig)
                         }
                     } else {
-                        options.signal?.throwIfAborted()
                         await QdrantVectorStore.fromDocuments(finalDocs, embeddings, dbConfig)
                     }
                     return { numAdded: finalDocs.length, addedDocs: finalDocs }

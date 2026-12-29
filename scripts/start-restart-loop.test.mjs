@@ -22,7 +22,13 @@ function fakeRoot(inner) {
 }
 
 function outer(root) {
-    return `set -euo pipefail\nROOT=${JSON.stringify(root)}\n${block}\necho "outer fell through"\n`
+    return `set -euo pipefail
+node() {
+    [[ "$1" == */coordinatorRecovery.js ]]
+    echo "coordinator restart in $((1 << CUTTLELY_COORDINATOR_RECOVERY))s"
+    sleep 2
+}
+ROOT=${JSON.stringify(root)}\n${block}\necho "outer fell through"\n`
 }
 
 test('the loop is at the top of the start script', () => {

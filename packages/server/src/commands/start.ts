@@ -9,15 +9,11 @@ import { StartOutcome, finishStart } from '../settings/safeboot'
 import { logUnsupportedFlowiseUpgrade } from '../startup/flowiseUpgradeGuard'
 import { BaseCommand, startState } from './base'
 import { coordinatorRecovery, isRecoveryStart, recoveryRefusal, retryRecoveryStart } from '../utils/coordinatorRecovery'
-import { setCoordinatorFailureListener, storageProgress } from '../utils/appStoreSource'
+import { setCoordinatorFailureListener } from '../utils/appStoreSource'
 
 export default class Start extends BaseCommand {
     private closing?: Promise<void>
-    private recovery = coordinatorRecovery({
-        log: logger,
-        busy: () => Boolean(storageProgress().activity),
-        shutdown: () => (this.closing ??= Server.shutdown(5000))
-    })
+    private recovery = coordinatorRecovery({ log: logger })
 
     async run(): Promise<void> {
         logger.info('Starting Cuttlely...')
@@ -25,6 +21,7 @@ export default class Start extends BaseCommand {
         else if (startState.applied.length)
             logger.info(`⚙️ [server]: Server settings: ${startState.applied.length} value(s) from the settings file.`)
         for (const problem of startState.problems) logger.warn(`⚙️ [server]: Server settings: ${problem}`)
+        setCoordinatorFailureListener(this.recovery.failed)
         await DataSource.init()
         // A start that cannot get ready with changed settings must not run half-started, and its settings must never
         // become the last good copy. It exits before listening so the start script tries again and safe boot counts it.
@@ -48,7 +45,6 @@ export default class Start extends BaseCommand {
             process.exit(SETTINGS_FAILED_EXIT_CODE)
         })
         await Server.start()
-        setCoordinatorFailureListener(this.recovery.failed)
         const ready = !Server.getInstance()?.initError
         if (!startState.ignored && startState.dir && ready) {
             try {

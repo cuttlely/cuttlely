@@ -25,7 +25,7 @@ import { QueueManager } from '../queue/QueueManager'
 import { closeSideStores, setCoordinatorFailureListener } from '../utils/appStoreSource'
 import { coordinatorRecovery } from '../utils/coordinatorRecovery'
 
-it('fences all BullMQ consumers before recovery and closes them once on operator stop', async () => {
+it('installs recovery before storage startup and closes consumers once on operator stop', async () => {
     const consumers = ['prediction', 'upsert', 'schedule'].map((id) => ({
         id,
         pause: jest.fn(async () => {}),
@@ -45,21 +45,17 @@ it('fences all BullMQ consumers before recovery and closes them once on operator
     ;(coordinatorRecovery as jest.Mock).mockReturnValue({ failed, cancel })
     const worker = new Worker([], {} as any)
     const pauseForStorage = jest.fn()
-    jest.spyOn(worker, 'prepareData').mockResolvedValue({ abortControllerPool: { pauseForStorage } } as any)
+    const prepare = jest.spyOn(worker, 'prepareData').mockResolvedValue({ abortControllerPool: { pauseForStorage } } as any)
     const resume = jest.spyOn(process.stdin, 'resume').mockReturnThis()
     jest.spyOn(worker as any, 'gracefullyExit').mockResolvedValue(undefined)
     try {
         await worker.run()
         const failure = { code: 'coordinator_connection_lost' }
         ;(setCoordinatorFailureListener as jest.Mock).mock.calls[0][0](failure)
-        expect(pauseForStorage).toHaveBeenCalledWith(true)
+        expect((setCoordinatorFailureListener as jest.Mock).mock.invocationCallOrder[0]).toBeLessThan(prepare.mock.invocationCallOrder[0])
         expect(failed).toHaveBeenCalledWith(failure)
-        for (const consumer of consumers) {
-            expect(consumer.pause).toHaveBeenCalledWith(true)
-            expect(consumer.pause.mock.invocationCallOrder[0]).toBeLessThan(failed.mock.invocationCallOrder[0])
-        }
         await worker.stopProcess()
-        await (coordinatorRecovery as jest.Mock).mock.calls[0][0].shutdown()
+        await worker.stopProcess()
         expect(cancel).toHaveBeenCalled()
         for (const consumer of consumers) expect(consumer.close).toHaveBeenCalledTimes(1)
         expect(closeSideStores).toHaveBeenCalledTimes(1)

@@ -1,5 +1,3 @@
-import { writeStorageJob } from './appStoreSource'
-import { storageJobSignal } from '../settings/runs'
 import { Request } from 'express'
 import {
     addArrayFilesToStorage,
@@ -84,7 +82,6 @@ export const executeUpsert = async ({
             validateFileMimeTypeAndExtensionMatch(file.originalname, file.mimetype)
 
             const storedName = chatScopedUploadName(chatId, file.originalname, { used: usedNames })
-            storageJobSignal().throwIfAborted()
             const { path: storagePath, totalSize } = await addArrayFilesToStorage(
                 file.mimetype,
                 fileBuffer,
@@ -93,7 +90,6 @@ export const executeUpsert = async ({
                 orgId,
                 chatflowid
             )
-            storageJobSignal().throwIfAborted()
             await updateStorageUsage(orgId, workspaceId, totalSize, usageCacheManager)
 
             const fileInputField = resolveFileInputField(file.originalname, file.mimetype)
@@ -102,7 +98,6 @@ export const executeUpsert = async ({
             // field is replaced, not merged.
             setServerUploadOverride(overrideConfig, fileInputField, storagePath)
 
-            storageJobSignal().throwIfAborted()
             await removeSpecificFileFromUpload(file.path ?? file.key)
         }
         if (overrideConfig.vars && typeof overrideConfig.vars === 'string') {
@@ -160,7 +155,6 @@ export const executeUpsert = async ({
     const availableVariables = await appDataSource.getRepository(Variable).findBy(getWorkspaceSearchOptions(chatflow.workspaceId))
     const { nodeOverrides, variableOverrides, apiOverrideStatus } = getAPIOverrideConfig(chatflow)
 
-    storageJobSignal().throwIfAborted()
     const upsertedResult = await buildFlow({
         startingNodeIds,
         reactFlowNodes: nodes,
@@ -200,11 +194,9 @@ export const executeUpsert = async ({
         const newUpsertHistory = new UpsertHistory()
         Object.assign(newUpsertHistory, result)
         const upsertHistory = appDataSource.getRepository(UpsertHistory).create(newUpsertHistory)
-        storageJobSignal().throwIfAborted()
-        await writeStorageJob(appDataSource, (db) => db.getRepository(UpsertHistory).save(upsertHistory))
+        await appDataSource.getRepository(UpsertHistory).save(upsertHistory)
     }
 
-    storageJobSignal().throwIfAborted()
     await telemetry.sendTelemetry(
         'vector_upserted',
         {

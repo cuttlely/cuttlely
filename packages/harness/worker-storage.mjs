@@ -12,8 +12,12 @@ export async function startWorkerStorage() {
     const { getDataSource } = server('./dist/DataSource.js')
     const { verifyInstallationKey } = server('./dist/settings/keyGuard.js')
     const { registerAppCredentialSource } = server('./dist/utils/credentialSource.js')
-    const { registerAppStoreSource, closeSideStores } = server('./dist/utils/appStoreSource.js')
+    const { registerAppStoreSource, closeSideStores, setCoordinatorFailureListener } = server('./dist/utils/appStoreSource.js')
     const { applicationFileStorage } = server('./dist/utils/index.js')
+    // The external worker supervisor owns its restart and backoff.
+    setCoordinatorFailureListener(({ code }) => {
+        if (code === 'coordinator_connection_lost') process.exit(process.env.CUTTLELY_SUPERVISED === '1' ? 77 : 1)
+    })
     const dataSource = getDataSource()
     await dataSource.initialize()
     const close = async () => {

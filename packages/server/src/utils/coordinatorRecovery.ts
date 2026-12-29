@@ -1,14 +1,14 @@
 import { setTimeout as sleep } from 'timers/promises'
+import { parseArgs } from 'util'
 import { claimCoordinatorRestart, COORDINATOR_RECOVERY_EXIT_CODE, restartInPlaceAvailable } from '../settings/restart'
 import { retryableDatabaseStartup, plainReason, withTimeout } from '../startup/databaseHealth'
 import { applicationPostgresOptions } from '../settings/applicationPostgres'
+import { startStartingPage } from '../startup/startingPage'
 import { launchEnvironment } from './launchEnvironment'
 
 type RecoveryOptions = {
     log: { warn(line: string): void; error(line: string): void }
     probe?: () => Promise<void>
-    busy?: () => boolean
-    shutdown?: () => Promise<void>
     env?: NodeJS.ProcessEnv
     wait?: (ms: number) => Promise<void>
     exit?: (code: number) => void
@@ -31,9 +31,9 @@ export function recoveryRefusal(error: Error): string {
 
 // TypeORM's ordinary pool has no acquisition or query deadline. Racing its query alone can
 // exhaust the pool with abandoned requests. Use the same connection settings and retire each probe.
-async function probeDatabase() {
+async function probeDatabase(env: NodeJS.ProcessEnv) {
     const { Client } = require('pg')
-    const client = new Client({ ...applicationPostgresOptions(process.env), connectionTimeoutMillis: 3000, query_timeout: 3000 })
+    const client = new Client({ ...applicationPostgresOptions(env), connectionTimeoutMillis: 3000, query_timeout: 3000 })
     client.on('error', () => {})
     try {
         await client.connect()
@@ -43,67 +43,117 @@ async function probeDatabase() {
     }
 }
 
-// The launcher's counter lives outside the application. A direct start carries it across execve.
-export function coordinatorRecovery(options: RecoveryOptions) {
-    const { log, env = launchEnvironment, wait = sleep, exit = process.exit, exec = process.execve, uptime = process.uptime } = options
-    const supervised = restartInPlaceAvailable(env)
-    let stopped = false
-    let running = false
-    const manual = () => log.error('Coordinator recovery unavailable. Restart Cuttlely manually to verify storage.')
-
-    async function replace(startFailed: boolean) {
-        if (stopped || running) return
-        running = true
-        if (!supervised && !exec) return manual()
-        // A settings restart can be cancelled by its final idle check. Wait for that decision.
-        while (!stopped && !claimCoordinatorRestart()) await wait(250)
-        if (stopped) return
-        if (!startFailed) {
-            for (let i = 0; i < 120 && !stopped && options.busy?.(); i++) await wait(250)
-            for (let attempt = 1; !stopped; attempt++) {
-                const seconds = Math.min(30, 2 ** (attempt - 1))
-                await wait(seconds * 1000)
-                if (stopped) return
-                try {
-                    await withTimeout((options.probe ?? probeDatabase)(), 3000)
-                    break
-                } catch (error) {
-                    log.warn(`Coordinator recovery probe ${attempt} failed after waiting ${seconds}s (${plainReason(error)}).`)
-                }
-            }
-        }
-        if (stopped) return
-        const previous = uptime() >= 600 ? 0 : Number(env.CUTTLELY_COORDINATOR_RECOVERY) || 0
-        const attempt = Math.min(6, Math.max(0, Math.floor(previous)) + 1)
-        if (!supervised) {
-            const seconds = Math.min(60, 2 ** attempt)
-            log.warn(`Replacing process after coordinator loss in ${seconds}s (attempt ${attempt}).`)
+// Only the launcher's helper or a fresh direct process may wait. No application pools exist yet.
+export async function waitForRecovery({ log, env = launchEnvironment, wait = sleep, probe = () => probeDatabase(env) }: RecoveryOptions) {
+    const attempt = Math.min(6, Math.max(1, Number(env.CUTTLELY_COORDINATOR_RECOVERY) || 1))
+    const delay = Math.min(60, 2 ** attempt)
+    log.warn(`Restarting Cuttlely after coordinator loss in ${delay}s (attempt ${attempt}).`)
+    await wait(delay * 1000)
+    for (let n = 1; ; n++) {
+        try {
+            await withTimeout(probe(), 3000)
+            return
+        } catch (error) {
+            if (!retryRecoveryStart(error, env)) throw new Error('Recovery probe refused. Check the PostgreSQL connection settings.')
+            const seconds = Math.min(30, 2 ** (n - 1))
+            log.warn(`Coordinator recovery probe ${n} failed (${plainReason(error)}). Retrying in ${seconds}s.`)
             await wait(seconds * 1000)
         }
-        if (stopped) return
-        if (!startFailed && options.shutdown) {
-            try {
-                await withTimeout(options.shutdown(), 5000)
-            } catch {
-                log.warn('Coordinator recovery drain did not finish. Continuing replacement.')
+    }
+}
+
+export async function recoveryBoot(web: boolean) {
+    const stop = () => process.exit(0)
+    process.once('SIGTERM', stop)
+    process.once('SIGINT', stop)
+    require('../settings/loadServerEnv')
+    // Direct command flags override host values. Read only connection inputs and never
+    // apply safe boot or mutate the environment that the real settings bootstrap will see.
+    const env = { ...process.env }
+    if (!restartInPlaceAvailable()) {
+        const names = [
+            'PORT',
+            'DATABASE_TYPE',
+            'DATABASE_HOST',
+            'DATABASE_PORT',
+            'DATABASE_USER',
+            'DATABASE_PASSWORD',
+            'DATABASE_NAME',
+            'DATABASE_SSL',
+            'DATABASE_SSL_KEY_BASE64',
+            'DATABASE_REJECT_UNAUTHORIZED'
+        ]
+        const options = Object.fromEntries(names.map((name) => [name, { type: 'string' as const }]))
+        const { values } = parseArgs({ args: process.argv.slice(3), options, strict: false, allowPositionals: true })
+        for (const name of names) if (typeof values[name] === 'string') env[name] = values[name]
+    }
+    const page = web ? await startStartingPage(Number(env.PORT) || (restartInPlaceAvailable() ? 43117 : 3000), env.HOST) : null
+    try {
+        await waitForRecovery({
+            log: console,
+            env,
+            probe: async () => {
+                if (!env.DATABASE_HOST) {
+                    // A local installation can select PostgreSQL entirely through saved settings.
+                    const { startRecords } = require('../settings/env-cli') as typeof import('../settings/env-cli')
+                    for (const pair of startRecords(env, null, () => {}, { start: false })) {
+                        const key = pair.slice(0, pair.indexOf('='))
+                        if (key.startsWith('DATABASE_')) env[key] = pair.slice(key.length + 1)
+                    }
+                }
+                if (env.DATABASE_TYPE !== 'postgres') throw new Error('PostgreSQL configuration required.')
+                await probeDatabase(env)
             }
-        }
-        if (stopped) return
-        if (supervised) return exit(COORDINATOR_RECOVERY_EXIT_CODE)
+        })
+    } finally {
+        await page?.close()
+        process.off('SIGTERM', stop)
+        process.off('SIGINT', stop)
+    }
+}
+
+if (require.main === module) {
+    recoveryBoot(process.argv[2] === 'start').catch(() => {
+        console.error('Coordinator recovery could not start. Check the database configuration.')
+        process.exit(1)
+    })
+}
+
+// Never yield to another application callback after loss. Exit or exec closes every remaining
+// descriptor, including checked-out connections and sockets held by other threads.
+export function coordinatorRecovery({
+    log,
+    env = launchEnvironment,
+    exit = process.exit,
+    exec = process.execve,
+    uptime = process.uptime
+}: RecoveryOptions) {
+    let stopped = false
+    let running = false
+    function replace() {
+        if (running) return
+        running = true
+        if (stopped) return exit(0)
+        claimCoordinatorRestart()
+        if (restartInPlaceAvailable(env)) return exit(COORDINATOR_RECOVERY_EXIT_CODE)
+        const previous = uptime() >= 600 ? 0 : Number(env.CUTTLELY_COORDINATOR_RECOVERY) || 0
+        const attempt = Math.min(6, Math.max(0, Math.floor(previous)) + 1)
         try {
-            exec!(process.execPath, [process.execPath, ...process.execArgv, ...process.argv.slice(1)], {
+            exec?.(process.execPath, [process.execPath, ...process.execArgv, ...process.argv.slice(1)], {
                 ...env,
                 CUTTLELY_COORDINATOR_RECOVERY: String(attempt)
             })
         } catch {
-            manual()
+            // An exec error can include private launch inputs.
         }
+        log.error('Coordinator recovery unavailable. Restart Cuttlely manually to verify storage.')
+        return exit(1)
     }
     return {
         failed: ({ code }: { code: string }) => {
-            if (code === 'coordinator_connection_lost') return replace(false)
+            if (code === 'coordinator_connection_lost') return replace()
         },
-        retryStart: () => replace(true),
+        retryStart: replace,
         cancel: () => {
             stopped = true
         }

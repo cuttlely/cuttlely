@@ -24,7 +24,7 @@ import {
     registerSideSchema
 } from '../harness/side-store-identity.mjs'
 import { hasActiveTryProfiles } from '../harness/profile.mjs'
-import { stopQueueJobs } from '../harness/queue.mjs'
+import { reconcileAbandonedJobs, stopQueueJobs } from '../harness/queue.mjs'
 import { interruptOpenRuns } from '../harness/history.mjs'
 import { pauseStorage, runningStorageJobs, stopJobs, resumeJobs } from '../harness/side-store-maintenance.mjs'
 import { closeQueueDb } from '../harness/lock.mjs'
@@ -70,6 +70,7 @@ export async function startStorageUpgrade({
     blobTarget = 'postgres',
     versionHistory,
     onJobsStopped = () => {},
+    disconnect = () => {},
     onFailure = () => {},
     newPostgresApplication = false,
     heartbeatIntervalMs = 5 * 60 * 1000,
@@ -179,16 +180,21 @@ export async function startStorageUpgrade({
         else gate.open()
     }
     function fail(code, message, diagnostics) {
-        if (failure) return
+        if (failure && code !== 'coordinator_connection_lost') return
         failure = { code, message }
         clearTimeout(heartbeatTimer)
         heartbeatTimer = null
-        maintenance(true)
-        stopJobs()
-        abortActiveRuns()
-        lifetime.abort(Object.assign(new Error(message), { code }))
-        onFailure(failure)
-        log.error?.(`${code}: ${message}${diagnostics ? ` ${JSON.stringify(diagnostics)}` : ''}`)
+        try {
+            maintenance(true)
+            if (memberLost) disconnect()
+            lifetime.abort(Object.assign(new Error(message), { code }))
+            if (memberLost) closeStores()
+            stopJobs()
+            abortActiveRuns()
+            log.error?.(`${code}: ${message}${diagnostics ? ` ${JSON.stringify(diagnostics)}` : ''}`)
+        } finally {
+            onFailure(failure)
+        }
     }
     function connectionLost(error) {
         if (memberLost || closing) return
@@ -1028,6 +1034,7 @@ export async function startStorageUpgrade({
         maintenance(progressing(state.phase))
         if (!progressing(state.phase)) {
             await activate()
+            if (state.phase === 'postgres') reconcileAbandonedJobs()
             resumeJobs()
         }
         scheduleHeartbeat()
@@ -1036,6 +1043,8 @@ export async function startStorageUpgrade({
             transition,
             tryLease,
             validateWriter,
+            memberPid,
+            liveMembers,
             jobsPaused: () => holdingStopLock,
             progress: () => ({ activity, failure }),
             paused: () => Boolean(activity) || progressing(state.phase),

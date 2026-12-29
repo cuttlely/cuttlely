@@ -1,5 +1,4 @@
-import { storageJobSignal } from '../settings/runs'
-import { writeStorageJob } from './appStoreSource'
+import { writeStorageJob, recordExecutionOwner } from './appStoreSource'
 import { assertPublishedFlow } from './unpublishedFlow'
 import { resolveShowToolEvents, streamChatflowSafe } from '@cuttlely/components'
 import { DataSource } from 'typeorm'
@@ -241,6 +240,7 @@ const addExecution = async (
     const execution = appDataSource.getRepository(Execution).create(newExecution)
     return writeStorageJob(appDataSource, async (db) => {
         const saved = await db.getRepository(Execution).save(execution)
+        await recordExecutionOwner(db, saved.id)
         // Link the initial execution in the same transaction, before the first node can run.
         if (scheduleOccurrenceId) {
             await db.query('UPDATE schedule_trigger_log SET "executionId"=$1 WHERE id=$2', [saved.id, scheduleOccurrenceId])
@@ -282,7 +282,10 @@ const updateExecution = async (appDataSource: DataSource, executionId: string, w
     Object.assign(updateExecution, bodyExecution)
 
     appDataSource.getRepository(Execution).merge(execution, updateExecution)
-    await writeStorageJob(appDataSource, (db) => db.getRepository(Execution).save(execution))
+    await writeStorageJob(appDataSource, async (db) => {
+        await db.getRepository(Execution).save(execution)
+        if (data?.state === 'INPROGRESS') await recordExecutionOwner(db, execution.id)
+    })
 }
 
 export const resolveVariables = async (
@@ -1362,7 +1365,7 @@ const executeNode = async ({
             evaluationRunId,
             replay,
             // A harness tool on this canvas records against the agentflow. The tool closes over these params.
-            recordTokenUsage: recordAgentUsage,
+            recordTokenUsage: recordCompletedRun,
             ...harnessNodeOptions(harnessCaller),
             ...(nestedFlowOptions || {}),
             ...(harnessToolPayloads ? { harnessToolPayloads } : {}),
@@ -1375,7 +1378,6 @@ const executeNode = async ({
             newNodeInstance.run(reactFlowNodeData, finalInput, runParams)
         )
 
-        storageJobSignal().throwIfAborted()
         // Handle iteration node with recursive execution
         if (
             reactFlowNode.data.name === 'iterationAgentflow' &&
@@ -1801,18 +1803,7 @@ async function agentflowContinuation(
     return undefined
 }
 
-async function recordAgentUsage(source: DataSource, input: Parameters<typeof recordCompletedRun>[1]) {
-    try {
-        await writeStorageJob(source, (db) =>
-            recordCompletedRun(db === source ? source : { options: source.options, query: db.query.bind(db) }, input)
-        )
-    } catch {
-        logger.warn('[usage] Agentflow token totals were not saved.')
-    }
-}
-
 export const executeAgentFlow = async (params: IExecuteAgentFlowParams): Promise<any> => {
-    storageJobSignal().throwIfAborted()
     assertPublishedFlow(params.chatflow)
     if (!params.nestedFlowOptions) {
         const caller = params.nestedFlowCaller ?? nestedFlowCallerFromHarness(params.harnessCaller)
@@ -2399,7 +2390,6 @@ const runAgentFlow = async ({
 
         let nodeResult
         try {
-            storageJobSignal().throwIfAborted()
             // Check for abort signal early in the loop
             if (abortController?.signal?.aborted) {
                 throw new Error('Aborted')
@@ -2544,7 +2534,6 @@ const runAgentFlow = async ({
                 currentHumanInput = processResult.humanInput
             }
         } catch (error) {
-            storageJobSignal().throwIfAborted()
             const isAborted = getErrorMessage(error).includes('Aborted')
             const errorStatus = isAborted ? 'TERMINATED' : 'ERROR'
             const errorMessage = isAborted ? 'Flow execution was cancelled' : getErrorMessage(error)
@@ -2595,7 +2584,6 @@ const runAgentFlow = async ({
         logger.debug(`/////////////////////////////////////////////////////////////////////////////`)
     }
 
-    storageJobSignal().throwIfAborted()
     // check if there is any status stopped from agentFlowExecutedData
     const terminatedNode = agentFlowExecutedData.find((data) => data.status === 'TERMINATED')
     const errorNode = agentFlowExecutedData.find((data) => data.status === 'ERROR')
@@ -2629,7 +2617,6 @@ const runAgentFlow = async ({
     let content = (lastNodeOutput?.content as string) ?? ' '
     const rawContentWasStreamed = typeof content === 'string' && content.length > 0 && streamedAnswerText.endsWith(content)
 
-    storageJobSignal().throwIfAborted()
     /* Check for post-processing settings */
     let chatflowConfig: ICommonObject = {}
     try {
@@ -2656,7 +2643,6 @@ const runAgentFlow = async ({
                 sessionId,
                 chatId,
                 input: question || form,
-                abortController,
                 postProcessing: {
                     rawOutput: content,
                     chatHistory: cloneDeep(chatHistory),
@@ -2671,7 +2657,6 @@ const runAgentFlow = async ({
                 orgId,
                 logger
             }
-            storageJobSignal().throwIfAborted()
             const customFuncNodeInstance = new nodeModule.nodeClass()
             const customFunctionResponse = await customFuncNodeInstance.run(nodeData, question || form, options)
             const moderatedResponse = customFunctionResponse.output.content
@@ -2687,7 +2672,6 @@ const runAgentFlow = async ({
         }
     }
 
-    storageJobSignal().throwIfAborted()
     // remove credentialId from agentFlowExecutedData
     agentFlowExecutedData = agentFlowExecutedData.map((data) => _removeCredentialId(data))
 
@@ -2695,10 +2679,9 @@ const runAgentFlow = async ({
         await analyticHandlers.onChainEnd(parentTraceIds, content, true)
     }
 
-    storageJobSignal().throwIfAborted()
     // A recursive iteration records nothing here. The parent appends those steps and records them once.
     if (status === 'FINISHED' && !isRecursive) {
-        void recordAgentUsage(appDataSource, { workspaceId, flowId: chatflowid, result: { agentFlowExecutedData } })
+        void recordCompletedRun(appDataSource, { workspaceId, flowId: chatflowid, result: { agentFlowExecutedData } })
     }
 
     if (isRecursive) {
@@ -2732,7 +2715,7 @@ const runAgentFlow = async ({
                     Object.assign(newChatMessage, result)
                     newChatMessage.action = null
                     const cm = await appDataSource.getRepository(ChatMessage).create(newChatMessage)
-                    await writeStorageJob(appDataSource, (db) => db.getRepository(ChatMessage).save(cm))
+                    await appDataSource.getRepository(ChatMessage).save(cm)
                     break
                 } catch (e) {
                     // error converting action to JSON
@@ -2772,7 +2755,7 @@ const runAgentFlow = async ({
         leadEmail: incomingInput.leadEmail,
         executionId: newExecution.id
     }
-    await writeStorageJob(appDataSource, (db) => utilAddChatMessage(userMessage, db))
+    await utilAddChatMessage(userMessage, appDataSource)
 
     const apiMessage: Omit<IChatMessage, 'createdDate'> = {
         id: apiMessageId,
@@ -2813,7 +2796,6 @@ const runAgentFlow = async ({
     if (lastNodeOutput?.reasonContent) apiMessage.reasonContent = JSON.stringify(lastNodeOutput.reasonContent)
     if (chatflow.followUpPrompts) {
         const followUpPromptsConfig = JSON.parse(chatflow.followUpPrompts)
-        storageJobSignal().throwIfAborted()
         const followUpPrompts = await generateFollowUpPrompts(followUpPromptsConfig, apiMessage.content, {
             orgId,
             workspaceId,
@@ -2829,11 +2811,10 @@ const runAgentFlow = async ({
     if (lastNodeOutput?.humanInputAction && Object.keys(lastNodeOutput.humanInputAction).length)
         apiMessage.action = JSON.stringify(lastNodeOutput.humanInputAction)
 
-    const chatMessage = await writeStorageJob(appDataSource, (db) => utilAddChatMessage(apiMessage, db))
+    const chatMessage = await utilAddChatMessage(apiMessage, appDataSource)
 
     logger.debug(`[server]: Finished running agentflow ${chatflowid}`)
 
-    storageJobSignal().throwIfAborted()
     await telemetry.sendTelemetry(
         'prediction_sent',
         {
@@ -2882,7 +2863,6 @@ const runAgentFlow = async ({
     if (sessionId) result.sessionId = sessionId
     if (sessionToken) result.sessionToken = sessionToken
 
-    storageJobSignal().throwIfAborted()
     if (shouldAutoPlayTTS(chatflow.textToSpeech) && result.text) {
         const options = {
             orgId,

@@ -262,7 +262,6 @@ class Postgres_VectorStores implements INode {
                 if (recordManager) {
                     const vectorStore = await vectorStoreDriver.instanciate()
 
-                    options.signal?.throwIfAborted()
                     await recordManager.createSchema()
 
                     const res = await index({
@@ -270,7 +269,6 @@ class Postgres_VectorStores implements INode {
                         recordManager,
                         vectorStore,
                         options: {
-                            signal: options.signal,
                             cleanup: recordManager?.cleanup,
                             sourceIdKey: recordManager?.sourceIdKey ?? 'source',
                             vectorStoreName: tableName
@@ -283,11 +281,9 @@ class Postgres_VectorStores implements INode {
                         const batchSize = parseInt(_batchSize, 10)
                         for (let i = 0; i < finalDocs.length; i += batchSize) {
                             const batch = finalDocs.slice(i, i + batchSize)
-                            options.signal?.throwIfAborted()
                             await vectorStoreDriver.fromDocuments(batch)
                         }
                     } else {
-                        options.signal?.throwIfAborted()
                         await vectorStoreDriver.fromDocuments(finalDocs)
                     }
 

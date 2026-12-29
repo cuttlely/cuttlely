@@ -7,7 +7,8 @@ import { database, immediate, lockTtlMs, turnBusyError } from './lock.mjs'
 import { promptImages } from './images.mjs'
 import { sessionKey } from './session.mjs'
 import { acceptedUsageJob, claimQueuedJobSql, openUsageRun } from './side-store-schema.mjs'
-import { harnessUsesPostgres, listenForQueueWork, notifyQueueWorkers } from './side-store-postgres.mjs'
+import { liveMembers } from './side-store-identity.mjs'
+import { harnessUsesPostgres, listenForQueueWork, notifyQueueWorkers, openHarnessPostgres } from './side-store-postgres.mjs'
 import { accountReturnedBackgroundRun, finishHarnessRun, getRun, newRunId, queuedHistoryIdSql, settleLostQueueRun } from './history.mjs'
 import { getHarness } from './store.mjs'
 import availability from './availability.cjs'
@@ -147,9 +148,33 @@ function reapStaleRunning(db, key, now) {
 // reconciling committed call receipts. A refreshed or finished job wins the race.
 function failExpiredWorker(db, id, cutoff, now) {
     const expired = db.prepare("SELECT payload FROM jobs WHERE id = ? AND status = 'running' AND updated_at < ?").get(id, cutoff)
-    if (!expired) return
+    if (expired) failLostJob(db, id, expired.payload, now)
+}
+
+// Take the queue writer lock before reading membership. A concurrent finish or claim must
+// be visible before we decide which receipts and history rows belong to a lost worker.
+export function reconcileAbandonedJobs() {
+    const db = openHarnessPostgres('queue', { existingOnly: true })
+    if (!db) return
+    db.exec('BEGIN IMMEDIATE')
+    try {
+        const rows = db
+            .prepare(
+                `SELECT id, payload FROM jobs WHERE status='running'
+            AND coordinator_pid IS NOT NULL AND coordinator_pid NOT IN (${liveMembers})`
+            )
+            .all()
+        for (const row of rows) failLostJob(db, row.id, row.payload, Date.now())
+        db.exec('COMMIT')
+    } catch (error) {
+        db.exec('ROLLBACK')
+        throw error
+    }
+}
+
+function failLostJob(db, id, payload, now) {
     const message = 'The harness worker stopped before the turn finished.' + markUnconfirmedToolCalls(db, id)
-    const historyId = settleLostQueueRun(db, JSON.parse(expired.payload), 'failed', 'worker_lost', message, now)
+    const historyId = settleLostQueueRun(db, JSON.parse(payload), 'failed', 'worker_lost', message, now)
     db.prepare(
         `UPDATE jobs SET status = 'failed', error_code = 'worker_lost', error_message = ?, updated_at = ?, result = ?,
          payload = ${finishedPayload(db)} WHERE id = ?`
@@ -271,7 +296,7 @@ export function claimJob(idlePoll = false) {
     // The statement claims the first queued job and returns that same row to exactly one worker.
     const db = database()
     const now = Date.now()
-    const row = db.dialect === 'postgres' ? db.claimQueuedJob(now, idlePoll) : db.prepare(claimQueuedJobSql).get(now)
+    const row = db.dialect === 'postgres' ? db.claimQueuedJob(now, idlePoll) : db.prepare(claimQueuedJobSql()).get(now)
     if (!row) return null
     return { id: row.id, payload: JSON.parse(row.payload), cancelRequested: row.cancel_requested === 1 }
 }

@@ -7,10 +7,7 @@ import { getRunningExpressApp } from '../utils/getRunningExpressApp'
  * Method that add chat messages.
  * @param {Partial<IChatMessage>} chatMessage
  */
-export const utilAddChatMessage = async (
-    chatMessage: Partial<IChatMessage>,
-    appDataSource?: Pick<DataSource, 'getRepository'>
-): Promise<ChatMessage> => {
+export const utilAddChatMessage = async (chatMessage: Partial<IChatMessage>, appDataSource?: DataSource): Promise<ChatMessage> => {
     const dataSource = appDataSource ?? getRunningExpressApp().AppDataSource
     const newChatMessage = new ChatMessage()
     Object.assign(newChatMessage, chatMessage)

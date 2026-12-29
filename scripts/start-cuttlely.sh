@@ -57,13 +57,17 @@ if [[ -z "${CUTTLELY_START_INNER:-}" ]]; then
             if (( SECONDS - started >= 600 )); then attempt=0; fi
             if (( attempt < 6 )); then attempt=$((attempt + 1)); fi
             export CUTTLELY_COORDINATOR_RECOVERY="$attempt"
-            delay=$((1 << attempt))
-            if (( delay > 60 )); then delay=60; fi
-            echo "Restarting Cuttlely after coordinator loss in ${delay}s (attempt ${attempt})."
-            for ((tick=0; tick<delay*5; tick++)); do
-                if [[ "$stopping" -eq 1 ]]; then exit 0; fi
-                sleep 0.2
-            done
+            node "$ROOT/packages/server/dist/utils/coordinatorRecovery.js" start &
+            inner_pid=$!
+            if [[ "$stopping" -eq 1 ]]; then forward_stop; fi
+            status=0
+            wait "$inner_pid" || status=$?
+            if [[ "$stopping" -eq 1 ]]; then
+                wait "$inner_pid" 2>/dev/null || true
+                exit 0
+            fi
+            inner_pid=""
+            if [[ "$status" -ne 0 ]]; then exit "$status"; fi
             recovery_restart=0
             continue
         fi
@@ -685,7 +689,7 @@ stop_worker_pids() {
 }
 
 supervise_harness_worker() {
-    local worker_pid="" backoff=2 started status
+    local worker_pid="" backoff=2 started status attempt=0
     # The loop owns its child. Finish its shorter grace before the parent reaps the loop.
     trap 'trap "" TERM INT; if [[ -n "$worker_pid" ]]; then stop_worker_pids 3 "$worker_pid"; fi; exit 0' TERM INT
     while true; do
@@ -697,7 +701,16 @@ supervise_harness_worker() {
         wait "$worker_pid" || status=$?
         worker_pid=""
         [[ -f "$HERMES_STOP" ]] && return 0
-        if [[ "$((SECONDS - started))" -ge 600 ]]; then backoff=2; fi
+        if [[ "$((SECONDS - started))" -ge 600 ]]; then backoff=2; attempt=0; fi
+        if [[ "$status" -eq 77 ]]; then
+            echo "Harness worker exited with status 77. Checking PostgreSQL before replacement."
+            if (( attempt < 6 )); then attempt=$((attempt + 1)); fi
+            CUTTLELY_COORDINATOR_RECOVERY="$attempt" "${NODE_CMD[@]}" "$ROOT/packages/server/dist/utils/coordinatorRecovery.js" worker &
+            worker_pid=$!
+            wait "$worker_pid" || return 1
+            worker_pid=""
+            continue
+        fi
         echo "Harness worker exited with status ${status}. Restarting in ${backoff}s." >&2
         hermes_pause "$backoff" || return 0
         backoff=$((backoff * 2))

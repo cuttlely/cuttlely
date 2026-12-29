@@ -1213,6 +1213,15 @@ test('loss during upgrade and rollback leaves only a fresh member able to resume
                 await controller.close()
                 await start(true)
                 const queue = database()
+                const { enqueueHarnessJob, claimJob } = await import('../../harness/queue.mjs')
+                const { beginHarnessRun } = await import('../../harness/history.mjs')
+                const { recordToolPhase } = await import('../../harness/queue-events.mjs')
+                const args = { name: 'fixture', chatId: 'interrupted', mode: 'router', input: 'test' }
+                const admitted = enqueueHarnessJob(args)
+                const job = claimJob()
+                assert.equal(job.id, admitted.id)
+                beginHarnessRun({ ...args, id: job.payload.syncHistoryId })
+                recordToolPhase(job.id, { callId: 'check', name: 'tool', phase: 'dispatched' })
                 acquireTurn('fixture', 'interrupted')
                 beginAgentTurn('fixture', 'old', 'interrupted', 'one')
                 queue.exec('BEGIN IMMEDIATE')
@@ -1228,7 +1237,26 @@ test('loss during upgrade and rollback leaves only a fresh member able to resume
                     await peer.execute("SELECT pg_advisory_lock_shared(hashtextextended('cuttlely-side-store-instances',516))")
                     await peer.execute(`INSERT INTO cuttlely_harness_queue.agent_turns
                         VALUES ('live', 'fixture', 'active', 'two', '[]', pg_backend_pid())`)
+                    await peer.execute(`INSERT INTO cuttlely_harness_queue.jobs
+                        (id,session_key,status,payload,created_at,updated_at,coordinator_pid)
+                        VALUES ('live','fixture:active','running','{}',1,1,pg_backend_pid())`)
                     await start()
+                    assert.deepEqual(
+                        await source.query('SELECT id,status,error_code FROM cuttlely_harness_queue.jobs ORDER BY created_at'),
+                        [
+                            { id: 'live', status: 'running', error_code: null },
+                            { id: job.id, status: 'failed', error_code: 'worker_lost' }
+                        ]
+                    )
+                    assert.deepEqual(await source.query('SELECT id,status,error_code FROM cuttlely_harness_queue.run_history'), [
+                        { id: job.payload.syncHistoryId, status: 'failed', error_code: 'worker_lost' }
+                    ])
+                    const receipts = await source.query('SELECT event FROM cuttlely_harness_queue.job_events ORDER BY seq')
+                    assert.deepEqual(
+                        receipts.map(({ event }) => JSON.parse(event).phase),
+                        ['dispatched', 'uncertain']
+                    )
+                    await peer.execute("UPDATE cuttlely_harness_queue.jobs SET status='succeeded' WHERE id='live'")
                     assert.equal(agentTurn('fixture', 'old'), null)
                     assert.equal(agentTurn('fixture', 'live').turnId, 'two')
                     assert.deepEqual(await source.query('SELECT * FROM cuttlely_harness_queue.turns'), [])

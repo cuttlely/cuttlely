@@ -165,14 +165,12 @@ class Pinecone_VectorStores implements INode {
             try {
                 if (recordManager) {
                     const vectorStore = (await PineconeStore.fromExistingIndex(embeddings, obj)) as unknown as VectorStore
-                    options.signal?.throwIfAborted()
                     await recordManager.createSchema()
                     const res = await index({
                         docsSource: finalDocs,
                         recordManager,
                         vectorStore,
                         options: {
-                            signal: options.signal,
                             cleanup: recordManager?.cleanup,
                             sourceIdKey: recordManager?.sourceIdKey ?? 'source',
                             vectorStoreName: pineconeNamespace
@@ -181,7 +179,6 @@ class Pinecone_VectorStores implements INode {
 
                     return res
                 } else {
-                    options.signal?.throwIfAborted()
                     await PineconeStore.fromDocuments(finalDocs, embeddings, obj)
                     return { numAdded: finalDocs.length, addedDocs: finalDocs }
                 }

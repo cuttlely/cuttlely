@@ -68,9 +68,11 @@ export class TypeORMDriver extends VectorStoreDriver {
     }
 
     async fromDocuments(documents: Document[]) {
-        const instance = await this.instanciate()
-        await instance.addDocuments(documents)
-        return instance
+        return this.adaptInstance(
+            await TypeORMVectorStore.fromDocuments(documents, this.getEmbeddings(), await this.getArgs()),
+            undefined,
+            this.getTablePath()
+        )
     }
 
     sanitizeDocuments(documents: Document[]) {
@@ -105,10 +107,9 @@ export class TypeORMDriver extends VectorStoreDriver {
         instance.delete = async (params: { ids: string[] }): Promise<void> => {
             const { ids } = params
 
-            this.options.signal?.throwIfAborted()
             if (ids?.length) {
                 try {
-                    await instance.appDataSource.getRepository(instance.documentEntity).delete(ids)
+                    instance.appDataSource.getRepository(instance.documentEntity).delete(ids)
                 } catch (e) {
                     console.error('Failed to delete', e)
                 }
@@ -139,7 +140,6 @@ export class TypeORMDriver extends VectorStoreDriver {
             const chunkSize = _batchSize ? parseInt(_batchSize, 10) : 500
 
             for (let i = 0; i < rows.length; i += chunkSize) {
-                this.options.signal?.throwIfAborted()
                 const chunk = rows.slice(i, i + chunkSize)
                 try {
                     await documentRepository.save(chunk)
@@ -180,9 +180,7 @@ export class TypeORMDriver extends VectorStoreDriver {
      * Creates the pgvector extension and table if they don't exist.
      */
     async ensureTableInDatabase(instance: TypeORMVectorStore, tablePath: string): Promise<void> {
-        this.options.signal?.throwIfAborted()
         await instance.appDataSource.query('CREATE EXTENSION IF NOT EXISTS vector;')
-        this.options.signal?.throwIfAborted()
         await instance.appDataSource.query(`
             CREATE TABLE IF NOT EXISTS ${tablePath} (
                 "id" uuid NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,

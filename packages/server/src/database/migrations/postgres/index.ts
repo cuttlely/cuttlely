@@ -96,6 +96,7 @@ import { AddSSOColumns1730519457880 } from './1730519457880-AddSSOColumns'
 import { AddPersonalWorkspace1734074497540 } from './1734074497540-AddPersonalWorkspace'
 import { RefactorEnterpriseDatabase1737076223692 } from './1737076223692-RefactorEnterpriseDatabase'
 import { ExecutionLinkWorkspaceId1746862866554 } from './1746862866554-ExecutionLinkWorkspaceId'
+import { ExecutionOwner1802200000000 } from './1802200000000-ExecutionOwner'
 
 export const postgresMigrations = [
     Init1693891895163,
@@ -195,5 +196,6 @@ export const postgresMigrations = [
     AddServerTrafficHour1801700000000,
     HarnessRequestWindows1801500000000,
     QueryLabLease1801500000001,
+    ExecutionOwner1802200000000,
     AccessKeys1801300000000
 ]

@@ -17,7 +17,7 @@ import { registerAppCredentialSource } from './utils/credentialSource'
 import { isRecoveryStart } from './utils/coordinatorRecovery'
 import {
     closeSideStores,
-    reconcileInterruptedSchedules,
+    reconcileInterruptedWork,
     registerAppStoreSource,
     sideStoreAdmission,
     whenStorageReady
@@ -149,7 +149,6 @@ export class App {
                 )
             }
             await verifyInstallationKey(this.AppDataSource, (message) => logger.warn(message))
-            markDatabaseOpened()
             logger.info('📦 [server]: Data Source initialized successfully')
 
             // Run Migrations Scripts
@@ -176,6 +175,7 @@ export class App {
                     }
                 }
             )
+            markDatabaseOpened()
             const authKitSwitch = await applyAuthKitSwitchOnBoot(this.AppDataSource)
             if (authKitSwitch) {
                 logger.info(
@@ -269,7 +269,7 @@ export class App {
             logger.info('📡 [server]: Webhook listener registry initialized successfully')
 
             // Init ScheduleBeat (works in both queue and non-queue mode)
-            await reconcileInterruptedSchedules(this.AppDataSource)
+            await reconcileInterruptedWork(this.AppDataSource)
             await ScheduleBeat.getInstance().init()
             logger.info('⏰ [server]: ScheduleBeat initialized successfully')
 

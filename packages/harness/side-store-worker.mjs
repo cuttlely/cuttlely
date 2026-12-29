@@ -170,7 +170,8 @@ async function finish(client, command) {
 // operators explicitly, just as the transactional queue path selects its own schema.
 const queueSchema = harnessSchema('queue')
 // A standalone claim sends the fixed UPDATE with the fence, then commits after checking its returned integers.
-const claimAfterQueueFence = `${transactionStart('queue')}; ${claimQueuedJobSql}`
+const claimSql = claimQueuedJobSql(memberPid)
+const claimAfterQueueFence = `${transactionStart('queue')}; ${claimSql}`
 // A subsequent SELECT gets a fresh snapshot after Cuttlely writers release the queue lock.
 const queueReadFence = `SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
                         SELECT pg_catalog.pg_advisory_xact_lock_shared(pg_catalog.hashtext(${escapeLiteral(queueSchema)}));`
@@ -406,7 +407,7 @@ async function execute({ scope, op, sql, params, owner, key, payload, usage, dea
     try {
         if (claim) {
             const response = active
-                ? await client.query(claimQueuedJobSql.replace('?', '$1'), params)
+                ? await client.query(claimSql.replace('?', '$1'), params)
                 : (await client.query(claimAfterQueueFence.replace('?', String(params[0])))).at(-1)
             normalizeBigInts(response)
             result = response.rows[0]

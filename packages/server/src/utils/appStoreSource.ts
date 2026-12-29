@@ -1,5 +1,6 @@
 import { databaseConnectionLost, retryableDatabaseStartup } from '../startup/databaseHealth'
 import { isDraining, runsInProgress, setStorageJobsStopped, storageJobSignal } from '../settings/runs'
+import { disconnectPostgresSettings } from '../settings/postgres'
 import { applicationStorageDependencies } from '../settings/storageDependencies'
 import fs from 'fs'
 import { SettingsError } from '../settings/service'
@@ -143,6 +144,25 @@ export async function loadStoreModule(pkg: string, file: string) {
     throw new Error('Storage module could not be loaded.')
 }
 
+// pg.Pool.end stops new checkouts but waits for borrowers. Track every checkout from
+// registration onward, including retained query runners and the coordinator itself.
+function watchPostgresPools(dataSource: DataSource) {
+    const driver = dataSource.driver as PostgresDriver
+    const pools = [driver?.master, ...(driver?.slaves ?? [])].filter(Boolean)
+    type Client = { end(): Promise<void> }
+    const active = new Set<Client>()
+    for (const pool of pools) {
+        pool.on('acquire', (client: Client) => active.add(client))
+        pool.on('release', (_error: unknown, client: Client) => active.delete(client))
+        pool.on('remove', (client: Client) => active.delete(client))
+    }
+    return () => {
+        for (const pool of pools) void pool.end().catch(() => {})
+        for (const client of active) void client.end().catch(() => {})
+        disconnectPostgresSettings()
+    }
+}
+
 // Runs in initDatabase, before the server listens and before the Dash Flows scheduler starts.
 // PostgreSQL members check durable upgrade state before selecting their side stores.
 export async function registerAppStoreSource<FileStore = unknown>(
@@ -170,10 +190,14 @@ export async function registerAppStoreSource<FileStore = unknown>(
                 source,
                 log,
                 ...options,
+                disconnect: watchPostgresPools(dataSource),
                 onFailure: (failure: CoordinatorFailure) => {
-                    setStorageJobsStopped(true)
-                    options.pausePredictions?.(true)
-                    failureListener?.(failure)
+                    try {
+                        setStorageJobsStopped(true)
+                        options.pausePredictions?.(true)
+                    } finally {
+                        failureListener?.(failure)
+                    }
                 },
                 onJobsStopped: (stopped: boolean) => {
                     if (coordinator?.failure()) return
@@ -209,6 +233,8 @@ export async function registerAppStoreSource<FileStore = unknown>(
 
 type CoordinatorFailure = { code: string; message: string }
 type Coordinator = {
+    memberPid: number
+    liveMembers: string
     validateWriter: (query: (sql: string, params: unknown[]) => Promise<any[]>) => Promise<void>
     tryLease: (key: string) => Promise<(() => Promise<void>) | null>
     jobsPaused: () => boolean
@@ -268,19 +294,23 @@ export async function leaseScheduleOccurrence(id: string) {
     return coordinator.tryLease('schedule:' + id)
 }
 
-// Only the new UUIDv5 occurrences use coordinator leases. Leave older rows and other live members alone.
-export async function reconcileInterruptedSchedules(dataSource: DataSource) {
+// Both initial dispatch and human-input continuation record the owner in the state-change transaction.
+export async function recordExecutionOwner(db: Pick<DataSource, 'query'>, id: string) {
+    if (coordinator) await db.query('UPDATE execution SET "coordinatorPid"=$1 WHERE id=$2', [coordinator.memberPid, id])
+}
+
+export async function reconcileInterruptedWork(dataSource: DataSource) {
     if (!coordinator || storageJobsBlocked()) return
-    await writeStorageJob(dataSource, (db) =>
-        db.query(`WITH interrupted AS (UPDATE schedule_trigger_log
-        SET status='FAILED', error='Schedule interrupted. Check external results before retrying.'
-        WHERE status='RUNNING' AND substring(id::text, 15, 1)='5'
-        AND pg_try_advisory_xact_lock(hashtextextended('schedule:' || id::text, 517))
-        RETURNING "executionId", "targetId", "workspaceId")
-        UPDATE execution e SET state='TERMINATED', "stoppedDate"=now(), "updatedDate"=now()
-        FROM interrupted i WHERE e.id::text=i."executionId" AND e."agentflowId"::text=i."targetId"
-        AND e."workspaceId"::text=i."workspaceId" AND e.state='INPROGRESS'`)
-    )
+    const { liveMembers } = coordinator
+    await writeStorageJob(dataSource, async (db) => {
+        // UUIDv5 receipts hold an occurrence lease. Older, untagged work has no provable owner.
+        await db.query(`UPDATE schedule_trigger_log
+            SET status='FAILED', error='Schedule interrupted. Check external results before retrying.'
+            WHERE status='RUNNING' AND substring(id::text, 15, 1)='5'
+            AND pg_try_advisory_xact_lock(hashtextextended('schedule:' || id::text, 517))`)
+        await db.query(`UPDATE execution SET state='TERMINATED', "stoppedDate"=now(), "updatedDate"=now()
+            WHERE state='INPROGRESS' AND "coordinatorPid" IS NOT NULL AND "coordinatorPid" NOT IN (${liveMembers})`)
+    })
 }
 
 export function sideStoreAdmission(req: Request, res: Response, next: NextFunction) {
