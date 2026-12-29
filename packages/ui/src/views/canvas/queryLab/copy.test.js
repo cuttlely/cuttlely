@@ -2,7 +2,6 @@ import {
     QUERY_LAB_APPLIED_DASHFLOWS,
     QUERY_LAB_APPLIED_SAVE_LIVE,
     QUERY_LAB_APPLIED_SAVE_PUBLISH,
-    QUERY_LAB_CHECKED_TABLES_EXPLAIN,
     QUERY_LAB_CONTRACT_EXPLAIN,
     QUERY_LAB_INHERITED_EXPLAIN,
     QUERY_LAB_LIST_PATH,
@@ -24,14 +23,13 @@ import {
 
 describe('Query Lab novice copy', () => {
     test('names the ordered path and the three terms a novice meets', () => {
-        expect(QUERY_LAB_ORDERED_PATH).toBe('Choose a specialist, pick the tables it may read, preview, apply, save, then publish.')
-        expect(QUERY_LAB_MAPPING_EXPLAIN).toMatch(/Apply mapping changes writes the selection/)
+        expect(QUERY_LAB_ORDERED_PATH).toBe('Choose a specialist, tick the tables it may read, then review, apply, save and publish.')
+        expect(QUERY_LAB_MAPPING_EXPLAIN).toMatch(/Apply changes writes it to the agent team/)
         expect(QUERY_LAB_SCOPE_EXPLAIN).toMatch(/tables one specialist is allowed to read/)
         expect(QUERY_LAB_SCOPE_EXPLAIN).toMatch(/managed scope, an empty selection means that specialist may read nothing/)
         expect(QUERY_LAB_SCOPE_EXPLAIN).toMatch(/older unrestricted connection/)
         expect(QUERY_LAB_CONTRACT_EXPLAIN).toMatch(/does not grant table access/)
         expect(QUERY_LAB_INHERITED_EXPLAIN).toMatch(/saved table list/)
-        expect(QUERY_LAB_CHECKED_TABLES_EXPLAIN).toMatch(/checked tables are what this specialist may read/)
         expect(QUERY_LAB_LIST_PATH).toMatch(/Canvas \| Query Lab/)
         expect(QUERY_LAB_NO_SPECIALIST).toMatch(/does not create a specialist unless you ask/)
     })
@@ -100,16 +98,16 @@ describe('Query Lab novice copy', () => {
     })
 
     test('qualifies the post-save step for PostgreSQL and drops Dashflows for other sources', () => {
-        expect(QUERY_LAB_PUBLISH_HINT).toBe('4. Publish from the header so Live uses the saved tables.')
+        expect(QUERY_LAB_PUBLISH_HINT).toBe('Next: Publish from the header so Live uses the saved tables.')
         expect(queryLabPublishHint()).toBe(`${QUERY_LAB_PUBLISH_HINT} Test chat runs the saved draft.`)
         expect(queryLabPublishHint({ postgresSource: true })).toBe(
             `${QUERY_LAB_PUBLISH_HINT} ${QUERY_LAB_APPLIED_DASHFLOWS} Test chat runs the saved draft.`
         )
         expect(queryLabPublishHint()).not.toMatch(/Dashflow/)
         expect(queryLabPublishHint({ postgresSource: true })).not.toMatch(/Dashflow sources/)
-        expect(queryLabPublishHint({ saveUpdatesLive: true })).toBe('4. Save updated Live.')
+        expect(queryLabPublishHint({ saveUpdatesLive: true })).toBe('Saved. Live is up to date.')
         expect(queryLabPublishHint({ postgresSource: true, saveUpdatesLive: true })).toBe(
-            `4. Save updated Live. ${QUERY_LAB_APPLIED_DASHFLOWS}`
+            `Saved. Live is up to date. ${QUERY_LAB_APPLIED_DASHFLOWS}`
         )
         expect(queryLabPublishHint({ saveUpdatesLive: true })).not.toMatch(/Publish from the header/)
     })
