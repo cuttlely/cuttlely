@@ -425,7 +425,7 @@ function TeamDashFlows({ published }) {
             visual={!new URLSearchParams(window.location.search).has('advanced')}
             // A same-path New dashboard link needs a fresh studio after the first draft save.
             // The saved address uses replaceState so routing to it here would interrupt the active studio.
-            key={team + ':' + (id || 'new:' + location.key)}
+            key={team + ':' + (id || (new URLSearchParams(location.search).has('advanced') ? 'new' : 'new:' + location.key))}
             published={published}
         />
     )
