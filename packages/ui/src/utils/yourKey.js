@@ -137,7 +137,7 @@ export const switchLeavesCardConfigured = (component) => {
 const configuredForSwitch = (components) =>
     components.filter((component) => !isChatModel(component) || switchLeavesCardConfigured(component))
 
-// Use Template only switches to a provider in PREFERRED_CHAT_MODELS: OpenAI, Anthropic, xAI, Google Generative AI,
+// Chatflow and Agentflow template copies only switch to a provider in PREFERRED_CHAT_MODELS: OpenAI, Anthropic, xAI, Google Generative AI,
 // Mistral, Groq, DeepSeek and OpenRouter. Each supports tool calling and structured output, and each switched card
 // is fully configured. A key for any other provider leaves the template on its own provider.
 const SWITCH_PROVIDERS = new Set(PREFERRED_CHAT_MODELS.map(([name]) => name))
@@ -233,6 +233,7 @@ export const templateWithYourKey = (flow, specs, credentials = [], { keepLocalMo
             from: data.label || data.name,
             fromModel: modelIn(data.inputs),
             to: pick.component.label,
+            provider: pick.component.name,
             modelName: pick.modelName,
             keyPicked: Boolean(pick.credential)
         })
@@ -240,7 +241,8 @@ export const templateWithYourKey = (flow, specs, credentials = [], { keepLocalMo
     return { flow, changed }
 }
 
-const joinChanges = (parts) => (parts.length < 3 ? parts.join(' and ') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`)
+const joinChanges = (parts, conjunction = 'and') =>
+    parts.length < 2 ? parts[0] || '' : `${parts.slice(0, -1).join(', ')} ${conjunction} ${parts.at(-1)}`
 
 const modelIn = (inputs) => {
     const model = inputs?.customModel || inputs?.modelName || inputs?.model
@@ -250,38 +252,44 @@ const modelIn = (inputs) => {
 const modelWithProvider = (provider, model) => (model ? `${provider} (${model})` : provider)
 
 export const templateKeyNote = (changed = [], updated = []) => {
-    const swaps = changed.filter((item) => item.from !== item.to)
-    const updates = [...new Set(updated.map(({ from, to }) => `${to} instead of ${from}`))]
-    if (swaps.length) {
-        const groups = new Map()
-        for (const swap of swaps) {
-            const key = swap.keyPicked ? 'with your key' : 'pick your key on the card'
-            const target = modelWithProvider(swap.to, swap.modelName)
-            const id = `${target}, ${key}`
-            if (!groups.has(id)) groups.set(id, { target, key, sources: new Map() })
-            groups.get(id).sources.set(modelWithProvider(swap.from, swap.fromModel), swap.from)
-        }
-        const destinations = [...groups.values()]
-        if (updates.length) {
-            const switches = destinations.map(
-                ({ target, key, sources }) =>
-                    `${target} ${key === 'with your key' ? key : 'with a key you pick on the card'} instead of ${joinChanges([
-                        ...sources.keys()
-                    ])}`
-            )
-            return `This template now uses ${joinChanges(switches)}, and ${joinChanges(updates)}. Save to keep it.`
-        }
-        const singleChange = destinations.length === 1 && destinations[0].sources.size === 1
-        const parts = destinations.map(({ target, key, sources }) => {
-            const from = singleChange ? [...sources.values()] : [...sources.keys()]
-            return `${target} instead of ${joinChanges(from)}, ${key}`
-        })
-        return `This template now uses ${joinChanges(parts)}. Save to keep it.`
+    const changes = [
+        ...changed
+            .filter(({ from, to }) => from !== to)
+            .map(({ from, fromModel, to, provider, modelName, keyPicked }) => ({
+                provider: provider || to,
+                model: modelName,
+                source: modelWithProvider(from, fromModel),
+                fromProvider: from,
+                toProvider: to,
+                keyPicked
+            })),
+        ...updated.map(({ from, to, provider }) => ({ provider, model: to, source: from }))
+    ]
+    const groups = new Map()
+    for (const change of changes) {
+        const id = JSON.stringify([change.provider, change.model])
+        if (!groups.has(id)) groups.set(id, { ...change, sources: new Set() })
+        groups.get(id).sources.add(change.source)
     }
-    const filled = changed.length ? 'Your key is filled in on the chat model card. ' : ''
-    const models = updates.length
-        ? `This template now uses ${joinChanges(updates)}, ${updates.length === 1 ? 'a current model' : 'all current models'}. `
-        : ''
+    const destinations = [...groups.values()]
+    const hasSwitch = destinations.some(({ toProvider }) => toProvider)
+    const singleChange = destinations.length === 1 && destinations[0].sources.size === 1
+    const parts = destinations.map(({ model, sources, fromProvider, toProvider, keyPicked }) => {
+        const originals = joinChanges([...sources], destinations.length === 1 ? 'and' : 'or')
+        if (!toProvider) return `${model} instead of ${originals}`
+
+        const target = modelWithProvider(toProvider, model)
+        if (!updated.length && destinations.length === 1) {
+            const key = keyPicked ? 'with your key' : 'pick your key on the card'
+            return `${target} instead of ${singleChange ? fromProvider : originals}, ${key}`
+        }
+        const key = keyPicked ? 'with your key' : 'with a key you pick on the card'
+        return `${target} ${key} instead of ${originals}`
+    })
+
+    const filled = !hasSwitch && changed.length ? 'Your key is filled in on the chat model card. ' : ''
+    const current = hasSwitch ? '' : singleChange ? ', a current model' : ', all current models'
+    const models = parts.length ? `This template now uses ${joinChanges(parts)}${current}. ` : ''
     return filled || models ? `${filled}${models}Save to keep it.` : ''
 }
 
@@ -341,6 +349,7 @@ export const agentflowWithYourKey = (flow, specs, credentials = []) => {
                 from: component.label,
                 fromModel,
                 to: pick.component.label,
+                provider: name,
                 modelName: pick.modelName,
                 keyPicked: Boolean(pick.credential)
             })
@@ -358,7 +367,7 @@ const updateUnlistedModels = (flow) => {
         if (!holder || LOCAL_CHAT_MODELS.has(componentName)) return
         const current = currentModelFor(componentName, holder.modelName)
         if (!current || current === holder.modelName) return
-        updated.push({ from: holder.modelName, to: current })
+        updated.push({ from: holder.modelName, to: current, provider: componentName })
         holder.modelName = current
     }
     for (const node of flow.nodes) {

@@ -10,6 +10,7 @@ import {
     modelForKeys,
     modelsForKeys,
     onlyFit,
+    PREFERRED_CHAT_MODELS,
     templateKeyNote,
     templateWithYourKey
 } from './yourKey'
@@ -618,6 +619,38 @@ describe('template copies switch only to fully configured chat models', () => {
             }
         }
     })
+
+    it('lists each destination once with no double join for every shipped template and supported key', () => {
+        const supported = new Set(PREFERRED_CHAT_MODELS.map(([name]) => name))
+        const credentialTypes = new Set(
+            catalog.filter((item) => supported.has(item.name)).flatMap((item) => item.credential?.credentialNames || [])
+        )
+        expect(credentialTypes.size).toBe(8)
+        for (const [folder, type] of [
+            ['chatflows', 'Chatflow'],
+            ['agentflowsv2', 'AgentflowV2']
+        ]) {
+            const dir = path.join(root, 'packages/server/marketplaces', folder)
+            for (const file of fs.readdirSync(dir).filter((name) => name.endsWith('.json'))) {
+                const shipped = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'))
+                for (const credentialName of credentialTypes) {
+                    const key = { id: 'key-' + credentialName, credentialName }
+                    const { note } = templateForUse(shipped, type, catalog, [key])
+                    // Read the model ID (or the last word of a provider label) directly before each replacement phrase.
+                    const destinations = [
+                        ...note.matchAll(/([\w./:-]+)\)?(?: with (?:your key|a key you pick on the card))? instead of /g)
+                    ].map(([, destination]) => destination)
+                    const repeated = destinations.filter((destination, index) => destinations.indexOf(destination) !== index)
+                    expect({ file, credentialName, doubleJoin: /, and\b.*\band\b/.test(note), repeated }).toEqual({
+                        file,
+                        credentialName,
+                        doubleJoin: false,
+                        repeated: []
+                    })
+                }
+            }
+        }
+    })
 })
 
 describe('template change note lists', () => {
@@ -644,12 +677,22 @@ describe('template change note lists', () => {
         expect(note.match(/Save to keep it\./g)).toHaveLength(1)
     })
 
-    it('groups the provider switches before the model update in Agents Handoff with only an Anthropic key', () => {
+    it('groups the provider switches and model update to the same destination in Agents Handoff with one Anthropic key', () => {
         const { note } = templateForUse(agentflow('Agents Handoff'), 'AgentflowV2', catalog(), [
             { id: 'key-anthropic', credentialName: 'anthropicApi' }
         ])
         expect(note).toBe(
-            'This template now uses Anthropic Claude (claude-haiku-4-5) with your key instead of OpenAI (gpt-4o-mini), Google Gemini (gemini-2.0-flash) and Groq (llama-3.2-3b-preview), and claude-haiku-4-5 instead of claude-3-7-sonnet-latest. Save to keep it.'
+            'This template now uses Anthropic Claude (claude-haiku-4-5) with your key instead of OpenAI (gpt-4o-mini), Google Gemini (gemini-2.0-flash), Groq (llama-3.2-3b-preview) and claude-3-7-sonnet-latest. Save to keep it.'
+        )
+    })
+
+    it('lists both destinations in Agents Handoff with Anthropic and Groq keys', () => {
+        const { note } = templateForUse(agentflow('Agents Handoff'), 'AgentflowV2', catalog(), [
+            { id: 'key-anthropic', credentialName: 'anthropicApi' },
+            { id: 'key-groq', credentialName: 'groqApi' }
+        ])
+        expect(note).toBe(
+            'This template now uses Anthropic Claude (claude-haiku-4-5) with your key instead of OpenAI (gpt-4o-mini), Google Gemini (gemini-2.0-flash) or claude-3-7-sonnet-latest and llama-3.3-70b-versatile instead of llama-3.2-3b-preview. Save to keep it.'
         )
     })
 
@@ -669,7 +712,7 @@ describe('template change note lists', () => {
         }
         const { note } = templateForUse(flow, 'AgentflowV2', specs, keys)
         expect(note).toBe(
-            `This template now uses ChatOpenAI (gpt-4.1-mini) ${keyText} instead of ChatAnthropic (claude-3-7-sonnet-latest), and gpt-4.1-mini instead of gpt-3.5-turbo. Save to keep it.`
+            `This template now uses ChatOpenAI (gpt-4.1-mini) ${keyText} instead of ChatAnthropic (claude-3-7-sonnet-latest) and gpt-3.5-turbo. Save to keep it.`
         )
         expect(note.match(/This template now uses/g)).toHaveLength(1)
         expect(note.match(/Save to keep it\./g)).toHaveLength(1)
@@ -689,7 +732,7 @@ describe('template change note lists', () => {
             { id: 'key-gemini', credentialName: 'googleGenerativeAI' }
         ])
         expect(note).toBe(
-            'This template now uses Google Gemini (gemini-2.5-flash) with your key instead of Anthropic Claude (claude-sonnet-4-0), and gemini-2.5-flash instead of gemini-2.5-flash-preview-05-20 and gemini-2.5-flash instead of gemini-2.0-flash-lite. Save to keep it.'
+            'This template now uses Google Gemini (gemini-2.5-flash) with your key instead of Anthropic Claude (claude-sonnet-4-0), gemini-2.5-flash-preview-05-20 and gemini-2.0-flash-lite. Save to keep it.'
         )
     })
 })
