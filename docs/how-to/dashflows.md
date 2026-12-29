@@ -25,7 +25,7 @@ In the card’s measure builder, **Advanced: edit SQL** opens the bounded SQL ex
 
 ## Refresh and publish
 
-Refresh the draft and check its values before publishing. Drafts start private. Review the audience and whether you are sharing a team publication or a public snapshot. See [refresh and publication controls](../reference/dashflows.md#refresh-and-publish) and [public dashboard links](../reference/dashflows.md#public-dashboard-links).
+Sample and spreadsheet dashboards stay private. On a dashboard eligible for publication, refresh the draft and check its values. Select **Publish** in Visual Studio or **Publish & share** in the advanced editor. Review the audience for a team publication or public snapshot. See [refresh and publication controls](../reference/dashflows.md#refresh-and-publish) and [public dashboard links](../reference/dashflows.md#public-dashboard-links).
 
 See the [Dashflows reference](../reference/dashflows.md) for source configuration, card settings, imports, storage limits and administrator controls.
 

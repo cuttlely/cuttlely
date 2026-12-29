@@ -4,6 +4,8 @@
 
 New to Cuttlely? Use the workspace you were invited to or [self-host Cuttlely](./self-host.md), then [sign in](./sign-in.md). Pick one task and keep your first try on sample data.
 
+The task guides below use the Cuttlely 2.7.3 interface. The self-host launcher installs the current stable release, 2.7.2. If your workspace runs that release, use the [Cuttlely 2.7.2 guides](https://github.com/cuttlely/cuttlely/blob/v2.7.2/docs/how-to/README.md).
+
 | I want to…                             | Start with…                                                                                          |
 | -------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | Build a team of AI specialists         | [Agent Teams](./harnesses.md). Start from a template, connect a model and try a question.            |

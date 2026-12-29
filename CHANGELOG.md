@@ -16,6 +16,8 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Changed
 
+-   [Start here](./docs/how-to/README.md) offers short task guides for Agent Teams, Analyst nodes, Query Lab and Dashflows. Technical details live in reference pages, and release highlights have their own page (#892).
+
 -   Dashflows simplifies the card settings dialog, card wizard, start screen, Shape dialog and toolbar tooltips, keeps multiple empty chart boxes and non-overlapping cards on the canvas, and adds one-click dashboard templates (Executive KPI overview, Sales and revenue breakdown, Operations table and trends) that fill every box from one ready dataset in one undo step or carry into spreadsheet and sample-data dashboards (#887, #888, #895, #897).
 
 -   Refresh the bundled model catalog for December 28, 2026: add Claude Opus 5.6 and Claude Sonnet 5.6 to the Anthropic, Amazon Bedrock, Vertex AI, OpenRouter and CometAPI lists, update the OpenRouter prices for `deepseek/deepseek-v4.1-flash`, `deepseek/deepseek-v4-pro-0813`, `moonshotai/kimi-k3` and `z-ai/glm-5.3` to the public OpenRouter model API, and show Adaptive Thinking for Claude Opus 5.6, Claude Sonnet 5.6 and Claude Fable 5.2 in the Anthropic chat node. Always-on thinking models (Claude Fable 5, Fable 5.1, Fable 5.2, Opus 5.5, Opus 5.6, Sonnet 5.5 and Sonnet 5.6) use adaptive thinking by default and ignore saved manual thinking budgets; explicit effort still requires Adaptive Thinking to be enabled.

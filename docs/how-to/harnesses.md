@@ -14,7 +14,7 @@ To start with a blank canvas, select **New agent team**. The **Getting started**
 
 ## Save the harness
 
-Select **Save Harness**, give the team a name such as `paper-kite-research`, and select **Save**. If the team is incomplete, it can stay **Draft only** when drafts are enabled. Open the named card and complete its settings before publishing. See the [save and readiness rules](../reference/harnesses.md#drafts-and-publish).
+Select **Save Harness**, give the team a name such as `paper-kite-research`, and select **Save**. With drafts enabled, an incomplete team can be saved as a draft. Open the named card and complete its settings before publishing. See the [save and readiness rules](../reference/harnesses.md#drafts-and-publish).
 
 ## Test it in the canvas chat
 
