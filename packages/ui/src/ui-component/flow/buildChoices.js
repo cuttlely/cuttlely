@@ -62,13 +62,13 @@ export const STARTER_TEMPLATES = {
             type: 'Chatflow',
             templateName: 'Conversation Chain',
             does: 'A basic chat assistant that remembers the conversation.',
-            needs: 'A chat model credential (set to OpenAI; it switches when you have a key for OpenAI, Anthropic, xAI, Google Gemini, Mistral, Groq, DeepSeek or OpenRouter).'
+            needs: 'A chat model credential for OpenAI, Anthropic, xAI, Google Gemini, Mistral, Groq, DeepSeek or OpenRouter (starts on OpenAI and uses one you have a key for).'
         },
         {
             type: 'Chatflow',
             templateName: 'Tool Agent',
             does: 'A chat assistant that can use a calculator and web search.',
-            needs: 'A chat model credential (set to OpenAI; it switches when you have a key for OpenAI, Anthropic, xAI, Google Gemini, Mistral, Groq, DeepSeek or OpenRouter) and a SerpAPI credential.'
+            needs: 'A chat model credential for OpenAI, Anthropic, xAI, Google Gemini, Mistral, Groq, DeepSeek or OpenRouter (starts on OpenAI and uses one you have a key for) and a SerpAPI credential.'
         }
     ],
     agentflow: [
