@@ -1,5 +1,5 @@
 import { assertJobsAllowed, assertStorageReady } from './side-store-maintenance.mjs'
-import { harnessUsesPostgres, openHarnessPostgres, tryProfileLease, releaseProfileLease } from './side-store-postgres.mjs'
+import { harnessUsesPostgres, localQueueMember, openHarnessPostgres, tryProfileLease, releaseProfileLease } from './side-store-postgres.mjs'
 import { QUEUE_SCHEMA, insertTurnLease, turnLeaseStatements } from './side-store-schema.mjs'
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
@@ -94,7 +94,7 @@ function writeTurnLease(action, ...params) {
 
 export function acquireTurn(name, chatId) {
     const key = sessionKey(name, chatId)
-    const pid = database().memberPid
+    const pid = database().memberPid ?? localQueueMember()?.pid
     const owner = `${pid ? 'pg:' + pid : process.pid}:${randomUUID()}`
     const now = Date.now()
     try {
@@ -112,6 +112,42 @@ export function acquireTurn(name, chatId) {
         throw error
     }
     return { key, owner }
+}
+
+// Snapshot before checking PostgreSQL. Another process can replace the turn
+// during the network wait, so deletion must also match the exact owner token.
+export function localTurnCandidates(db, key) {
+    return db
+        .prepare(`SELECT session_key, owner FROM turns WHERE owner LIKE 'pg:%'${key ? ' AND session_key = ?' : ''}`)
+        .all(...(key ? [key] : []))
+}
+
+export function retireLocalTurns(db, candidates, live) {
+    let changed = false
+    const remove = db.prepare('DELETE FROM turns WHERE session_key = ? AND owner = ?')
+    for (const { session_key, owner } of candidates) {
+        const pid = Number(/^pg:([0-9]+):/.exec(owner)?.[1])
+        if (pid && !live.has(pid) && remove.run(session_key, owner).changes) changed = true
+    }
+    return changed
+}
+
+// Direct turns bypass queue admission. Only consult membership on a conflict.
+export async function admitTurn(name, chatId) {
+    try {
+        return acquireTurn(name, chatId)
+    } catch (error) {
+        const member = localQueueMember()
+        if (error?.code !== 'busy' || !member) throw error
+        const db = database()
+        const candidates = localTurnCandidates(db, sessionKey(name, chatId))
+        if (!candidates.length) throw error
+        const live = new Set((await member.members()).map(({ pid }) => pid))
+        member.signal.throwIfAborted()
+        if (localQueueMember() !== member || database() !== db) throw error
+        retireLocalTurns(db, candidates, live)
+        return acquireTurn(name, chatId)
+    }
 }
 
 // One owner-scoped write: an old worker cannot renew a replacement worker's lease.

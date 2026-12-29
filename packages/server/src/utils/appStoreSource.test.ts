@@ -2,6 +2,7 @@ import {
     changeSideStores,
     closeSideStores,
     makeAppStoreSource,
+    reconcileInterruptedWork,
     registerAppStoreSource,
     sideStoreAdmission,
     storageJobsBlocked,
@@ -320,6 +321,41 @@ it.each(['upgrade', 'rollback'] as const)('defers startup until %s finishes, inc
         expect(start).toHaveBeenCalledTimes(1)
     } finally {
         await closeSideStores()
+    }
+})
+
+it('resumes deferred ownership checks after maintenance and cancels the timer on close', async () => {
+    jest.useFakeTimers()
+    process.env.DATABASE_TYPE = 'postgres'
+    const { dataSource } = fakeDataSource()
+    const query = jest.fn()
+    dataSource.transaction = (work: any) => work({ query })
+    let paused = true
+    const owner = {
+        paused: () => paused,
+        jobsPaused: () => false,
+        failure: () => null,
+        validateWriter: jest.fn(),
+        close: jest.fn(),
+        transition: async () => {
+            paused = false
+        }
+    }
+    try {
+        await registerAppStoreSource(dataSource, console, async () => ({ startStorageUpgrade: async () => owner }))
+        await reconcileInterruptedWork(dataSource, 100)
+        await jest.advanceTimersByTimeAsync(100)
+        expect(query).not.toHaveBeenCalled()
+        await changeSideStores('upgrade')
+        expect(owner.validateWriter).toHaveBeenCalledTimes(1)
+        await jest.advanceTimersByTimeAsync(100)
+        expect(owner.validateWriter).toHaveBeenCalledTimes(2)
+        await closeSideStores()
+        await jest.advanceTimersByTimeAsync(500)
+        expect(owner.validateWriter).toHaveBeenCalledTimes(2)
+    } finally {
+        await closeSideStores()
+        jest.useRealTimers()
     }
 })
 

@@ -17,7 +17,7 @@ import { createTestSource, skipReason } from './pg-source.mjs'
 import { startStorageUpgrade } from '../storage-upgrade.mjs'
 import { appendTurn, readMessages, closeSessions } from '../../harness/session.mjs'
 import { beginAgentTurn, agentTurn } from '../../harness/agent-run-context.mjs'
-import { closeQueueDb, database, acquireTurn } from '../../harness/lock.mjs'
+import { closeQueueDb, database, acquireTurn, admitTurn, releaseTurn } from '../../harness/lock.mjs'
 import { configureHarnessPostgres } from '../../harness/side-store-postgres.mjs'
 import { db, closeDb } from '../db.mjs'
 import { saveHarness, getHarness, setHarnessCategory } from '../../harness/store.mjs'
@@ -125,6 +125,29 @@ test('the coordinator sends SQL on its reserved member every five minutes and st
     assert.equal(fixture.queries.length, count)
     assert.equal(fixture.releases.length, 1)
 })
+
+for (const action of ['acquire', 'release']) {
+    test(`a silent coordinator during lease ${action} fences once without waiting for an idle heartbeat`, async (t) => {
+        t.mock.timers.enable({ apis: ['setTimeout'] })
+        const failures = []
+        const fixture = await heartbeatFixture(t, { onFailure: (failure) => failures.push(failure.code) })
+        const release = action === 'release' && (await fixture.controller.tryLease('schedule-tick'))
+        fixture.hook((sql) => sql.includes('hashtextextended($1,517)') && new Promise(() => {}))
+        const pending = release ? release() : fixture.controller.tryLease('schedule-tick')
+        const rejected = assert.rejects(pending, { code: 'ETIMEDOUT' })
+        await flushHeartbeat()
+        t.mock.timers.tick(20)
+        await flushHeartbeat()
+        assert.deepEqual(failures, ['coordinator_connection_lost'])
+        await rejected
+        assert.equal(fixture.releases[0].code, 'ETIMEDOUT')
+        assert.equal(await fixture.controller.tryLease('other'), null)
+        t.mock.timers.tick(200)
+        await flushHeartbeat()
+        assert.equal(fixture.heartbeats().length, 0)
+        assert.equal(failures.length, 1)
+    })
+}
 
 test('a coordinator heartbeat never overlaps or queues behind a reserved storage query', async (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] })
@@ -400,26 +423,33 @@ test(
             controller = null
             released = false
 
-            // A silent response blackhole is bounded too: retire the actual pg client,
-            // rather than only rejecting a timer while its query remains pending.
-            controller = await startStorageUpgrade({
-                source,
-                config: source.connection,
-                enabled: true,
-                heartbeatIntervalMs: 100,
-                heartbeatTimeoutMs: 200,
-                log: { info() {}, warn() {}, error() {} }
-            })
-            const ended = new Promise((resolve) => reserved.once('end', resolve))
-            const beforeStall = queries.length
-            pauseResponses()
-            await waitFor(() => controller.failure()?.code === 'coordinator_connection_lost')
-            await ended
-            assert.equal(released, true)
-            assert.equal(reserved.queryQueue.length, 0)
-            assert.equal(queries.length, beforeStall + 1)
-            await assert.rejects(controller.transition('resume-jobs'), /lost its PostgreSQL connection/)
-            assert.equal(queries.length, beforeStall + 1)
+            // Drop replies on an established session. Both the idle heartbeat and a
+            // pending scheduling lease must discard the actual client on timeout.
+            for (const lease of [false, true]) {
+                controller = await startStorageUpgrade({
+                    source,
+                    config: source.connection,
+                    enabled: true,
+                    heartbeatIntervalMs: 100,
+                    heartbeatTimeoutMs: 200,
+                    log: { info() {}, warn() {}, error() {} }
+                })
+                const ended = new Promise((resolve) => reserved.once('end', resolve))
+                const beforeStall = queries.length
+                pauseResponses()
+                const pending = lease && assert.rejects(controller.tryLease('schedule-tick'), { code: 'ETIMEDOUT' })
+                await waitFor(() => controller.failure()?.code === 'coordinator_connection_lost')
+                await pending
+                await ended
+                assert.equal(released, true)
+                assert.equal(reserved.queryQueue.length, 0)
+                assert.equal(queries.length, beforeStall + 1)
+                await assert.rejects(controller.transition('resume-jobs'), /lost its PostgreSQL connection/)
+                assert.equal(queries.length, beforeStall + 1)
+                await controller.close()
+                controller = null
+                released = false
+            }
         } finally {
             await controller?.close()
             for (const socket of sockets) socket.destroy()
@@ -1089,7 +1119,12 @@ test('operator stops live work before retiring orphaned jobs and locks, and can 
 
 test('a replacement with local side stores fails only abandoned inline requests', { skip: skipReason }, async (t) => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'local-queue-'))
-    const prior = { CUTTLELY_DATA_DIR: process.env.CUTTLELY_DATA_DIR, CUTTLELY_HARNESS_QUEUE: process.env.CUTTLELY_HARNESS_QUEUE }
+    const prior = {
+        CUTTLELY_DATA_DIR: process.env.CUTTLELY_DATA_DIR,
+        CUTTLELY_HARNESS_QUEUE: process.env.CUTTLELY_HARNESS_QUEUE,
+        CUTTLELY_HARNESS_LOCK_MS: process.env.CUTTLELY_HARNESS_LOCK_MS
+    }
+    process.env.CUTTLELY_HARNESS_LOCK_MS = '0'
     const source = await createTestSource()
     let owner, replacement
     t.after(async () => {
@@ -1118,6 +1153,11 @@ test('a replacement with local side stores fails only abandoned inline requests'
     const waiting = enqueueHarnessJob({ ...args, runId })
     const retry = { ...args, chatId: 'delayed', flowOptions: { harnessCaller: { via: 'session' } } }
     const delayed = enqueueHarnessJob(retry)
+    acquireTurn(args.name, args.chatId)
+    acquireTurn(retry.name, retry.chatId)
+    const standalone = { ...retry, chatId: 'standalone' }
+    acquireTurn(standalone.name, standalone.chatId)
+    acquireTurn(args.name, 'direct')
     process.env.CUTTLELY_HARNESS_QUEUE = 'external'
     const external = enqueueHarnessJob({ ...args, chatId: 'external' })
     process.env.CUTTLELY_HARNESS_QUEUE = 'inline'
@@ -1127,12 +1167,16 @@ test('a replacement with local side stores fails only abandoned inline requests'
     assert.equal(claimJob().id, external.id)
     assert.equal(claimJob(), null)
     await assert.rejects(runQueuedHarness(retry), { code: 'busy' })
+    await assert.rejects(runQueuedHarness(standalone), { code: 'busy' })
+    await assert.rejects(admitTurn(args.name, 'direct'), { code: 'busy' })
     await owner.close()
     owner = undefined
+    releaseTurn(await admitTurn(args.name, 'direct'))
     // A late disconnect must also be handled on the next request, without another restart.
     queueHooks.afterEnqueue = ({ id }) => finishJob(id, { status: 'succeeded', result: { fresh: true } })
     try {
         assert.deepEqual(await runQueuedHarness(retry), { fresh: true })
+        assert.deepEqual(await runQueuedHarness(standalone), { fresh: true })
     } finally {
         queueHooks.afterEnqueue = null
     }

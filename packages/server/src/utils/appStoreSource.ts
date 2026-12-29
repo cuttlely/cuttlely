@@ -308,9 +308,40 @@ export async function recordExecutionOwner(db: Pick<DataSource, 'query'>, id: st
     if (coordinator) await db.query('UPDATE execution SET "coordinatorPid"=$1 WHERE id=$2', [coordinator.memberPid, id])
 }
 
-export async function reconcileInterruptedWork(dataSource: DataSource) {
-    if (!coordinator || storageJobsBlocked()) return
-    const { liveMembers } = coordinator
+let recheckWork: (() => Promise<void>) | undefined
+let recheckTimer: NodeJS.Timeout | undefined
+
+function warnRecheck() {
+    console.warn('Could not check interrupted work. Retrying after the next interval.')
+}
+
+// PostgreSQL may retain the old session beyond replacement startup. A live owner
+// can lose its lock later, so repeat the guarded updates without replaying work.
+export async function reconcileInterruptedWork(dataSource: DataSource, intervalMs = 30000) {
+    const owner = coordinator
+    if (!owner) return
+    let running = false
+    const check = async () => {
+        if (running || recheckWork !== check || owner !== coordinator || owner.failure()) return
+        clearTimeout(recheckTimer)
+        running = true
+        try {
+            if (!storageJobsBlocked()) await settleInterruptedWork(dataSource, owner.liveMembers)
+        } finally {
+            running = false
+            if (recheckWork === check && !owner.failure()) {
+                recheckTimer = setTimeout(() => {
+                    void check().catch(warnRecheck)
+                }, intervalMs)
+                recheckTimer.unref()
+            }
+        }
+    }
+    recheckWork = check
+    await check()
+}
+
+async function settleInterruptedWork(dataSource: DataSource, liveMembers: string) {
     await writeStorageJob(dataSource, async (db) => {
         // UUIDv5 receipts hold an occurrence lease. Older, untagged work has no provable owner.
         await db.query(`UPDATE schedule_trigger_log
@@ -364,6 +395,7 @@ export async function changeSideStores(
                     throw Object.assign(new Error('Wait for current requests and background runs to finish and retry.'), { status: 409 })
             }
         })
+        if (!storageJobsBlocked() && ['upgrade', 'rollback', 'resume-jobs'].includes(action)) await recheckWork?.().catch(warnRecheck)
         if (pendingStartup && !storageJobsBlocked()) {
             const start = pendingStartup
             pendingStartup = undefined
@@ -384,6 +416,8 @@ export async function changeSideStores(
 }
 export async function closeSideStores() {
     pendingStartup = undefined
+    recheckWork = undefined
+    clearTimeout(recheckTimer)
     await coordinator?.close()
     coordinator = undefined
 }

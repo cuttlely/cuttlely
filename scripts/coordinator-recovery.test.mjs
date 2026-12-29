@@ -53,8 +53,15 @@ test('Stop all jobs settles cancelled PostgreSQL executions and occurrences befo
     const db = await createTestDatabase()
     const { DataSource } = serverRequire('typeorm')
     const { postgresMigrations } = serverRequire('./dist/database/migrations/postgres')
-    const { registerAppStoreSource, changeSideStores, closeSideStores, leaseScheduleOccurrence, writeStorageJob, recordExecutionOwner } =
-        serverRequire('./dist/utils/appStoreSource')
+    const {
+        registerAppStoreSource,
+        changeSideStores,
+        closeSideStores,
+        reconcileInterruptedWork,
+        leaseScheduleOccurrence,
+        writeStorageJob,
+        recordExecutionOwner
+    } = serverRequire('./dist/utils/appStoreSource')
     const { v5 } = serverRequire('uuid')
     const data = new DataSource({ type: 'postgres', ...db.connection, username: db.connection.user, migrations: postgresMigrations })
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coordinator-stop-'))
@@ -90,6 +97,40 @@ test('Stop all jobs settles cancelled PostgreSQL executions and occurrences befo
             [occurrence, randomUUID(), randomUUID(), id, workspace]
         )
     })
+    const previousOwner = new Client(db.connection)
+    await previousOwner.connect()
+    const pending = randomUUID()
+    const receipt = v5(randomUUID(), v5.URL)
+    const states = () =>
+        data.query(
+            `SELECT state, status FROM execution, schedule_trigger_log
+        WHERE execution.id=$1 AND schedule_trigger_log.id=$2`,
+            [pending, receipt]
+        )
+    try {
+        const { membershipLock } = await import('../packages/harness/side-store-identity.mjs')
+        await previousOwner.query(`SELECT pg_advisory_lock_shared(${membershipLock}), pg_advisory_lock(hashtextextended($1,517))`, [
+            'schedule:' + receipt
+        ])
+        await data.query(
+            `INSERT INTO execution (id,"executionData",state,"agentflowId","sessionId","workspaceId","coordinatorPid")
+            VALUES ($1,'[]','INPROGRESS',$2,$3,$4,$5)`,
+            [pending, randomUUID(), randomUUID(), workspace, previousOwner.processID]
+        )
+        await data.query(
+            `INSERT INTO schedule_trigger_log (id,"scheduleRecordId","triggerType","targetId","executionId",status,"scheduledAt","workspaceId")
+            VALUES ($1,$2,'AGENTFLOW',$3,$4,'RUNNING',now(),$5)`,
+            [receipt, randomUUID(), randomUUID(), pending, workspace]
+        )
+        await reconcileInterruptedWork(data, 50)
+        assert.deepEqual(await states(), [{ state: 'INPROGRESS', status: 'RUNNING' }])
+    } finally {
+        await previousOwner.end()
+    }
+    await until(async () => (await states())[0].state === 'TERMINATED', 'late owner departure', 3000)
+    assert.deepEqual(await states(), [{ state: 'TERMINATED', status: 'FAILED' }])
+    assert.deepEqual(await data.query('SELECT status FROM schedule_trigger_log WHERE id=$1', [occurrence]), [{ status: 'RUNNING' }])
+    assert.deepEqual(await data.query('SELECT state FROM execution WHERE id=$1', [id]), [{ state: 'INPROGRESS' }])
     assert.equal((await changeSideStores('stop-jobs', { confirm: 'STOP' })).stopComplete, false)
     await assert.rejects(
         writeStorageJob(data, () => assert.fail('ordinary write')),
@@ -666,3 +707,90 @@ function exercise(queueWorker) {
         assert.deepEqual(await holders(), [])
     }
 }
+
+test('coordinator loss during document publication preserves the entire previous revision', { skip: skipReason }, async (t) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'document-replacement-'))
+    const previousEnv = {
+        BLOB_STORAGE_PATH: process.env.BLOB_STORAGE_PATH,
+        CUTTLELY_DATA_DIR: process.env.CUTTLELY_DATA_DIR,
+        STORAGE_TYPE: process.env.STORAGE_TYPE
+    }
+    Object.assign(process.env, { BLOB_STORAGE_PATH: dir, CUTTLELY_DATA_DIR: dir, STORAGE_TYPE: 'local' })
+    t.after(() => {
+        for (const [key, value] of Object.entries(previousEnv)) {
+            if (value === undefined) delete process.env[key]
+            else process.env[key] = value
+        }
+        fs.rmSync(dir, { recursive: true, force: true })
+    })
+    const { DataSource } = serverRequire('typeorm')
+    const { DocumentStore } = serverRequire('./dist/database/entities/DocumentStore')
+    const { DocumentStoreFileChunk } = serverRequire('./dist/database/entities/DocumentStoreFileChunk')
+    const { registerAppStoreSource, closeSideStores } = serverRequire('./dist/utils/appStoreSource')
+    const { addSingleFileToStorage, getFileFromStorage } = serverRequire('@cuttlely/components')
+    const { default: service, processLoader } = serverRequire('./dist/services/documentstore')
+    const { liveMembers } = await import('../packages/harness/side-store-identity.mjs')
+    const db = await createTestDatabase()
+    const admin = new Client(db.connection)
+    const data = new DataSource({
+        type: 'postgres',
+        ...db.connection,
+        username: db.connection.user,
+        entities: [DocumentStore, DocumentStoreFileChunk],
+        synchronize: true
+    })
+    t.after(async () => {
+        try {
+            await closeSideStores()
+            serverRequire('./dist/settings/runs').setStorageJobsStopped(false)
+            await admin.end()
+            // Loss already closes the application pool before notifying the restarter.
+            if (data.isInitialized && !data.driver.master.ending) await data.destroy()
+        } finally {
+            await db.cleanup()
+        }
+    })
+    await admin.connect()
+    await data.initialize()
+    await registerAppStoreSource(data, console)
+    const workspaceId = randomUUID()
+    const id = randomUUID()
+    const orgId = randomUUID()
+    const storeId = randomUUID()
+    const scope = [orgId, 'docustore', storeId]
+    const previous = {
+        id,
+        loaderId: 'plain',
+        loaderName: 'Published',
+        loaderConfig: { file: 'FILE-STORAGE::["notes.txt"]', text: 'old' },
+        files: [{ name: 'notes.txt', mimePrefix: 'text/plain' }],
+        totalChars: 3,
+        totalChunks: 1,
+        status: 'SYNC'
+    }
+    await addSingleFileToStorage('text/plain', Buffer.from('old'), 'notes.txt', ...scope)
+    await data
+        .getRepository(DocumentStore)
+        .save({ id: storeId, workspaceId, name: 'Example', status: 'SYNC', loaders: JSON.stringify([previous]) })
+    await data.getRepository(DocumentStoreFileChunk).save({ docId: id, storeId, pageContent: 'old', chunkNo: 1 })
+    const update = {
+        storeId,
+        id,
+        loaderId: 'plain',
+        loaderName: 'New',
+        loaderConfig: { file: 'data:text/plain;base64,bmV3,filename:notes.txt', text: 'new' },
+        previewChunkCount: -1
+    }
+    await service.saveProcessingLoader(data, update, workspaceId)
+    const componentNodes = { plain: { filePath: path.join(root, 'packages/components/dist/nodes/documentloaders/PlainText/PlainText.js') } }
+    const [{ pid }] = (await admin.query(liveMembers)).rows
+    // The chunk writes have run, but the loader and transaction have yet to commit.
+    await admin.query(`CREATE FUNCTION interrupt_update() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN
+        PERFORM pg_terminate_backend(${Number(pid)}); PERFORM pg_sleep(0.3); RETURN NEW; END$$;
+        CREATE TRIGGER interrupt BEFORE UPDATE ON document_store FOR EACH ROW EXECUTE FUNCTION interrupt_update()`)
+    await assert.rejects(processLoader({ appDataSource: data, componentNodes, data: update, docLoaderId: id, workspaceId, orgId }))
+    assert.equal((await admin.query(liveMembers)).rows.length, 0)
+    assert.deepEqual(JSON.parse((await admin.query('SELECT loaders FROM document_store')).rows[0].loaders), [previous])
+    assert.deepEqual((await admin.query('SELECT "pageContent" FROM document_store_file_chunk')).rows, [{ pageContent: 'old' }])
+    assert.equal((await getFileFromStorage('notes.txt', ...scope)).toString(), 'old')
+})

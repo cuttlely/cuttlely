@@ -129,17 +129,42 @@ export async function startStorageUpgrade({
     }
     let state = { phase: 'sqlite', files: [] }
     const leases = new Set()
+    // A lease uses nonblocking SQL, but a silent socket can still stall it and
+    // keep every idle heartbeat from running. Copy transactions have no such limit.
+    async function leaseQuery(sql, key) {
+        if (heartbeatFlight) await heartbeatFlight
+        requireMembership()
+        let timer
+        const timeout = Object.assign(new Error('The coordinator lease query timed out.'), { code: 'ETIMEDOUT' })
+        try {
+            return await Promise.race([
+                q(sql, [key]),
+                new Promise((_, reject) => {
+                    timer = setTimeout(() => reject(timeout), heartbeatTimeoutMs)
+                    timer.unref?.()
+                })
+            ])
+        } catch (error) {
+            if (error === timeout && !closing && !memberLost) {
+                connectionLost(error)
+                member.release(error)
+            }
+            throw error
+        } finally {
+            clearTimeout(timer)
+        }
+    }
     async function tryLease(key) {
-        if (failure || closing || leases.has(key)) return null
+        if (failure || closing || activity || leases.has(key)) return null
         leases.add(key)
         try {
-            if (!(await q('SELECT pg_try_advisory_lock(hashtextextended($1,517)) AS ok', [key]))[0].ok) {
+            if (!(await leaseQuery('SELECT pg_try_advisory_lock(hashtextextended($1,517)) AS ok', key))[0].ok) {
                 leases.delete(key)
                 return null
             }
             return async () => {
                 try {
-                    if (!memberLost && !closing) await q('SELECT pg_advisory_unlock(hashtextextended($1,517))', [key])
+                    if (!memberLost && !closing) await leaseQuery('SELECT pg_advisory_unlock(hashtextextended($1,517))', key)
                 } finally {
                     leases.delete(key)
                 }

@@ -109,6 +109,7 @@ export interface IDocumentStoreRefreshData {
 }
 
 export interface IDocumentStoreLoaderFile {
+    storageName?: string
     id: string
     name: string
     mimePrefix: string

@@ -215,7 +215,7 @@ import {
 } from './images.mjs'
 import { managedUploadActor, withPredictionAttachments } from './prediction-files.mjs'
 import { defaultUploadRoots, parseUploadStubs, prepareHarnessTurnUploads } from './uploads.mjs'
-import { acquireTurn, isCurrentTurn, startTurnRenewal, releaseTurn, turnBusyError } from './lock.mjs'
+import { admitTurn, isCurrentTurn, startTurnRenewal, releaseTurn, turnBusyError } from './lock.mjs'
 import { appendTurn, draftSessionScope, readPromptContext, sessionKey } from './session.mjs'
 import { persistRunArtifacts, runArtifactPublication } from './run-artifacts.mjs'
 import { beginHarnessRun, finishHarnessRun, safeTraceId } from './history.mjs'
@@ -515,7 +515,7 @@ async function runHarnessTurn({
     if (!chatId) {
         throw new HarnessError('bad_session', 'Harness cannot run: chatId is required.')
     }
-    const turnLock = nativePrediction?.lease || profileLease || acquireTurn(name, chatId)
+    const turnLock = nativePrediction?.lease || profileLease || (await admitTurn(name, chatId))
     const deadlines = [turnBudgetMs(budgetMs), timeoutMs ?? agentRunTimeoutMs()].filter((ms) => ms > 0)
     const stopRenewal = startTurnRenewal(turnLock, {
         signal: readClientSignal(signal),
@@ -694,7 +694,7 @@ function profileFreePublishedRole(role) {
 // lease and the existing Try mutex also exclude collisions with another process or a bundled worker.
 const waitingProfileTurns = new Map()
 async function runPublishedPhysicalTurn(args, physical) {
-    const lease = acquireTurn(args.name, args.chatId)
+    const lease = await admitTurn(args.name, args.chatId)
     const budget = turnBudgetMs(args.budgetMs)
     const timeout = args.timeoutMs ?? agentRunTimeoutMs()
     const waitLimit = Math.min(15000, ...[budget, timeout].filter((ms) => ms > 0))
@@ -787,7 +787,7 @@ async function runManagedHarness(args) {
                     roles.every(profileFreePublishedRole)))
         if (independent)
             return guardHarnessRun(args.name, async () => {
-                const lease = acquireTurn(args.name, args.chatId)
+                const lease = await admitTurn(args.name, args.chatId)
                 const admission = { owner, lease, active: true }
                 try {
                     return await runHarnessBody({ ...args, [admittedNativePrediction]: admission, [admittedAgentEngine]: engine })

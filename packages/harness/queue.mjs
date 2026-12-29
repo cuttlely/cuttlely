@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { assertHarnessCaller, serializableCaller, serializableNestedFlowCaller } from './caller.mjs'
 import { HarnessError } from './errors.mjs'
 import { validateRunMode } from './run-mode.mjs'
-import { database, immediate, lockTtlMs, queueDbPath, turnBusyError } from './lock.mjs'
+import { database, immediate, localTurnCandidates, lockTtlMs, queueDbPath, retireLocalTurns, turnBusyError } from './lock.mjs'
 import { promptImages } from './images.mjs'
 import { sessionKey } from './session.mjs'
 import { acceptedUsageJob, claimLocalJobSql, localInlineOwner, openUsageRun } from './side-store-schema.mjs'
@@ -167,13 +167,14 @@ async function reconcileLocalJobs(member, key) {
     const candidates = db
         .prepare(`SELECT id, ${localInlineOwner} AS pid FROM jobs WHERE ${active}${key ? ' AND session_key = ?' : ''}`)
         .all(...(key ? [key] : []))
-    if (!candidates.length) return false
+    const turns = localTurnCandidates(db, key)
+    if (!candidates.length && !turns.length) return false
     const live = new Set((await member.members()).map(({ pid }) => pid))
     member.signal.throwIfAborted()
     if (localQueueMember() !== member || database() !== db) return false
     return immediate((tx) => {
         const current = tx.prepare(`SELECT payload FROM jobs WHERE id = ? AND ${active} AND ${localInlineOwner} = ?`)
-        let changed = false
+        let changed = retireLocalTurns(tx, turns, live)
         for (const { id, pid } of candidates) {
             if (live.has(pid)) continue
             const row = current.get(id, pid)

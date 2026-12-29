@@ -1,7 +1,6 @@
-import { writeStorageJob } from '../../utils/appStoreSource'
+import { storageJobsBlocked, writeStorageJob } from '../../utils/appStoreSource'
 import { Document } from '@langchain/core/documents'
 import {
-    addArrayFilesToStorage,
     addSingleFileToStorage,
     extractResponseContent,
     getFileFromStorage,
@@ -146,7 +145,12 @@ const deleteLoaderFromDocumentStore = async (
                 for (const file of found.files) {
                     if (file.name) {
                         try {
-                            const { totalSize } = await removeSpecificFileFromStorage(orgId, DOCUMENT_STORE_BASE_FOLDER, storeId, file.name)
+                            const { totalSize } = await removeSpecificFileFromStorage(
+                                orgId,
+                                DOCUMENT_STORE_BASE_FOLDER,
+                                storeId,
+                                file.storageName || file.name
+                            )
                             await updateStorageUsage(orgId, workspaceId, totalSize, usageCacheManager)
                         } catch (error) {
                             console.error(error)
@@ -554,12 +558,15 @@ const _saveFileToStorage = async (
     if (mimePrefix) {
         mime = mimePrefix.split(';')[0].split(':')[1]
     }
-    const { totalSize } = await addSingleFileToStorage(mime, bf, filename, orgId, DOCUMENT_STORE_BASE_FOLDER, entity.id)
+    // Never overwrite a published source while preparing a replacement, even with the same display name.
+    const storageName = uuidv4()
+    const { totalSize } = await addSingleFileToStorage(mime, bf, storageName, orgId, DOCUMENT_STORE_BASE_FOLDER, entity.id)
     await updateStorageUsage(orgId, workspaceId, totalSize, usageCacheManager)
 
     return {
         id: uuidv4(),
         name: filename,
+        storageName,
         mimePrefix: mime,
         size: bf.length,
         status: DocumentStoreStatus.NEW,
@@ -657,9 +664,14 @@ const _normalizeFilePaths = async (
             if (currentLoader) {
                 const base64Files: string[] = []
                 for (const file of files) {
-                    const bf = await getFileFromStorage(file, orgId, DOCUMENT_STORE_BASE_FOLDER, documentStoreEntity.id)
-                    // find the file entry that has the same name as the file
-                    const uploadedFile = currentLoader.files.find((uFile: IDocumentStoreLoaderFile) => uFile.name === file)
+                    const uploadedFile = currentLoader.files?.find((uFile: IDocumentStoreLoaderFile) => uFile.name === file)
+                    if (!uploadedFile) throw new AppError(StatusCodes.NOT_FOUND, 'Document source not found')
+                    const bf = await getFileFromStorage(
+                        uploadedFile.storageName || file,
+                        orgId,
+                        DOCUMENT_STORE_BASE_FOLDER,
+                        documentStoreEntity.id
+                    )
                     const mimePrefix = 'data:' + uploadedFile.mimePrefix + ';base64'
                     const base64String = mimePrefix + ',' + bf.toString('base64') + `,filename:${file}`
                     base64Files.push(base64String)
@@ -755,81 +767,53 @@ export const previewChunks = async ({ appDataSource, componentNodes, data, orgId
     }
 }
 
+// Merge the request in memory. The processing endpoint also receives the
+// configuration, so preparing a replacement need not modify the published row.
+function prepareLoader(data: IDocumentStoreLoaderForPreview, id: string, previous?: IDocumentStoreLoader): IDocumentStoreLoader {
+    return {
+        ...previous,
+        id,
+        loaderId: data.loaderId || previous?.loaderId,
+        loaderName: data.loaderName || previous?.loaderName,
+        loaderConfig: data.loaderConfig || previous?.loaderConfig,
+        splitterId: data.splitterId || previous?.splitterId,
+        splitterName: data.splitterName || previous?.splitterName,
+        splitterConfig: data.splitterConfig || previous?.splitterConfig,
+        credential: previous?.credential || data.credential,
+        totalChunks: 0,
+        totalChars: 0,
+        status: DocumentStoreStatus.NEW
+    }
+}
+
+async function currentStore(db: Pick<DataSource, 'getRepository'>, id: string, workspaceId: string, lock: boolean) {
+    const repo = db.getRepository(DocumentStore)
+    const where = { id, workspaceId }
+    const store = lock ? await repo.findOne({ where, lock: { mode: 'pessimistic_write' } }) : await repo.findOneBy(where)
+    if (!store) throw new AppError(StatusCodes.NOT_FOUND, 'Document store not found')
+    return store
+}
+
 const saveProcessingLoader = async (
     appDataSource: DataSource,
     data: IDocumentStoreLoaderForPreview,
     workspaceId: string
 ): Promise<IDocumentStoreLoader> => {
     try {
-        const entity = await appDataSource.getRepository(DocumentStore).findOneBy({
-            id: data.storeId,
-            workspaceId: workspaceId
+        const newLoader = await writeStorageJob(appDataSource, async (db) => {
+            const store = await currentStore(db, data.storeId as string, workspaceId, appDataSource.options?.type === 'postgres')
+            const loaders: IDocumentStoreLoader[] = JSON.parse(store.loaders)
+            const id = data.id ?? uuidv4()
+            const previous = loaders.find((loader) => loader.id === id)
+            const draft = prepareLoader(data, id, previous)
+            if (!previous) {
+                // A first submission remains an editable draft if processing stops.
+                loaders.push(draft)
+                store.loaders = JSON.stringify(loaders)
+                await db.getRepository(DocumentStore).save(store)
+            }
+            return draft
         })
-        if (!entity) {
-            throw new AppError(
-                StatusCodes.NOT_FOUND,
-                `Error: documentStoreServices.saveProcessingLoader - Document store ${data.storeId} not found`
-            )
-        }
-        const existingLoaders = JSON.parse(entity.loaders)
-        const newDocLoaderId = data.id ?? uuidv4()
-        const found = existingLoaders.find((ldr: IDocumentStoreLoader) => ldr.id === newDocLoaderId)
-        if (found) {
-            const foundIndex = existingLoaders.findIndex((ldr: IDocumentStoreLoader) => ldr.id === newDocLoaderId)
-
-            if (!data.loaderId) data.loaderId = found.loaderId
-            if (!data.loaderName) data.loaderName = found.loaderName
-            if (!data.loaderConfig) data.loaderConfig = found.loaderConfig
-            if (!data.splitterId) data.splitterId = found.splitterId
-            if (!data.splitterName) data.splitterName = found.splitterName
-            if (!data.splitterConfig) data.splitterConfig = found.splitterConfig
-            if (found.credential) {
-                data.credential = found.credential
-            }
-
-            let loader: IDocumentStoreLoader = {
-                ...found,
-                loaderId: data.loaderId,
-                loaderName: data.loaderName,
-                loaderConfig: data.loaderConfig,
-                splitterId: data.splitterId,
-                splitterName: data.splitterName,
-                splitterConfig: data.splitterConfig,
-                totalChunks: 0,
-                totalChars: 0,
-                status: DocumentStoreStatus.SYNCING
-            }
-            if (data.credential) {
-                loader.credential = data.credential
-            }
-
-            existingLoaders[foundIndex] = loader
-            entity.loaders = JSON.stringify(existingLoaders)
-        } else {
-            let loader: IDocumentStoreLoader = {
-                id: newDocLoaderId,
-                loaderId: data.loaderId,
-                loaderName: data.loaderName,
-                loaderConfig: data.loaderConfig,
-                splitterId: data.splitterId,
-                splitterName: data.splitterName,
-                splitterConfig: data.splitterConfig,
-                totalChunks: 0,
-                totalChars: 0,
-                status: DocumentStoreStatus.SYNCING
-            }
-            if (data.credential) {
-                loader.credential = data.credential
-            }
-            existingLoaders.push(loader)
-            entity.loaders = JSON.stringify(existingLoaders)
-        }
-        await appDataSource.getRepository(DocumentStore).save(entity)
-        const newLoaders = JSON.parse(entity.loaders)
-        const newLoader = newLoaders.find((ldr: IDocumentStoreLoader) => ldr.id === newDocLoaderId)
-        if (!newLoader) {
-            throw new Error(`Loader ${newDocLoaderId} not found`)
-        }
         newLoader.source = addLoaderSource(newLoader, true)
         return newLoader
     } catch (error) {
@@ -926,6 +910,18 @@ const processLoaderMiddleware = async (
     }
 }
 
+async function removeDocumentSources(names: string[], storeId: string, orgId: string, workspaceId: string, usage: UsageCacheManager) {
+    for (const name of names) {
+        if (storageJobsBlocked()) return
+        try {
+            const { totalSize } = await removeSpecificFileFromStorage(orgId, DOCUMENT_STORE_BASE_FOLDER, storeId, name)
+            await updateStorageUsage(orgId, workspaceId, totalSize, usage)
+        } catch {
+            logger.warn('Could not remove an unused document source.')
+        }
+    }
+}
+
 const _saveChunksToStorage = async (
     appDataSource: DataSource,
     componentNodes: IComponentNodes,
@@ -938,12 +934,15 @@ const _saveChunksToStorage = async (
     usageCacheManager: UsageCacheManager
 ) => {
     const re = new RegExp('^data.*;base64', 'i')
-
+    const staged: string[] = []
     try {
-        //step 1: restore the full paths, if any
+        const previous = (JSON.parse(entity.loaders) as IDocumentStoreLoader[]).find((item) => item.id === newLoaderId)
+        if (!previous) throw new AppError(StatusCodes.NOT_FOUND, 'Document loader not found')
+        const loader = prepareLoader(data, newLoaderId, previous)
+        const config = { ...loader.loaderConfig }
+        data = { ...data, ...loader, loaderConfig: { ...config } }
         await _normalizeFilePaths(appDataSource, data, entity, orgId, workspaceId)
 
-        //step 2: split the file into chunks
         const response = await previewChunks({
             appDataSource,
             componentNodes,
@@ -955,82 +954,41 @@ const _saveChunksToStorage = async (
             usageCacheManager
         })
 
-        //step 3: remove all files associated with the loader
-        const existingLoaders = JSON.parse(entity.loaders)
-        const loader = existingLoaders.find((ldr: IDocumentStoreLoader) => ldr.id === newLoaderId)
-        if (data.id) {
-            const index = existingLoaders.indexOf(loader)
-            if (index > -1) {
-                existingLoaders.splice(index, 1)
-                if (!data.rehydrated) {
-                    if (loader.files) {
-                        loader.files.map(async (file: IDocumentStoreLoaderFile) => {
-                            try {
-                                const { totalSize } = await removeSpecificFileFromStorage(
-                                    orgId,
-                                    DOCUMENT_STORE_BASE_FOLDER,
-                                    entity.id,
-                                    file.name
-                                )
-                                await updateStorageUsage(orgId, workspaceId, totalSize, usageCacheManager)
-                            } catch (error) {
-                                console.error(error)
-                            }
-                        })
-                    }
-                }
-            }
-        }
-
-        //step 4: save new file to storage
-        let filesWithMetadata = []
-        const keys = Object.getOwnPropertyNames(data.loaderConfig)
-        for (let i = 0; i < keys.length; i++) {
-            const input = data.loaderConfig[keys[i]]
-
-            if (!input) {
+        // Preserve references to rehydrated sources. Only fresh uploads need new objects.
+        const filesWithMetadata: IDocumentStoreLoaderFile[] = []
+        for (const key of Object.keys(config)) {
+            const input = config[key]
+            if (typeof input === 'string' && input.startsWith('FILE-STORAGE::')) {
+                const value = input.slice('FILE-STORAGE::'.length)
+                const names = value.startsWith('[') ? JSON.parse(value) : [value]
+                filesWithMetadata.push(...(previous.files || []).filter((file) => names.includes(file.name)))
                 continue
             }
-            if (typeof input !== 'string') {
-                continue
+            if (typeof input !== 'string' || !input) continue
+            const files = input.startsWith('[') && input.endsWith(']') ? JSON.parse(input) : [input]
+            const fileNames: string[] = []
+            for (const file of files) {
+                if (!re.test(file)) continue
+                const metadata = await _saveFileToStorage(file, entity, orgId, workspaceId, subscriptionId, usageCacheManager)
+                staged.push(metadata.storageName)
+                fileNames.push(metadata.name)
+                filesWithMetadata.push(metadata)
             }
-            if (input.startsWith('[') && input.endsWith(']')) {
-                const files = JSON.parse(input)
-                const fileNames: string[] = []
-                for (let j = 0; j < files.length; j++) {
-                    const file = files[j]
-                    if (re.test(file)) {
-                        const fileMetadata = await _saveFileToStorage(file, entity, orgId, workspaceId, subscriptionId, usageCacheManager)
-                        fileNames.push(fileMetadata.name)
-                        filesWithMetadata.push(fileMetadata)
-                    }
-                }
-                data.loaderConfig[keys[i]] = 'FILE-STORAGE::' + JSON.stringify(fileNames)
-            } else if (re.test(input)) {
-                const fileNames: string[] = []
-                const fileMetadata = await _saveFileToStorage(input, entity, orgId, workspaceId, subscriptionId, usageCacheManager)
-                fileNames.push(fileMetadata.name)
-                filesWithMetadata.push(fileMetadata)
-                data.loaderConfig[keys[i]] = 'FILE-STORAGE::' + JSON.stringify(fileNames)
-                break
-            }
+            if (fileNames.length) config[key] = 'FILE-STORAGE::' + JSON.stringify(fileNames)
         }
+        loader.loaderConfig = config
+        loader.files = filesWithMetadata
 
-        //step 5: update with the new files and loaderConfig
-        if (filesWithMetadata.length > 0) {
-            loader.loaderConfig = data.loaderConfig
-            loader.files = filesWithMetadata
-        }
-
-        //step 6: update the loaders with the new loaderConfig
-        if (data.id) {
-            existingLoaders.push(loader)
-        }
-
-        // Keep the previous chunks and loader metadata intact if replacement is interrupted.
-        await writeStorageJob(appDataSource, async (db) => {
+        // Re-read under lock so another loader's commit is retained and a stale replacement cannot win.
+        const retired = await writeStorageJob(appDataSource, async (db) => {
+            const current = await currentStore(db, entity.id, workspaceId, appDataSource.options?.type === 'postgres')
+            const existingLoaders: IDocumentStoreLoader[] = JSON.parse(current.loaders)
+            const index = existingLoaders.findIndex((item) => item.id === newLoaderId)
+            if (JSON.stringify(existingLoaders[index]) !== JSON.stringify(previous))
+                throw new Error('Document loader changed during processing. Reload it and try again.')
+            existingLoaders[index] = loader
             const repo = db.getRepository(DocumentStoreFileChunk)
-            await repo.delete({ docId: newLoaderId })
+            await repo.delete({ docId: newLoaderId, storeId: entity.id })
             if (response.chunks) {
                 const chunks = response.chunks.map((chunk: IDocument, index: number) =>
                     repo.create({
@@ -1046,15 +1004,20 @@ const _saveChunksToStorage = async (
                 loader.totalChunks = response.totalChunks
                 loader.totalChars = response.chunks.reduce((sum, chunk) => sum + (chunk.pageContent?.length ?? 0), 0)
             }
-            loader.status = 'SYNC'
-            const allSynced = existingLoaders.every((ldr: IDocumentStoreLoader) => ldr.status === 'SYNC')
-            entity.status = allSynced ? DocumentStoreStatus.SYNC : DocumentStoreStatus.STALE
-            entity.loaders = JSON.stringify(existingLoaders)
-            await db.getRepository(DocumentStore).save(entity)
+            loader.status = DocumentStoreStatus.SYNC
+            const allSynced = existingLoaders.every((ldr) => ldr.status === DocumentStoreStatus.SYNC)
+            current.status = allSynced ? DocumentStoreStatus.SYNC : DocumentStoreStatus.STALE
+            current.loaders = JSON.stringify(existingLoaders)
+            // Once publication starts, a lost acknowledgement can mean the new
+            // revision committed. Never delete its sources on an ambiguous result.
+            staged.length = 0
+            await db.getRepository(DocumentStore).save(current)
+            const retained = new Set(existingLoaders.flatMap((item) => (item.files || []).map((file) => file.storageName || file.name)))
+            return (previous.files || []).map((file) => file.storageName || file.name).filter((name) => !retained.has(name))
         })
-
-        return
+        await removeDocumentSources(retired, entity.id, orgId, workspaceId, usageCacheManager)
     } catch (error) {
+        await removeDocumentSources(staged, entity.id, orgId, workspaceId, usageCacheManager)
         if (error instanceof MissingModelCredentialError) throw error
         throw new AppError(
             StatusCodes.INTERNAL_SERVER_ERROR,
@@ -1811,7 +1774,6 @@ const upsertDocStore = async (
     if (files.length) {
         const filesLoaderConfig: ICommonObject = {}
         for (const file of files) {
-            const fileNames: string[] = []
             const fileBuffer = await getFileFromUpload(file.path ?? file.key)
             // Address file name with special characters: https://github.com/expressjs/multer/issues/1104
             file.originalname = Buffer.from(file.originalname, 'latin1').toString('utf8')
@@ -1820,22 +1782,7 @@ const upsertDocStore = async (
             file.mimetype = normalizeDocumentMime(file.originalname, file.mimetype)
             validateFileMimeTypeAndExtensionMatch(file.originalname, file.mimetype)
 
-            try {
-                checkStorage(orgId, subscriptionId, usageCacheManager)
-                const { totalSize } = await addArrayFilesToStorage(
-                    file.mimetype,
-                    fileBuffer,
-                    file.originalname,
-                    fileNames,
-                    orgId,
-                    DOCUMENT_STORE_BASE_FOLDER,
-                    storeId
-                )
-                await updateStorageUsage(orgId, workspaceId, totalSize, usageCacheManager)
-            } catch (error) {
-                continue
-            }
-
+            // The chunk writer stages the validated bytes once under a fresh storage key.
             const mimePrefix = 'data:' + file.mimetype + ';base64'
             const storagePath = mimePrefix + ',' + fileBuffer.toString('base64') + `,filename:${file.originalname}`
 
