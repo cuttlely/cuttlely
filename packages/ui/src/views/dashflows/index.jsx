@@ -7,6 +7,7 @@ import SourcePicker from './SourcePicker'
 import ParamControls from './ParamControls'
 import FieldSelect, { TableFields } from './FieldSelect'
 import AdvancedCardData from './AdvancedCardData'
+import DashflowDialogTheme from './DialogTheme'
 import { exactParamsFromJson, reconcileCardForSource } from './paramControls'
 import { findCatalogQueryByKey } from './queryPalette'
 import DisplaySettings from './DisplaySettings'
@@ -63,7 +64,7 @@ import BusinessView from './BusinessView'
 import ReviewThread from './ReviewThread'
 import ResizeHandle from './ResizeHandle'
 import ReuseCards from './ReuseCards'
-import { PAGE, arrange, cardPosition, views, themes, designPage } from './business'
+import { PAGE, arrange, cardPosition, views, themes, designPage, cardTypeValue, applyCardType, cardTypeLabel } from './business'
 import { useDraftTools } from './useDraftTools'
 import Briefing from './Briefing'
 import PrepareSource from './PrepareSource'
@@ -191,7 +192,12 @@ export function DashboardCard({ data }) {
                         </button>
                     )}
                     {data.duplicate && (
-                        <button className='nodrag df-edit' aria-label={'Duplicate ' + card.title} onClick={() => data.duplicate(card)}>
+                        <button
+                            className='nodrag df-edit'
+                            title='Duplicate card'
+                            aria-label={'Duplicate ' + card.title}
+                            onClick={() => data.duplicate(card)}
+                        >
                             ＋
                         </button>
                     )}
@@ -199,13 +205,19 @@ export function DashboardCard({ data }) {
                         <button
                             className='nodrag df-edit'
                             aria-label={`Filters and settings for ${card.title}`}
+                            title='Card settings'
                             onClick={() => edit(data.card)}
                         >
                             <IconSettings size={15} aria-hidden='true' />
                         </button>
                     )}
                     {remove && (
-                        <button className='nodrag df-remove' aria-label={`Remove ${card.title}`} onClick={() => remove(card.id)}>
+                        <button
+                            className='nodrag df-remove'
+                            title='Remove card'
+                            aria-label={`Remove ${card.title}`}
+                            onClick={() => remove(card.id)}
+                        >
                             ×
                         </button>
                     )}
@@ -376,6 +388,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
     const { enabled: workspaceUi } = useWorkspaceUi()
     const compact = useMediaQuery('(max-width:650px)')
     const changeRoute = useRouteChange()
+    const routeState = Router.useLocation().state
     // Inside the app's data router, RouterExitGuard asks once before any exit, including Back to Dashflows.
     const dataRouter = Boolean(useContext(UNSAFE_DataRouterContext))
     const { hasPermission } = useAuth()
@@ -388,6 +401,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
     const [dashboards, setDashboards] = useState([])
     const [harnesses, setHarnesses] = useState([])
     const [sources, setSources] = useState([])
+    const [sourcesLoaded, setSourcesLoaded] = useState(false)
     const [busy, setBusy] = useState(false)
     const [cancelling, setCancelling] = useState(false)
     const operationSequence = useRef(0)
@@ -431,6 +445,10 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
     const [error, setError] = useState('')
     const [notice, setNotice] = useState('')
     const [editor, setEditor] = useState(null)
+    const closeEditor = () => {
+        setEditor(null)
+        setError('')
+    }
     const [editorCatalog, setEditorCatalog] = useState([])
     const [cardCheck, setCardCheck] = useState({ pending: true, problems: [], warnings: [] })
     const [clearedFields, setClearedFields] = useState([])
@@ -500,6 +518,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
     // Local previews are deliberately separate from saved definitions and evidence.
     const [samples, setSamples] = useState(new Map())
     const [wizard, setWizard] = useState(false)
+    const [uploadProblem, setUploadProblem] = useState('')
     const [loadOnSave, setLoadOnSave] = useState(false)
     const [assisted, setAssisted] = useState(false)
     const pinnedOn = (useConfig() || {}).config?.PINNED_QUERIES === true
@@ -659,11 +678,13 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
         setFilters({})
         setEditor(null)
         setWizard(false)
+        setUploadProblem('')
         setScoping(false)
         setHistory(null)
         setPublishDialog(false)
         setDashboards([])
         setSources([])
+        setSourcesLoaded(false)
         setHarnesses([])
         setDefinition(blank)
         setSamples(new Map())
@@ -758,11 +779,15 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
     useEffect(() => {
         let active = true
         setSources([])
+        setSourcesLoaded(false)
         if (definition.harness && editable)
             client
                 .get(`/dashflows/sources/${encodeURIComponent(definition.harness)}`)
                 .then(({ data }) => {
-                    if (active) setSources(data.sources)
+                    if (active) {
+                        setSources(data.sources)
+                        setSourcesLoaded(true)
+                    }
                 })
                 .catch(() => {
                     if (active)
@@ -776,6 +801,22 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
             active = false
         }
     }, [definition.harness, editable])
+    useEffect(() => {
+        if (!id && editable && routeState?.upload) {
+            changeRoute('/dashflows?advanced=1', { replace: true, state: null })
+            setWizard(false)
+            setUploadProblem('')
+            setFileOpen({ question: '' })
+        }
+    }, [id, editable, routeState, changeRoute])
+    const openUpload = () => {
+        setUploadProblem('')
+        if (id) return changeRoute('/dashflows?advanced=1', { state: { upload: true } })
+        if (drafts.backup) return setUploadProblem('Recover or discard your backed-up draft before starting a file import.')
+        if (dirty && !window.confirm('Discard unsaved dashboard changes?')) return
+        setWizard(false)
+        setFileOpen({ question: '' })
+    }
     const change = (patch) => {
         setNotice('')
         if (drafts.backup && !dirty) drafts.clear()
@@ -1010,7 +1051,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
             setCardCheck(data)
             if (data.problems?.length) return
             if (!source || !editor.title.trim() || !editor.scope.trim() || !params || Array.isArray(params) || typeof params !== 'object')
-                throw new Error('Choose a source, title, scope and parameter object.')
+                throw new Error('Choose a dataset, add a title and say what the card covers.')
             if (editor.kind !== 'table' && !editor.valueField) throw new Error('Choose a numeric value field.')
             if (['bar', 'trend', 'donut', 'scatter', 'pipeline', 'pivot', 'stacked'].includes(editor.kind) && !editor.labelField)
                 throw new Error('Choose a label field.')
@@ -1029,8 +1070,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
             }
             change({ cards: card.id ? definition.cards.map((c) => (c.id === card.id ? nextCard : c)) : [...definition.cards, nextCard] })
             if (card.id && record) setRecord({ ...record, snapshot: null })
-            setEditor(null)
-            setError('')
+            closeEditor()
         } catch (e) {
             setError(e.message)
         }
@@ -1524,8 +1564,10 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                             <Button
                                 startIcon={<IconPlus size={17} />}
                                 variant='outlined'
-                                disabled={busy || !sources.length || !capacity}
-                                onClick={() => (fileBoard ? setWizard(true) : setAssisted({ single: true, question: '' }))}
+                                disabled={busy || !capacity || (!sources.length && !sourcesLoaded)}
+                                onClick={() =>
+                                    fileBoard || !sources.length ? setWizard(true) : setAssisted({ single: true, question: '' })
+                                }
                             >
                                 {fileBoard ? 'Add card with wizard' : 'Add card'}
                             </Button>
@@ -2011,6 +2053,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                         )}
                         {!!pageCards.length && (
                             <Button
+                                title='Tidy this page: group cards, resize tables and arrange the layout. Undo to revert.'
                                 disabled={busy}
                                 onClick={() => {
                                     change({
@@ -2026,7 +2069,11 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                             </Button>
                         )}
                         {!!capacity && !!definition.harness && (
-                            <Button disabled={busy} onClick={() => setReuse(true)}>
+                            <Button
+                                title='Copy cards from another dashboard in this workspace'
+                                disabled={busy}
+                                onClick={() => setReuse(true)}
+                            >
                                 Reuse cards
                             </Button>
                         )}
@@ -2056,7 +2103,9 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                 {Object.values(filters).some(Boolean) && <Button onClick={() => setFilters({})}>Reset filters</Button>}
                 {!!record?.snapshot && (
                     <>
-                        <Button onClick={() => setBrief(true)}>Review insights</Button>
+                        <Button title='Open a meeting brief with highlights and data checks' onClick={() => setBrief(true)}>
+                            Review insights
+                        </Button>
                         <Button
                             onClick={() => {
                                 setBuilding(false)
@@ -2429,7 +2478,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                         : dirty
                         ? 'Unsaved draft'
                         : record?.snapshot
-                        ? 'Materialized snapshot'
+                        ? 'Showing saved data from the last refresh'
                         : 'Awaiting first refresh'}
                 </span>
                 <span>
@@ -2517,7 +2566,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                 </DialogActions>
             </Dialog>
             {launch && databaseDialog}
-            {launch && fileDialog}
+            {fileDialog}
             {editingJson &&
                 editable &&
                 !fileBoard &&
@@ -2681,285 +2730,328 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
             {wizard && (
                 <GuidedCard
                     sources={sources}
-                    onClose={() => setWizard(false)}
+                    theme={definition.theme}
+                    accent={definition.accent}
+                    createHref={
+                        !fileBoard && hasPermission('dashflows:author-sql')
+                            ? '/dashflows-sql?harness=' + encodeURIComponent(definition.harness)
+                            : undefined
+                    }
+                    createLabel={!fileBoard && hasPermission('dashflows:author-sql') ? 'Create a SQL dataset' : 'Upload a spreadsheet'}
+                    onCreate={fileBoard || !hasPermission('dashflows:author-sql') ? openUpload : undefined}
+                    createError={uploadProblem}
+                    onClose={() => {
+                        setWizard(false)
+                        setUploadProblem('')
+                    }}
                     onChoose={(initial) => {
+                        setUploadProblem('')
                         setWizard(false)
                         add(initial.kind, null, initial)
                     }}
                 />
             )}
-            <Dialog open={!!editor} onClose={() => setEditor(null)} fullWidth maxWidth='sm'>
-                <DialogTitle>Pin a source to your {editor?.kind}</DialogTitle>
-                <DialogContent>
-                    {editor && (
-                        <div className='df-form'>
-                            <TextField
-                                label='Card title'
-                                value={editor.title}
-                                onChange={(e) => setEditor({ ...editor, title: e.target.value })}
-                            />
-                            <ReviewThread review={editor.review} onChange={(review) => setEditor({ ...editor, review })} />
-                            <TextField
-                                label='Annotation visible to dashboard readers'
-                                inputProps={{ maxLength: 500 }}
-                                value={editor.note || ''}
-                                onChange={(e) => setEditor({ ...editor, note: e.target.value.trim() ? e.target.value : undefined })}
-                            />
-                            <TextField
-                                label='Page'
-                                value={editor.page || PAGE}
-                                inputProps={{ maxLength: 48 }}
-                                onChange={(e) => setEditor({ ...editor, page: e.target.value })}
-                            />
-                            <TextField
-                                select
-                                label='Business view'
-                                value={editor.view || 'standard'}
-                                onChange={(e) => setEditor({ ...editor, view: e.target.value === 'standard' ? undefined : e.target.value })}
-                            >
-                                <MenuItem value='standard'>Standard</MenuItem>
-                                {Object.entries(views)
-                                    .filter(([, v]) => v[0] === editor.kind)
-                                    .map(([key, v]) => (
-                                        <MenuItem key={key} value={key}>
-                                            {v[1]}
-                                        </MenuItem>
-                                    ))}
-                            </TextField>
-                            {['variance', 'threshold', 'goal', 'bullet'].includes(editor.view) && (
-                                <TextField
-                                    label='Target or baseline'
-                                    type='number'
-                                    value={editor.target ?? ''}
-                                    onChange={(e) =>
-                                        setEditor({ ...editor, target: e.target.value === '' ? undefined : Number(e.target.value) })
-                                    }
-                                />
-                            )}
-                            {editor.view === 'countdown' && (
-                                <TextField
-                                    label='Deadline (UTC)'
-                                    InputLabelProps={{ shrink: true }}
-                                    type='date'
-                                    value={editor.due || ''}
-                                    onChange={(e) => setEditor({ ...editor, due: e.target.value || undefined })}
-                                />
-                            )}
-                            <TextField
-                                select
-                                label='Visualization'
-                                value={editor.kind}
-                                disabled={Boolean(editor.comparison)}
-                                onChange={(e) => setEditor({ ...editor, kind: e.target.value, view: undefined })}
-                            >
-                                {Object.entries(chartLabels).map(([kind, title]) => (
-                                    <MenuItem key={kind} value={kind}>
-                                        {title}
-                                    </MenuItem>
-                                ))}
-                            </TextField>
-                            <SourcePicker
-                                client={client}
-                                harness={definition.harness}
-                                kind={editor.kind}
-                                card={editor}
-                                sources={fileBoard ? sources : undefined}
-                                onLoaded={setEditorCatalog}
-                                onChange={(next, previous) => {
-                                    if (
-                                        previous &&
-                                        previous.hash === next.hash &&
-                                        (next.key === editor.source || next.aliasKeys?.includes(editor.source))
-                                    )
-                                        return
-                                    const result = reconcileCardForSource({ ...editor, params: editorParams }, next, editor.kind, previous)
-                                    setExactProblem('')
-                                    setClearedFields(result.cleared)
-                                    setEditor({ ...result.card, id: editor.id, paramsText: JSON.stringify(result.card.params, null, 2) })
-                                }}
-                            />
-                            {!!clearedFields.length && (
-                                <p role='status'>
-                                    Cleared because the new source does not have them: {clearedFields.map((item) => item.field).join(', ')}
+            <DashflowDialogTheme theme={definition.theme}>
+                <Dialog
+                    open={!!editor}
+                    onClose={closeEditor}
+                    fullWidth
+                    maxWidth='sm'
+                    aria-labelledby='df-card-settings-title'
+                    PaperProps={{
+                        'data-df-theme': definition.theme,
+                        className: 'df-dialog',
+                        style: definition.theme === 'brand' ? { '--df-accent': definition.accent } : undefined
+                    }}
+                >
+                    <DialogTitle id='df-card-settings-title'>Card settings</DialogTitle>
+                    <DialogContent>
+                        {editor && (
+                            <div className='df-form'>
+                                <p className='df-dialog-sub'>
+                                    {cardTypeLabel(editor, chartLabels)} · {editor.title.trim() || 'New card'}
                                 </p>
-                            )}
-                            <p>{source?.purpose}</p>
-                            <TextField
-                                label='Business scope / period'
-                                helperText='Your explicit scope label; confirm it matches the parameters.'
-                                value={editor.scope}
-                                onChange={(e) => setEditor({ ...editor, scope: e.target.value })}
-                            />
-                            <TextField
-                                label='Card width'
-                                select
-                                value={editor.width ? 'custom' : editor.size || ''}
-                                onChange={(e) =>
-                                    setEditor({ ...editor, width: undefined, height: undefined, size: e.target.value || undefined })
-                                }
-                            >
-                                {editor.width && (
-                                    <MenuItem disabled value='custom'>
-                                        Custom · {editor.width} × {editor.height}
-                                    </MenuItem>
-                                )}
-                                <MenuItem value=''>Standard</MenuItem>
-                                <MenuItem value='wide'>Wide</MenuItem>
-                                <MenuItem value='full'>Full width</MenuItem>
-                            </TextField>
-                            <ParamControls
-                                specs={source?.params || []}
-                                params={editorParams}
-                                problems={cardCheck.problems}
-                                onChange={(params) => {
-                                    setExactProblem('')
-                                    setEditor({ ...editor, paramsText: JSON.stringify(params, null, 2) })
-                                }}
-                            />
-                            {['bar', 'donut'].includes(editor.kind) && (
                                 <TextField
-                                    label='Display sort'
-                                    select
-                                    value={editor.sort || 'source'}
-                                    onChange={(e) => setEditor({ ...editor, sort: e.target.value })}
-                                >
-                                    <MenuItem value='source'>Source order</MenuItem>
-                                    <MenuItem value='value-desc'>Value: high to low</MenuItem>
-                                    <MenuItem value='value-asc'>Value: low to high</MenuItem>
-                                </TextField>
-                            )}
-                            <AdvancedCardData
-                                key={editor.id || 'new'}
-                                card={{ ...editor, params: editorParams }}
-                                specs={source?.params}
-                                onInvalid={setExactProblem}
-                                onChange={(patch) =>
-                                    setEditor({
-                                        ...editor,
-                                        ...patch,
-                                        ...(patch.params ? { paramsText: JSON.stringify(patch.params, null, 2) } : {})
-                                    })
-                                }
-                            />
-                            {source && !editor.rowsPath && !editor.completePath && !source.key.endsWith(':pq_pipeline_window') && (
-                                <LookupBuilder
-                                    key={source.key}
-                                    primary={source}
-                                    sources={sources}
-                                    lookup={editor.lookup}
-                                    onChange={(lookup) => setEditor({ ...editor, lookup })}
+                                    label='Card title'
+                                    value={editor.title}
+                                    onChange={(e) => setEditor({ ...editor, title: e.target.value })}
                                 />
-                            )}
-                            {source && !editor.rowsPath && (
+                                <ReviewThread review={editor.review} onChange={(review) => setEditor({ ...editor, review })} />
                                 <TextField
-                                    label='Dashboard filter field (optional)'
-                                    select={!editor.aggregateSql}
-                                    value={editor.filterField || ''}
-                                    onChange={(e) => setEditor({ ...editor, filterField: e.target.value })}
+                                    label='Note for readers (optional)'
+                                    inputProps={{ maxLength: 500 }}
+                                    value={editor.note || ''}
+                                    onChange={(e) => setEditor({ ...editor, note: e.target.value.trim() ? e.target.value : undefined })}
+                                />
+                                <TextField
+                                    label='Page'
+                                    value={editor.page || PAGE}
+                                    inputProps={{ maxLength: 48 }}
+                                    onChange={(e) => setEditor({ ...editor, page: e.target.value })}
+                                />
+                                <TextField
+                                    select
+                                    label='Chart type'
+                                    helperText='How this card is drawn.'
+                                    value={cardTypeValue(editor)}
+                                    onChange={(e) => setEditor(applyCardType(editor, e.target.value))}
                                 >
-                                    {!editor.aggregateSql && [
-                                        <MenuItem key='' value=''>
-                                            None
+                                    {Object.entries(chartLabels).flatMap(([kind, title]) => [
+                                        <MenuItem key={kind} value={'kind:' + kind} disabled={!!editor.comparison && kind !== editor.kind}>
+                                            {title}
                                         </MenuItem>,
-                                        ...outputSource.columns.map((column) => (
-                                            <MenuItem key={column.name} value={column.name}>
-                                                {column.name}
-                                            </MenuItem>
-                                        ))
-                                    ]}
+                                        ...Object.entries(views)
+                                            .filter(([, v]) => v[0] === kind)
+                                            .map(([key, v]) => (
+                                                <MenuItem
+                                                    key={key}
+                                                    value={'view:' + key}
+                                                    sx={{ pl: 4 }}
+                                                    disabled={!!editor.comparison && kind !== editor.kind}
+                                                >
+                                                    {v[1]}
+                                                </MenuItem>
+                                            ))
+                                    ])}
                                 </TextField>
-                            )}
-                            {source && !editor.rowsPath && !editor.completePath && (
-                                <>
-                                    {!editor.comparison && (
-                                        <MeasureBuilder key={source.key} source={outputSource} editor={editor} onChange={setEditor} />
+                                {['variance', 'threshold', 'goal', 'bullet'].includes(editor.view) && (
+                                    <TextField
+                                        label='Target or baseline'
+                                        type='number'
+                                        value={editor.target ?? ''}
+                                        onChange={(e) =>
+                                            setEditor({ ...editor, target: e.target.value === '' ? undefined : Number(e.target.value) })
+                                        }
+                                    />
+                                )}
+                                {editor.view === 'countdown' && (
+                                    <TextField
+                                        label='Deadline (UTC)'
+                                        InputLabelProps={{ shrink: true }}
+                                        type='date'
+                                        value={editor.due || ''}
+                                        onChange={(e) => setEditor({ ...editor, due: e.target.value || undefined })}
+                                    />
+                                )}
+                                <SourcePicker
+                                    client={client}
+                                    harness={definition.harness}
+                                    kind={editor.kind}
+                                    card={editor}
+                                    sources={fileBoard ? sources : undefined}
+                                    onLoaded={setEditorCatalog}
+                                    onChange={(next, previous) => {
+                                        if (
+                                            previous &&
+                                            previous.hash === next.hash &&
+                                            (next.key === editor.source || next.aliasKeys?.includes(editor.source))
+                                        )
+                                            return
+                                        const result = reconcileCardForSource(
+                                            { ...editor, params: editorParams },
+                                            next,
+                                            editor.kind,
+                                            previous
+                                        )
+                                        setExactProblem('')
+                                        setClearedFields(result.cleared)
+                                        setEditor({
+                                            ...result.card,
+                                            id: editor.id,
+                                            paramsText: JSON.stringify(result.card.params, null, 2)
+                                        })
+                                    }}
+                                />
+                                {!!clearedFields.length && (
+                                    <p role='status'>
+                                        Cleared because the new source does not have them:{' '}
+                                        {clearedFields.map((item) => item.field).join(', ')}
+                                    </p>
+                                )}
+                                <p>{source?.purpose}</p>
+                                <TextField
+                                    label='What this card covers'
+                                    helperText='Shown under the title, e.g. "All regions, 2026". Make sure it matches the filters below.'
+                                    value={editor.scope}
+                                    onChange={(e) => setEditor({ ...editor, scope: e.target.value })}
+                                />
+                                <TextField
+                                    label='Card width'
+                                    select
+                                    value={editor.width ? 'custom' : editor.size || ''}
+                                    onChange={(e) =>
+                                        setEditor({ ...editor, width: undefined, height: undefined, size: e.target.value || undefined })
+                                    }
+                                >
+                                    {editor.width && (
+                                        <MenuItem disabled value='custom'>
+                                            Custom · {editor.width} × {editor.height}
+                                        </MenuItem>
                                     )}
-                                    <PeriodComparison source={outputSource} editor={editor} onChange={setEditor} />
-                                </>
-                            )}
-                            {['valueField', 'labelField', 'seriesField']
-                                .filter(
-                                    (slot) =>
-                                        slot === 'valueField' ||
-                                        (slot === 'labelField' &&
-                                            ['bar', 'trend', 'donut', 'scatter', 'pipeline', 'pivot', 'stacked'].includes(editor.kind)) ||
-                                        (slot === 'seriesField' && ['pivot', 'stacked'].includes(editor.kind))
-                                )
-                                .map((slot) => (
-                                    <FieldSelect
-                                        key={slot}
+                                    <MenuItem value=''>Standard</MenuItem>
+                                    <MenuItem value='wide'>Wide</MenuItem>
+                                    <MenuItem value='full'>Full width</MenuItem>
+                                </TextField>
+                                <ParamControls
+                                    specs={source?.params || []}
+                                    params={editorParams}
+                                    problems={cardCheck.problems}
+                                    onChange={(params) => {
+                                        setExactProblem('')
+                                        setEditor({ ...editor, paramsText: JSON.stringify(params, null, 2) })
+                                    }}
+                                />
+                                {['bar', 'donut'].includes(editor.kind) && (
+                                    <TextField
+                                        label='Display sort'
+                                        select
+                                        value={editor.sort || 'source'}
+                                        onChange={(e) => setEditor({ ...editor, sort: e.target.value })}
+                                    >
+                                        <MenuItem value='source'>Source order</MenuItem>
+                                        <MenuItem value='value-desc'>Value: high to low</MenuItem>
+                                        <MenuItem value='value-asc'>Value: low to high</MenuItem>
+                                    </TextField>
+                                )}
+                                <AdvancedCardData
+                                    key={editor.id || 'new'}
+                                    expand={!!editor.lookup || !!editor.filterField}
+                                    card={{ ...editor, params: editorParams }}
+                                    specs={source?.params}
+                                    onInvalid={setExactProblem}
+                                    onChange={(patch) =>
+                                        setEditor({
+                                            ...editor,
+                                            ...patch,
+                                            ...(patch.params ? { paramsText: JSON.stringify(patch.params, null, 2) } : {})
+                                        })
+                                    }
+                                >
+                                    {source && !editor.rowsPath && !editor.completePath && !source.key.endsWith(':pq_pipeline_window') && (
+                                        <LookupBuilder
+                                            key={source.key}
+                                            primary={source}
+                                            sources={sources}
+                                            lookup={editor.lookup}
+                                            onChange={(lookup) => setEditor({ ...editor, lookup })}
+                                        />
+                                    )}
+                                    {source && !editor.rowsPath && (
+                                        <TextField
+                                            label='Dashboard filter field (optional)'
+                                            select={!editor.aggregateSql}
+                                            value={editor.filterField || ''}
+                                            onChange={(e) => setEditor({ ...editor, filterField: e.target.value })}
+                                        >
+                                            {!editor.aggregateSql && [
+                                                <MenuItem key='' value=''>
+                                                    None
+                                                </MenuItem>,
+                                                ...outputSource.columns.map((column) => (
+                                                    <MenuItem key={column.name} value={column.name}>
+                                                        {column.name}
+                                                    </MenuItem>
+                                                ))
+                                            ]}
+                                        </TextField>
+                                    )}
+                                </AdvancedCardData>
+                                {source && !editor.rowsPath && !editor.completePath && (
+                                    <>
+                                        {!editor.comparison && (
+                                            <MeasureBuilder key={source.key} source={outputSource} editor={editor} onChange={setEditor} />
+                                        )}
+                                        <PeriodComparison source={outputSource} editor={editor} onChange={setEditor} />
+                                    </>
+                                )}
+                                {['valueField', 'labelField', 'seriesField']
+                                    .filter(
+                                        (slot) =>
+                                            slot === 'valueField' ||
+                                            (slot === 'labelField' &&
+                                                ['bar', 'trend', 'donut', 'scatter', 'pipeline', 'pivot', 'stacked'].includes(
+                                                    editor.kind
+                                                )) ||
+                                            (slot === 'seriesField' && ['pivot', 'stacked'].includes(editor.kind))
+                                    )
+                                    .map((slot) => (
+                                        <FieldSelect
+                                            key={slot}
+                                            card={editor}
+                                            slot={slot}
+                                            source={source}
+                                            outputColumns={
+                                                editor.aggregateSql || editor.lookup || editor.comparison
+                                                    ? cardCheck.outputColumns
+                                                    : undefined
+                                            }
+                                            problems={cardCheck.problems}
+                                            onChange={(value) => setEditor({ ...editor, [slot]: value || undefined })}
+                                        />
+                                    ))}
+                                {editor.kind === 'table' && (
+                                    <TableFields
                                         card={editor}
-                                        slot={slot}
                                         source={source}
                                         outputColumns={
-                                            editor.aggregateSql || editor.lookup || editor.comparison ? cardCheck.outputColumns : undefined
+                                            editor.aggregateSql || editor.lookup || editor.comparison
+                                                ? cardCheck.outputColumns || []
+                                                : undefined
                                         }
                                         problems={cardCheck.problems}
-                                        onChange={(value) => setEditor({ ...editor, [slot]: value || undefined })}
+                                        onChange={(patch) => setEditor({ ...editor, ...patch })}
                                     />
+                                )}
+                                {cardCheck.problems?.map((problem, index) => (
+                                    <Alert key={index} severity='error'>
+                                        {problem.message}
+                                    </Alert>
                                 ))}
-                            {editor.kind === 'table' && (
-                                <TableFields
+                                {cardCheck.warnings?.map((problem, index) => (
+                                    <Alert key={index} severity='warning'>
+                                        {problem.message}
+                                    </Alert>
+                                ))}
+                                <DisplaySettings
                                     card={editor}
-                                    source={source}
-                                    outputColumns={
-                                        editor.aggregateSql || editor.lookup || editor.comparison
-                                            ? cardCheck.outputColumns || []
-                                            : undefined
-                                    }
-                                    problems={cardCheck.problems}
-                                    onChange={(patch) => setEditor({ ...editor, ...patch })}
+                                    snapshot={preview}
+                                    columns={outputSource?.columns?.map((c) => c.name)}
+                                    onChange={(formats) => setEditor({ ...editor, formats })}
                                 />
-                            )}
-                            {cardCheck.problems?.map((problem, index) => (
-                                <Alert key={index} severity='error'>
-                                    {problem.message}
-                                </Alert>
-                            ))}
-                            {cardCheck.warnings?.map((problem, index) => (
-                                <Alert key={index} severity='warning'>
-                                    {problem.message}
-                                </Alert>
-                            ))}
-                            <DisplaySettings
-                                card={editor}
-                                snapshot={preview}
-                                columns={outputSource?.columns?.map((c) => c.name)}
-                                onChange={(formats) => setEditor({ ...editor, formats })}
-                            />
-                            {preview && (
-                                <section>
-                                    <h3>Dataset preview</h3>
-                                    <p>
-                                        {preview.rows.length} of {preview.count} rows · {preview.source}
-                                        {preview.observation ? ' · source data through ' + date(preview.observation.last) : ''}
-                                    </p>
-                                    <SourceTable
-                                        card={withUnits(editor, preview)}
-                                        rows={preview.rows}
-                                        selectedColumns={editor.columns}
-                                        limit={20}
-                                    />
-                                </section>
-                            )}
-                            {error && <Alert severity='error'>{error}</Alert>}
-                        </div>
-                    )}
-                </DialogContent>
-                <DialogActions>
-                    <Button onClick={() => setEditor(null)}>Cancel</Button>
-                    <Button disabled={busy || !source || !editor?.scope?.trim()} onClick={() => run(previewEditor)}>
-                        Preview data
-                    </Button>
-                    <Button
-                        variant='contained'
-                        disabled={cardCheck.pending || !!cardCheck.problems?.length || !!exactProblem}
-                        onClick={commitCard}
-                    >
-                        {editor?.id ? 'Apply filters & settings' : 'Add to canvas'}
-                    </Button>
-                </DialogActions>
-            </Dialog>
+                                {preview && (
+                                    <section>
+                                        <h3>Dataset preview</h3>
+                                        <p>
+                                            {preview.rows.length} of {preview.count} rows · {preview.source}
+                                            {preview.observation ? ' · source data through ' + date(preview.observation.last) : ''}
+                                        </p>
+                                        <SourceTable
+                                            card={withUnits(editor, preview)}
+                                            rows={preview.rows}
+                                            selectedColumns={editor.columns}
+                                            limit={20}
+                                        />
+                                    </section>
+                                )}
+                                {error && <Alert severity='error'>{error}</Alert>}
+                            </div>
+                        )}
+                    </DialogContent>
+                    <DialogActions>
+                        <Button onClick={closeEditor}>Cancel</Button>
+                        <Button disabled={busy || !source || !editor?.scope?.trim()} onClick={() => run(previewEditor)}>
+                            Preview data
+                        </Button>
+                        <Button
+                            variant='contained'
+                            disabled={cardCheck.pending || !!cardCheck.problems?.length || !!exactProblem}
+                            onClick={commitCard}
+                        >
+                            {editor?.id ? 'Apply filters & settings' : 'Add to canvas'}
+                        </Button>
+                    </DialogActions>
+                </Dialog>
+            </DashflowDialogTheme>
             <Drawer anchor='right' PaperProps={{ 'data-df-theme': definition.theme }} open={!!evidence} onClose={() => setEvidence(null)}>
                 {evidence && (
                     <EvidencePanel

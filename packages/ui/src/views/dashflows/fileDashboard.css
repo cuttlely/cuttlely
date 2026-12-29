@@ -32,6 +32,8 @@
     margin-bottom: 24px;
 }
 .df-file.MuiPaper-root {
+    margin: 16px;
+    max-height: calc(100% - 32px);
     background: radial-gradient(ellipse at top right, #28234e, transparent 56%), #101728;
     color: #f2f6ff;
     border: 1px solid #464366;
@@ -142,7 +144,7 @@
     outline-offset: 2px;
 }
 .df-file-table {
-    max-height: 222px;
+    max-height: min(222px, 20vh);
     overflow: auto;
     border-radius: 12px;
     border: 1px solid #373f60;
@@ -309,5 +311,14 @@
 @media (max-width: 620px) {
     .df-file-reviews label {
         grid-row: auto;
+    }
+}
+
+@media (max-height: 920px) {
+    .df-file .MuiDialogTitle-root {
+        padding: 14px 24px;
+    }
+    .df-file-table tbody tr:nth-child(n + 3) {
+        display: none;
     }
 }

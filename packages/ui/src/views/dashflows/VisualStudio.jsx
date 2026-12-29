@@ -9,7 +9,9 @@ import AdvancedCardData from './AdvancedCardData'
 import useStagedData, { dataDifference } from './useStagedData'
 import { applyStagedCard, reconcileCardForSource } from './paramControls'
 import DisplaySettings from './DisplaySettings'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import * as Router from 'react-router-dom'
+import { UNSAFE_DataRouterContext } from 'react-router'
 import Clarification, { useClarification } from './Clarification'
 import { Drawer, useMediaQuery } from '@mui/material'
 import ReactFlow, { Background, Controls } from 'reactflow'
@@ -31,7 +33,7 @@ import {
 } from '@tabler/icons-react'
 import PropTypes from 'prop-types'
 import isEqual from 'lodash/isEqual'
-import { arrange, cardPosition, themes, views } from './business'
+import { arrange, cardPosition, themes, views, cardTypeValue, applyCardType } from './business'
 import { DASHFLOW_QUERY_TIMEOUT_MS } from './requestLimits'
 import MeetingBrief from './MeetingBrief'
 import CanvasStart from './CanvasStart'
@@ -125,6 +127,20 @@ const sameBinding = (a, b) =>
     a &&
     ['source', 'hash', 'params', 'aggregateSql', 'lookup', 'rowsPath', 'comparison', 'selectionCountPath'].every((k) => isEqual(a[k], b[k]))
 
+function AppLink({ to, onClick, children, ...rest }) {
+    const inRouter = Router.useInRouterContext()
+    return inRouter ? (
+        <Router.Link to={to} onClick={onClick} {...rest}>
+            {children}
+        </Router.Link>
+    ) : (
+        <a href={to} {...rest}>
+            {children}
+        </a>
+    )
+}
+AppLink.propTypes = { to: PropTypes.string.isRequired, onClick: PropTypes.func, children: PropTypes.node }
+
 export default function VisualStudio(props) {
     const {
         client,
@@ -146,8 +162,18 @@ export default function VisualStudio(props) {
         onDatabase,
         intent
     } = props
+    const dataRouter = Boolean(useContext(UNSAFE_DataRouterContext))
     const state = useStudioDraft(props)
     const { draft, change, move, history, dirty, record, setRecord, adoptPublished, ready, phase, problem } = state
+    const confirmExit = (event) => {
+        if (
+            !dataRouter &&
+            dirty &&
+            !published &&
+            !window.confirm('You have unsaved dashboard changes that are not saved yet. Leave without them?')
+        )
+            event.preventDefault()
+    }
     const [preview, toggle] = useState(false)
     const [readingOverride, setReadingOverride] = useState(null)
     const [pagesMenuOpen, setPagesMenuOpen] = useState(false)
@@ -301,7 +327,7 @@ export default function VisualStudio(props) {
         [draft.cards, draft.blocks, page]
     )
     const source = sources.find((s) => s.name === draft.harness)
-    const title = source?.label || source?.name || draft.harness || 'Choose a source'
+    const title = source?.label || source?.name || draft.harness || 'Choose data'
     const startFile = onFile && !record && !draft.cards.length && !draft.blocks?.length && !dirty ? () => onFile(question) : undefined
     const advanced = url(record?.id) + '?advanced=1'
     const blocked = !!busy || !!phase || dirty
@@ -1126,9 +1152,14 @@ export default function VisualStudio(props) {
         >
             <div className='vs-top'>
                 {!publicLink && (
-                    <a aria-label='Back to Dashflows' href={record || published ? '/dashflows?dashboards=1' : '/workspace/grasp'}>
+                    <AppLink
+                        aria-label='Back to Dashflows'
+                        title='Back to Dashflows'
+                        to={record || published ? '/dashflows?dashboards=1' : '/workspace/grasp'}
+                        onClick={confirmExit}
+                    >
                         <IconArrowLeft size={19} />
-                    </a>
+                    </AppLink>
                 )}
                 <div className='vs-name'>
                     <small>GRASP &nbsp; / &nbsp; {published ? 'DASHBOARD' : preview ? 'PREVIEW' : 'DASHFLOWS'}</small>
@@ -1149,7 +1180,7 @@ export default function VisualStudio(props) {
                 </div>
                 {editing && (
                     <>
-                        <button className='vs-source' onClick={() => open('source')}>
+                        <button className='vs-source' title='Choose which data this dashboard uses' onClick={() => open('source')}>
                             <IconDatabase size={15} />
                             {title} ▾
                         </button>
@@ -1158,7 +1189,9 @@ export default function VisualStudio(props) {
                                 ? 'Save needs attention'
                                 : phase ||
                                   (!draft.harness
-                                      ? 'Choose a source'
+                                      ? sources.length
+                                          ? 'Step 1 of 3 · Choose data'
+                                          : ''
                                       : dirty
                                       ? 'Changes pending'
                                       : record
@@ -1173,10 +1206,15 @@ export default function VisualStudio(props) {
                         <button aria-label='Redo' title='Redo' disabled={!history.future.length || !!busy} onClick={() => undo(false)}>
                             <IconArrowForwardUp />
                         </button>
-                        <button aria-label='Refresh data' disabled={blocked || !record || !allSources} onClick={state.refresh}>
+                        <button
+                            aria-label='Refresh data'
+                            title='Refresh data'
+                            disabled={blocked || !record || !allSources}
+                            onClick={state.refresh}
+                        >
                             <IconRefresh size={18} />
                         </button>
-                        <button aria-label='Settings' onClick={() => open('settings')}>
+                        <button aria-label='Settings' title='Settings' onClick={() => open('settings')}>
                             <IconAdjustments size={18} />
                         </button>
                     </>
@@ -1444,6 +1482,9 @@ export default function VisualStudio(props) {
                         style={{ '--vs-rail-width': effectiveRailWidth + 'px' }}
                     >
                         <StudioLibrary
+                            needsData={!draft.harness && !draft.cards.length && !draft.blocks?.length}
+                            onChooseData={() => open('source')}
+                            onStartFile={startFile}
                             disabled={!!busy}
                             onAdd={add}
                             storageKey={'grasp-favorites:' + workspaceId + ':' + user}
@@ -1719,11 +1760,15 @@ export default function VisualStudio(props) {
                         </header>
                         {panel === 'recent' && (
                             <>
-                                {record && <a href='/dashflows'>+ New dashboard</a>}
+                                {record && (
+                                    <AppLink to='/dashflows' onClick={confirmExit}>
+                                        + New dashboard
+                                    </AppLink>
+                                )}
                                 {dashboards.map((r) => (
-                                    <a key={r.id} href={url(r.id)}>
+                                    <AppLink key={r.id} to={url(r.id)} onClick={confirmExit}>
                                         {r.definition.title}
-                                    </a>
+                                    </AppLink>
                                 ))}
                                 <a href='/dashflows?advanced=1'>Import or use a spreadsheet</a>
                             </>
@@ -1909,7 +1954,11 @@ export default function VisualStudio(props) {
                                 </div>
                                 <p>Shift-drag to select several charts. Drag the top edge to move one. Resize from the bottom right.</p>
                                 <a href='/dashflows?advanced=1'>Upload data or import a dashboard</a>
-                                {authorSql && <a href={'/dashflows-sql?harness=' + encodeURIComponent(draft.harness)}>SQL datasets</a>}
+                                {authorSql && (
+                                    <AppLink to={'/dashflows-sql?harness=' + encodeURIComponent(draft.harness)} onClick={confirmExit}>
+                                        SQL datasets
+                                    </AppLink>
+                                )}
                             </>
                         )}
                         {panel === 'inspect' && active && (
@@ -1945,11 +1994,12 @@ export default function VisualStudio(props) {
                                         )}
                                         {active.source && (
                                             <label>
-                                                Chart
+                                                Chart type
                                                 <select
-                                                    value={active.kind}
+                                                    value={cardTypeValue(active)}
                                                     onChange={(e) => {
-                                                        const nextKind = e.target.value
+                                                        const next = applyCardType(active, e.target.value)
+                                                        const nextKind = next.kind
                                                         const defaults = testedColumns.length
                                                             ? inferCard(
                                                                   { ...activeSourceMeta, columns: testedColumns },
@@ -1959,7 +2009,7 @@ export default function VisualStudio(props) {
                                                             : null
                                                         const nextPatch = {
                                                             kind: nextKind,
-                                                            view: undefined,
+                                                            view: next.view,
                                                             ...(!['table', 'bar', 'donut', 'trend', 'stacked'].includes(nextKind)
                                                                 ? { drilldown: undefined }
                                                                 : {}),
@@ -2003,11 +2053,18 @@ export default function VisualStudio(props) {
                                                                 return true
                                                             return false
                                                         })
-                                                        .map(([k, v]) => (
-                                                            <option key={k} value={k}>
+                                                        .flatMap(([k, v]) => [
+                                                            <option key={k} value={'kind:' + k}>
                                                                 {v}
-                                                            </option>
-                                                        ))}
+                                                            </option>,
+                                                            ...Object.entries(views)
+                                                                .filter(([, variant]) => variant[0] === k)
+                                                                .map(([key, variant]) => (
+                                                                    <option key={key} value={'view:' + key}>
+                                                                        {'\u00a0\u00a0' + variant[1]}
+                                                                    </option>
+                                                                ))
+                                                        ])}
                                                 </select>
                                             </label>
                                         )}

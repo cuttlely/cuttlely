@@ -28,6 +28,17 @@ export const views = {
     watchlist: ['table', 'Watchlist', 'List the highest priority records with owners and due dates.'],
     actions: ['table', 'Next actions', 'List records with their recorded next action, owner and due date.']
 }
+export function cardTypeValue(card) {
+    return views[card.view]?.[0] === card.kind ? 'view:' + card.view : 'kind:' + card.kind
+}
+export function applyCardType(card, value) {
+    return value.startsWith('view:')
+        ? { ...card, kind: views[value.slice(5)][0], view: value.slice(5) }
+        : { ...card, kind: value.slice(5), view: undefined }
+}
+export function cardTypeLabel(card, labels) {
+    return views[card.view]?.[0] === card.kind ? views[card.view][1] : labels[card.kind] ?? 'Card'
+}
 export const themes = { cuttlely: 'Cuttlely', executive: 'Executive', midnight: 'Midnight', paper: 'Paper', brand: 'Custom brand' }
 export const journeys = {
     'Executive briefing': 'Summarize outcomes, trend, largest exceptions and risks for leadership.',

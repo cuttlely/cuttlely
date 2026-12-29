@@ -313,24 +313,28 @@ export default function FileDashboard({ initial, client, harnesses, onClose, onS
                                         {data.columns.map((c, i) => (
                                             <th key={c.name}>
                                                 {display(c)}
-                                                <select
-                                                    aria-label={'Type for ' + display(c)}
-                                                    value={c.type}
-                                                    disabled={!!busy || !!source}
-                                                    onChange={(e) =>
-                                                        choose({
-                                                            ...data,
-                                                            columns: data.columns.map((col, j) =>
-                                                                i === j ? { ...col, type: e.target.value } : col
-                                                            )
-                                                        })
-                                                    }
-                                                >
-                                                    <option value='numeric'>Number</option>
-                                                    <option value='text'>Category</option>
-                                                    <option value='date'>Date</option>
-                                                    <option value='skip'>Exclude</option>
-                                                </select>
+                                                <label className='df-file-type'>
+                                                    <span>Column type</span>
+                                                    <select
+                                                        title='Number, Category, Date, or Exclude this column'
+                                                        aria-label={'Type for ' + display(c)}
+                                                        value={c.type}
+                                                        disabled={!!busy || !!source}
+                                                        onChange={(e) =>
+                                                            choose({
+                                                                ...data,
+                                                                columns: data.columns.map((col, j) =>
+                                                                    i === j ? { ...col, type: e.target.value } : col
+                                                                )
+                                                            })
+                                                        }
+                                                    >
+                                                        <option value='numeric'>Number</option>
+                                                        <option value='text'>Category</option>
+                                                        <option value='date'>Date</option>
+                                                        <option value='skip'>Exclude</option>
+                                                    </select>
+                                                </label>
                                             </th>
                                         ))}
                                     </tr>
@@ -454,7 +458,7 @@ export default function FileDashboard({ initial, client, harnesses, onClose, onS
                         ) : (
                             <>
                                 <h3>Suggested layout</h3>
-                                <div className='df-file-fields'>
+                                <div className='df-file-fields' data-testid='df-file-layout'>
                                     <label>
                                         Measure
                                         <select

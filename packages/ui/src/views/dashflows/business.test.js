@@ -1,7 +1,21 @@
 /** @jest-environment <rootDir>/src/__mocks__/jsdomCanvasEnvironment.js */
 import { createElement } from 'react'
 import { render, fireEvent, screen, renderHook, act } from '@testing-library/react'
-import { cardPosition, numeric, correlation, points, describe, designPage, reviewFlags, movementByGroup } from './business'
+import {
+    cardTypeValue,
+    applyCardType,
+    cardTypeLabel,
+    views,
+    cardPosition,
+    numeric,
+    correlation,
+    points,
+    describe,
+    designPage,
+    reviewFlags,
+    movementByGroup
+} from './business'
+import { chartLabels } from './GuidedCard'
 import { useDraftTools } from './useDraftTools'
 import BusinessView from './BusinessView'
 import PrepareSource from './PrepareSource'
@@ -163,4 +177,27 @@ it('cardPosition respects card sizes, places consecutive additions without overl
     const crowded = [{ x: 0, y: 0, width: 5100, height: 5100 }]
     const fallback = cardPosition(crowded, { width: 360, height: 448 })
     expect(fallback).toEqual({ x: 0, y: 5132 })
+})
+
+it('cardTypeValue and applyCardType round-trip every kind and view', () => {
+    for (const [kind, label] of Object.entries(chartLabels)) {
+        const original = { ...card, kind, source: 'synthetic', view: undefined }
+        expect(cardTypeValue(original)).toBe('kind:' + kind)
+        expect(applyCardType(original, cardTypeValue(original))).toEqual(original)
+        expect(cardTypeLabel(original, chartLabels)).toBe(label)
+    }
+    for (const [view, [kind, label]] of Object.entries(views)) {
+        const original = { ...card, kind, view, target: 100 }
+        expect(cardTypeValue(original)).toBe('view:' + view)
+        expect(applyCardType(original, cardTypeValue(original))).toEqual(original)
+        expect(cardTypeLabel(original, chartLabels)).toBe(label)
+        const standard = applyCardType(original, 'kind:' + kind)
+        expect(standard.view).toBeUndefined()
+        expect(applyCardType(standard, 'view:' + view)).toEqual(original)
+    }
+    const mismatched = { ...card, kind: 'bar', view: 'goal' }
+    expect(cardTypeValue(mismatched)).toBe('kind:bar')
+    expect(cardTypeLabel(mismatched, chartLabels)).toBe('Bar chart')
+    expect(cardTypeLabel({ kind: 'unknown' }, chartLabels)).toBe('Card')
+    expect(card).toEqual({ title: 'Orders', kind: 'bar', labelField: 'region', valueField: 'amount' })
 })

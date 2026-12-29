@@ -6,7 +6,12 @@ import { chromium } from 'playwright'
 
 const output = process.env.GRASP_WALKTHROUGH
 if (output) await mkdir(output, { recursive: true })
-const size = { width: 1440, height: 900 }
+const [width, height] = (process.env.DASHFLOW_VIEWPORT || '1440x900').split('x').map(Number)
+if (!Number.isInteger(width) || !Number.isInteger(height) || width < 320 || height < 320) {
+    console.error('DASHFLOW_VIEWPORT must be WIDTHxHEIGHT with integer dimensions of at least 320 pixels.')
+    process.exit(1)
+}
+const size = { width, height }
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', args: ['--no-sandbox'] })
 const context = await browser.newContext({ viewport: size, ...(output ? { recordVideo: { dir: output, size } } : {}) })
 const page = await context.newPage()
@@ -32,6 +37,22 @@ async function click(locator) {
         await wait(440)
     }
     await locator.click()
+}
+async function assertShapeFits(page) {
+    const content = page.locator('.df-file .MuiDialogContent-root')
+    const area = await content.evaluate((el) => ({
+        bottom: el.getBoundingClientRect().bottom,
+        scrollTop: el.scrollTop,
+        scrollWidth: el.scrollWidth,
+        clientWidth: el.clientWidth
+    }))
+    assert.equal(area.scrollTop, 0)
+    assert.ok(area.scrollWidth <= area.clientWidth, 'Shape dialog scrolls sideways')
+    const selects = page.getByTestId('df-file-layout').locator('select')
+    assert.ok((await selects.count()) > 0)
+    for (const box of await selects.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().bottom)))
+        assert.ok(box <= area.bottom + 0.5, 'A Suggested layout control is below the fold')
+    assert.ok(await page.getByText('Column type', { exact: true }).first().isVisible())
 }
 const button = (name) => page.getByRole('button', { name, exact: true })
 await page.addInitScript(() => {
@@ -151,6 +172,7 @@ try {
     await beat('drop', 'Drop a file or browse your computer. CSV, Excel and JSON work here.', 3100)
     await page.getByLabel('Data file').setInputFiles({ name: 'Quarterly sales.csv', mimeType: 'text/csv', buffer: Buffer.from(sample) })
     await page.getByLabel('Type for Internal').waitFor()
+    await assertShapeFits(page)
     await beat('fields', 'Check the suggested types. Dates, categories and numbers have different roles.', 3100)
     await page.getByLabel('Type for Internal').selectOption('skip')
     assert.equal(await page.getByRole('combobox', { name: 'Measure' }).inputValue(), 'sales')

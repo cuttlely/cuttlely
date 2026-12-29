@@ -2,13 +2,14 @@
 import { fireEvent, render, screen, waitFor, within, act } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import { createStore } from 'redux'
-import { MemoryRouter, Routes, Route } from 'react-router-dom'
+import { MemoryRouter, Routes, Route, useParams, useLocation } from 'react-router-dom'
 import client from '@/api/client'
 import { DashFlowsEnabled } from './index'
 import VisualStudio from './VisualStudio'
 jest.mock('@/api/client', () => ({ __esModule: true, default: {} }))
 jest.mock('@/api/harnesses', () => ({ __esModule: true, default: {} }))
-jest.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ hasPermission: () => true }) }))
+const mockHasPermission = jest.fn(() => true)
+jest.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ hasPermission: (...args) => mockHasPermission(...args) }) }))
 jest.mock('@/ui-component/markdown/MemoizedReactMarkdown', () => ({ MemoizedReactMarkdown: ({ children }) => children }))
 jest.mock('reactflow', () => ({
     __esModule: true,
@@ -90,21 +91,32 @@ function setup(card = savedCard, metadata = [source]) {
     client.put = jest.fn(async (_url, { definition }) => ({ data: { ...record, revision: 2, definition } }))
     return record
 }
-function classic() {
+function ClassicRoute() {
+    const { id } = useParams()
+    return <DashFlowsEnabled key={id || 'new'} />
+}
+function RouteLocation() {
+    const location = useLocation()
+    return <output data-testid='route-location'>{JSON.stringify(location)}</output>
+}
+function classic(initial = '/dashflows/synthetic') {
     const store = createStore(() => ({
         auth: { isAuthenticated: true, user: { id: 'synthetic-author', activeWorkspaceId: 'synthetic-workspace' } }
     }))
     return render(
         <Provider store={store}>
-            <MemoryRouter initialEntries={['/dashflows/synthetic']}>
+            <MemoryRouter initialEntries={[initial]}>
+                <RouteLocation />
                 <Routes>
-                    <Route path='/dashflows/:id' element={<DashFlowsEnabled />} />
+                    <Route path='/dashflows' element={<ClassicRoute />} />
+                    <Route path='/dashflows/:id' element={<ClassicRoute />} />
                 </Routes>
             </MemoryRouter>
         </Provider>
     )
 }
 beforeEach(() => {
+    mockHasPermission.mockImplementation(() => true)
     window.localStorage.clear()
     window.sessionStorage.clear()
 })
@@ -217,7 +229,7 @@ it('stages a required source parameter in the rendered inspector before a single
         fireEvent.click(screen.getByRole('button', { name: 'Inspect summary' }))
         fireEvent.click(screen.getByRole('button', { name: 'Data' }))
         await act(async () => {})
-        fireEvent.focus(screen.getByRole('combobox', { name: 'Tested source' }))
+        fireEvent.focus(screen.getByRole('combobox', { name: 'Dataset' }))
         fireEvent.click(screen.getByRole('option', { name: /Next synthetic source/ }))
         await act(async () => {
             jest.advanceTimersByTime(400)
@@ -472,4 +484,213 @@ it('Classic sharing can opt out after every selected filter is deleted without r
     await waitFor(() => expect(client.post).toHaveBeenCalledWith('/dashflows/synthetic/publish', { revision: 1, public: false }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(client.get).toHaveBeenCalledTimes(reads)
+})
+
+async function openClassicCard() {
+    classic()
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit canvas' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Inspect summary' }))
+    return within(screen.getByRole('dialog', { name: 'Card settings' }))
+}
+
+it('titles the Classic card dialog Card settings', async () => {
+    setup()
+    const dialog = await openClassicCard()
+    expect(dialog.getByRole('heading', { name: 'Card settings' }).id).toBe('df-card-settings-title')
+    expect(dialog.getByText('Bar chart · Synthetic summary')).toBeTruthy()
+    expect(dialog.getByLabelText('Note for readers (optional)')).toBeTruthy()
+    expect(dialog.getByLabelText('What this card covers').value).toBe(savedCard.scope)
+    expect(dialog.getByText('How this card is drawn.')).toBeTruthy()
+    expect(dialog.queryByLabelText('Visualization')).toBeNull()
+    expect(dialog.queryByLabelText('Business view')).toBeNull()
+})
+
+it('adding a Goal gauge shows Chart type Goal gauge', async () => {
+    setup()
+    classic()
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit canvas' }))
+    const goal = await screen.findByRole('button', { name: 'Goal gauge' })
+    await waitFor(() => expect(goal.disabled).toBe(false))
+    fireEvent.click(goal)
+    fireEvent.click(screen.getByRole('button', { name: 'Set up manually' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Card settings' }))
+    const type = dialog.getByRole('combobox', { name: 'Chart type' })
+    expect(type.textContent).toBe('Goal gauge')
+    expect(dialog.getByLabelText('Target or baseline')).toBeTruthy()
+    expect(dialog.getByText('Goal gauge · New card')).toBeTruthy()
+    fireEvent.mouseDown(type)
+    fireEvent.click(screen.getByRole('option', { name: 'Key metric' }))
+    expect(type.textContent).toBe('Key metric')
+    expect(dialog.queryByLabelText('Target or baseline')).toBeNull()
+    fireEvent.mouseDown(type)
+    fireEvent.click(screen.getByRole('option', { name: 'Goal gauge' }))
+    expect(type.textContent).toBe('Goal gauge')
+    expect(dialog.getByLabelText('Target or baseline')).toBeTruthy()
+    expect(client.put).not.toHaveBeenCalled()
+})
+
+it.each([
+    {},
+    { filterField: 'region' },
+    { lookup: { source: source.key, leftKey: 'region', rightKey: 'region', field: 'total', alias: 'extra' } }
+])('keeps lookup and filter field under Advanced (%j)', async (extra) => {
+    setup({ ...savedCard, ...extra })
+    const dialog = await openClassicCard()
+    const advanced = dialog.getByText('Advanced').closest('details')
+    expect(advanced.open).toBe(!!extra.lookup || !!extra.filterField)
+    expect(dialog.getByText('Add columns from another dataset').closest('.df-advanced')).toBe(advanced)
+    expect(dialog.getByLabelText('Dashboard filter field (optional)').closest('.df-advanced')).toBe(advanced)
+})
+
+it.each(['Cancel', 'Escape'])('Cancel and Escape after a failed apply clear the error and write nothing (%s)', async (exit) => {
+    setup()
+    const dialog = await openClassicCard()
+    const apply = dialog.getByRole('button', { name: 'Apply filters & settings' })
+    await waitFor(() => expect(apply.disabled).toBe(false))
+    client.post.mockRejectedValueOnce(new Error('Synthetic apply failure.'))
+    fireEvent.click(apply)
+    await dialog.findByText('Synthetic apply failure.')
+    if (exit === 'Cancel') fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }))
+    else fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(screen.queryByText('Synthetic apply failure.')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Inspect summary' }))
+    expect(screen.queryByText('Synthetic apply failure.')).toBeNull()
+    expect(screen.getByLabelText('Card title').value).toBe(savedCard.title)
+    expect(client.put).not.toHaveBeenCalled()
+    expect(client.post.mock.calls.every(([url]) => url === '/dashflows/validate-card')).toBe(true)
+})
+
+it.each(['cuttlely', 'paper', 'brand'])('card dialog paper carries the dashboard theme (%s)', async (theme) => {
+    const record = setup()
+    record.definition.theme = theme
+    record.definition.accent = 'var(--synthetic-accent)'
+    await openClassicCard()
+    const paper = screen.getByRole('dialog')
+    expect(paper.getAttribute('data-df-theme')).toBe(theme)
+    expect(paper.classList.contains('df-dialog')).toBe(true)
+    expect(paper.style.getPropertyValue('--df-accent')).toBe(theme === 'brand' ? record.definition.accent : '')
+})
+
+it.each(['cuttlely', 'paper', 'brand'])('the card wizard paper carries the dashboard theme (%s)', async (theme) => {
+    const record = setup(savedCard, [])
+    record.definition.theme = theme
+    record.definition.accent = 'var(--synthetic-accent)'
+    classic()
+    const add = await screen.findByRole('button', { name: 'Add card' })
+    await waitFor(() => expect(add.disabled).toBe(false))
+    fireEvent.click(add)
+    const paper = screen.getByRole('dialog', { name: 'Choose a dataset' })
+    expect(paper.getAttribute('data-df-theme')).toBe(theme)
+    expect(paper.style.getPropertyValue('--df-accent')).toBe(theme === 'brand' ? record.definition.accent : '')
+    expect(within(paper).getByRole('link', { name: 'Create a SQL dataset' }).getAttribute('href')).toBe('/dashflows-sql?harness=synthetic')
+})
+
+it('Upload a spreadsheet from the empty wizard navigates and opens FileDashboard', async () => {
+    setup(savedCard, [])
+    mockHasPermission.mockImplementation((permission) => permission !== 'dashflows:author-sql')
+    classic()
+    const add = await screen.findByRole('button', { name: 'Add card' })
+    await waitFor(() => expect(add.disabled).toBe(false))
+    fireEvent.click(add)
+    fireEvent.click(screen.getByRole('button', { name: 'Upload a spreadsheet' }))
+    await screen.findByRole('dialog', { name: /Start with your data/ })
+    const location = JSON.parse(screen.getByTestId('route-location').textContent)
+    expect(location.pathname + location.search).toBe('/dashflows?advanced=1')
+    expect(location.state).toBeNull()
+    expect(screen.queryByTestId('df-wizard-empty')).toBeNull()
+    expect(client.put).not.toHaveBeenCalled()
+    expect(client.post).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+})
+
+it('keeps Add card disabled until empty datasets finish loading', async () => {
+    const record = setup()
+    const get = client.get
+    let resolveSources
+    client.get = jest.fn((url, ...args) =>
+        url === '/dashflows/sources/synthetic'
+            ? new Promise((resolve) => {
+                  resolveSources = resolve
+              })
+            : get(url, ...args)
+    )
+    classic()
+    const add = await screen.findByRole('button', { name: 'Add card' })
+    expect(add.disabled).toBe(true)
+    await act(async () => resolveSources({ data: { sources: [] } }))
+    await waitFor(() => expect(add.disabled).toBe(false))
+    fireEvent.click(add)
+    expect(screen.getByTestId('df-wizard-empty')).toBeTruthy()
+    expect(record.definition.cards[0]).toEqual(savedCard)
+})
+
+it('adds Classic toolbar and card tooltips and explains the saved-data footer', async () => {
+    setup()
+    classic()
+    expect(await screen.findByText('Showing saved data from the last refresh')).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: 'Duplicate Synthetic summary' })[0].title).toBe('Duplicate card')
+    expect(screen.getAllByRole('button', { name: 'Filters and settings for Synthetic summary' })[0].title).toBe('Card settings')
+    expect(screen.getAllByRole('button', { name: 'Remove Synthetic summary' })[0].title).toBe('Remove card')
+    expect(screen.getByRole('button', { name: 'Polish page' }).title).toBe(
+        'Tidy this page: group cards, resize tables and arrange the layout. Undo to revert.'
+    )
+    expect(screen.getByRole('button', { name: 'Reuse cards' }).title).toBe('Copy cards from another dashboard in this workspace')
+    expect(screen.getByRole('button', { name: 'Review insights' }).title).toBe('Open a meeting brief with highlights and data checks')
+})
+
+function backedUpNewDashboard() {
+    const record = setup(savedCard, [])
+    mockHasPermission.mockImplementation((permission) => permission !== 'dashflows:author-sql')
+    sessionStorage.setItem(
+        JSON.stringify(['dashflow-question', 'synthetic-workspace', 'synthetic-author']),
+        JSON.stringify({ at: Date.now(), question: '', harness: 'synthetic' })
+    )
+    sessionStorage.setItem(
+        JSON.stringify(['dashflow-draft', 'synthetic-workspace', 'synthetic-author', 'new']),
+        JSON.stringify({ at: Date.now(), definition: record.definition })
+    )
+    classic('/dashflows')
+}
+
+it('keeps the empty wizard open and explains a backed-up draft before an upload', async () => {
+    backedUpNewDashboard()
+    await screen.findByRole('button', { name: 'Recover draft' })
+    fireEvent.click(screen.getByRole('button', { name: 'Edit canvas' }))
+    const add = screen.getByRole('button', { name: 'Add card' })
+    await waitFor(() => expect(add.disabled).toBe(false))
+    fireEvent.click(add)
+    fireEvent.click(screen.getByRole('button', { name: 'Upload a spreadsheet' }))
+    const wizard = screen.getByRole('dialog', { name: 'Choose a dataset' })
+    expect(within(wizard).getByRole('alert').textContent).toBe('Recover or discard your backed-up draft before starting a file import.')
+    expect(screen.queryByRole('dialog', { name: /Start with your data/ })).toBeNull()
+    fireEvent.click(within(wizard).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    fireEvent.click(add)
+    expect(within(screen.getByRole('dialog')).queryByRole('alert')).toBeNull()
+    expect(client.put).not.toHaveBeenCalled()
+})
+
+it('declining the unsaved-changes prompt keeps the empty wizard and draft untouched', async () => {
+    backedUpNewDashboard()
+    const confirm = jest.spyOn(window, 'confirm').mockReturnValue(false)
+    try {
+        fireEvent.click(await screen.findByRole('button', { name: 'Recover draft' }))
+        const add = screen.getByRole('button', { name: 'Add card' })
+        await waitFor(() => expect(add.disabled).toBe(false))
+        fireEvent.click(add)
+        fireEvent.click(screen.getByRole('button', { name: 'Upload a spreadsheet' }))
+        expect(confirm).toHaveBeenCalledWith('Discard unsaved dashboard changes?')
+        expect(screen.getByTestId('df-wizard-empty')).toBeTruthy()
+        expect(screen.queryByRole('dialog', { name: /Start with your data/ })).toBeNull()
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+        expect(screen.getByLabelText('Title').value).toBe('Synthetic dashboard')
+        expect(screen.getAllByRole('button', { name: 'Remove Synthetic summary' })).toHaveLength(2)
+        expect(client.put).not.toHaveBeenCalled()
+        expect(client.post).not.toHaveBeenCalled()
+    } finally {
+        confirm.mockRestore()
+    }
 })

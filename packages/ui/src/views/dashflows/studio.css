@@ -394,3 +394,16 @@
     line-height: 1.3;
     overflow-wrap: anywhere;
 }
+
+.df-dialog.MuiPaper-root {
+    background: var(--df-surface);
+    background-image: none;
+    color: var(--df-ink);
+    border: 1px solid var(--df-edge);
+}
+.df-dialog :is(.MuiDialogTitle-root, summary, legend, h3, p, label) {
+    color: var(--df-ink);
+}
+.df-dialog :is(.MuiFormHelperText-root, .df-dialog-sub) {
+    color: var(--df-muted);
+}
