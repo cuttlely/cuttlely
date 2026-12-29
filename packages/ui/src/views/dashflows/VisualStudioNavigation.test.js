@@ -27,13 +27,15 @@ if (typeof globalThis.Request === 'undefined') {
 }
 
 beforeEach(() => {
-    window.history.replaceState(null, '', '/dashflows')
+    window.history.replaceState({ idx: 0 }, '', '/workspace/grasp')
+    window.history.pushState({ idx: 1 }, '', '/dashflows')
     window.localStorage.clear()
     window.sessionStorage.clear()
     jest.clearAllMocks()
     const dashboards = []
     client.get.mockImplementation(async (url) => {
         if (url === '/dashflows') return { data: dashboards }
+        if (url === '/dashflows/created') return { data: dashboards[0] }
         if (url === '/dashflows/sources')
             return {
                 data: [
@@ -45,7 +47,7 @@ beforeEach(() => {
         return { data: { sources: [] } }
     })
     client.post.mockImplementation(async (_url, { definition }) => {
-        const record = { id: 'created', revision: 1, definition, snapshot: null }
+        const record = { id: 'created', revision: 1, definition: { ...definition, title: 'Saved test dashboard' }, snapshot: null }
         dashboards.push(record)
         return { data: record }
     })
@@ -63,6 +65,7 @@ it.each([
 ])('after first autosave, %s stays client-side (pending edits: %s)', async (exit, dirty) => {
     const store = createStore(() => ({ auth: { isAuthenticated: true, user: { id: 'designer', activeWorkspaceId: 'team' } } }))
     const router = createBrowserRouter([
+        { path: '/workspace/grasp', element: <div>Grasp</div> },
         { path: '/dashflows', element: <DashFlows /> },
         { path: '/dashflows/:id', element: <DashFlows /> }
     ])
@@ -79,6 +82,7 @@ it.each([
         await waitFor(() => expect(window.location.pathname).toBe('/dashflows/created'))
         expect(router.state.location.pathname).toBe('/dashflows')
         expect(screen.getByRole('textbox', { name: 'Dashboard title' })).toBeTruthy()
+        const savedHistoryLength = window.history.length
 
         if (dirty) fireEvent.change(screen.getByLabelText('Dashboard title'), { target: { value: 'Pending edits' } })
         const confirm = jest.spyOn(window, 'confirm').mockReturnValue(false)
@@ -105,6 +109,12 @@ it.each([
         expect(window.location.pathname).toBe('/dashflows')
         expect(confirm).toHaveBeenCalledTimes(dirty ? 2 : 0)
         expect(client.post).toHaveBeenCalledTimes(1)
+        if (exit === '+ New dashboard') {
+            expect(window.history.length).toBe(savedHistoryLength + 1)
+            await router.navigate(-1)
+            await waitFor(() => expect(router.state.location.pathname).toBe('/dashflows/created'))
+            expect((await screen.findByRole('textbox', { name: 'Dashboard title' })).value).toBe('Saved test dashboard')
+        }
     } finally {
         view.unmount()
         router.dispose()

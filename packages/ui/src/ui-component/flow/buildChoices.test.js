@@ -83,7 +83,8 @@ describe('starter choices', () => {
 it('chatflow starter cards name the supported providers for automatic model selection', () => {
     for (const starter of STARTER_TEMPLATES.chatflow) {
         expect(starter.needs).toContain(
-            'A chat model credential for OpenAI, Anthropic, xAI, Google Gemini, Mistral, Groq, DeepSeek or OpenRouter (starts on OpenAI and uses one you have a key for)'
+            'A chat model credential for OpenAI, Anthropic, xAI, Google Gemini, Mistral, Groq, DeepSeek or OpenRouter.'
         )
+        expect(starter.needs).toContain('If you have no OpenAI key, it can switch to another listed provider you have a key for.')
     }
 })

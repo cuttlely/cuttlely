@@ -621,8 +621,8 @@ describe('template copies switch only to fully configured chat models', () => {
 })
 
 describe('template change note lists', () => {
-    const handoff = () =>
-        JSON.parse(fs.readFileSync(path.join(__dirname, '../../../server/marketplaces/agentflowsv2/Agents Handoff.json'), 'utf8'))
+    const agentflow = (name) =>
+        JSON.parse(fs.readFileSync(path.join(__dirname, '../../../server/marketplaces/agentflowsv2', name + '.json'), 'utf8'))
     const catalog = () =>
         JSON.parse(fs.readFileSync(path.join(__dirname, '../../../cli/lib/project/components.json'), 'utf8')).map(({ data }) => ({
             ...data,
@@ -630,16 +630,16 @@ describe('template change note lists', () => {
         }))
 
     it('lists every updated model once with plural wording', () => {
-        const { note } = templateForUse(handoff(), 'AgentflowV2', catalog(), [])
+        const { note } = templateForUse(agentflow('Agents Handoff'), 'AgentflowV2', catalog(), [])
         expect(note).toBe(
             'This template now uses gemini-2.5-flash instead of gemini-2.0-flash, claude-haiku-4-5 instead of claude-3-7-sonnet-latest and llama-3.3-70b-versatile instead of llama-3.2-3b-preview, all current models. Save to keep it.'
         )
     })
 
     it('names every provider changed in Agents Handoff with one saved OpenAI key', () => {
-        const { note } = templateForUse(handoff(), 'AgentflowV2', catalog(), [openAI])
+        const { note } = templateForUse(agentflow('Agents Handoff'), 'AgentflowV2', catalog(), [openAI])
         expect(note).toBe(
-            'This template now uses OpenAI (gpt-4.1-mini) instead of Google Gemini, Anthropic Claude and Groq, with your key. Save to keep it.'
+            'This template now uses OpenAI (gpt-4.1-mini) instead of Google Gemini (gemini-2.0-flash), Anthropic Claude (claude-3-7-sonnet-latest) and Groq (llama-3.2-3b-preview), with your key. Save to keep it.'
         )
         expect(note.match(/Save to keep it\./g)).toHaveLength(1)
     })
@@ -657,10 +657,28 @@ describe('template change note lists', () => {
         }
         const { note } = templateForUse(flow, 'AgentflowV2', specs, [openAI])
         expect(note).toBe(
-            'This template now uses ChatOpenAI (gpt-4.1-mini) instead of ChatAnthropic, with your key, and gpt-4.1-mini instead of gpt-3.5-turbo, a current model. Save to keep it.'
+            'This template now uses ChatOpenAI (gpt-4.1-mini) instead of ChatAnthropic (claude-3-7-sonnet-latest) (with your key) and gpt-4.1-mini instead of gpt-3.5-turbo. Save to keep it.'
         )
         expect(note.match(/This template now uses/g)).toHaveLength(1)
         expect(note.match(/Save to keep it\./g)).toHaveLength(1)
+    })
+
+    it('lists distinct original models when two switches have the same provider and destination', () => {
+        const { note } = templateForUse(agentflow('Supervisor Worker'), 'AgentflowV2', catalog(), [
+            { id: 'key-anthropic', credentialName: 'anthropicApi' }
+        ])
+        expect(note).toBe(
+            'This template now uses Anthropic Claude (claude-haiku-4-5) instead of OpenAI (gpt-4o-mini), Google Gemini (gemini-2.5-flash-preview-05-20) and OpenAI (gpt-4.1), with your key. Save to keep it.'
+        )
+    })
+
+    it('puts a provider switch and two model updates in one list', () => {
+        const { note } = templateForUse(agentflow('Deep Research With Subagents'), 'AgentflowV2', catalog(), [
+            { id: 'key-gemini', credentialName: 'googleGenerativeAI' }
+        ])
+        expect(note).toBe(
+            'This template now uses Google Gemini (gemini-2.5-flash) instead of Anthropic Claude (claude-sonnet-4-0) (with your key), gemini-2.5-flash instead of gemini-2.5-flash-preview-05-20 and gemini-2.5-flash instead of gemini-2.0-flash-lite. Save to keep it.'
+        )
     })
 })
 

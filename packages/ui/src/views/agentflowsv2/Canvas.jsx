@@ -28,8 +28,8 @@ import ConnectionLine from './ConnectionLine'
 import StickyNote from './StickyNote'
 import CanvasHeader from '@/views/canvas/CanvasHeader'
 import CanvasStarterChecklist from '@/views/canvas/CanvasStarterChecklist'
-import { newNodeSize } from '@/utils/canvasStarter'
-import { freeSpot, layoutSize } from '@/utils/tidyHarnessLayout'
+import { newNodeSize, placeMeasuredDrops } from '@/utils/canvasStarter'
+import { freeSpot } from '@/utils/tidyHarnessLayout'
 import { useAuth } from '@/hooks/useAuth'
 import { untrustFlow } from '@/utils/importVerify'
 import CanvasLoadGuard, {
@@ -182,6 +182,7 @@ const AgentflowCanvas = () => {
     // ==============================|| ReactFlow ||============================== //
 
     const [nodes, setNodes, onNodesChange] = useNodesState()
+    const pendingDropPositions = useRef(new WeakSet())
     // Keyboard Delete and Backspace emit remove changes. Those go through deleteNode and deleteEdge. The pipeline
     // canvas uses the chatflow handler, which does the same.
     // New look: a click on a card opens its settings in a side panel instead of the dialog.
@@ -194,12 +195,21 @@ const AgentflowCanvas = () => {
     const deleteSelectionRef = useRef(deleteSelection)
     deleteSelectionRef.current = deleteSelection
     const deleteQueue = useMemo(() => createCanvasDeleteQueue((batch) => deleteSelectionRef.current?.(batch)), [])
+    const applyNodesChange = useCallback(
+        (changes) => {
+            onNodesChange(changes)
+            if (changes.some((change) => change.type === 'dimensions')) {
+                setNodes((current) => placeMeasuredDrops(current, pendingDropPositions.current))
+            }
+        },
+        [onNodesChange, setNodes]
+    )
     const handleNodesChange = useCallback(
         (changes) => {
-            if (applyingDelete?.current) onNodesChange(changes)
-            else deleteQueue.nodes(changes, onNodesChange)
+            if (applyingDelete?.current) applyNodesChange(changes)
+            else deleteQueue.nodes(changes, applyNodesChange)
         },
-        [applyingDelete, deleteQueue, onNodesChange]
+        [applyingDelete, applyNodesChange, deleteQueue]
     )
     const handleEdgesChange = useCallback(
         (changes) => {
@@ -839,14 +849,12 @@ const AgentflowCanvas = () => {
                     x: position.x - parentNode.position.x,
                     y: position.y - parentNode.position.y
                 }
+            } else if (newNode.type === 'agentFlow') {
+                pendingDropPositions.current.add(position)
+                // Keep a newly measured card hidden until its final position is known.
+                newNode.style = { visibility: 'hidden' }
             } else {
-                newNode.position = freeSpot(
-                    position,
-                    newNode.type === 'agentFlow' || newNode.type === 'iteration' || newNode.type === 'stickyNote'
-                        ? newNodeSize(data, { look: newLook ? 'panel' : 'classic', isAgentflow: newNode.type === 'agentFlow' })
-                        : layoutSize({ data }),
-                    nodes
-                )
+                newNode.position = freeSpot(position, newNodeSize(data), nodes)
             }
 
             setSelectedNode(newNode)
@@ -871,7 +879,7 @@ const AgentflowCanvas = () => {
         },
 
         // eslint-disable-next-line
-        [reactFlowInstance, newLook]
+        [reactFlowInstance]
     )
 
     const syncNodes = () => {

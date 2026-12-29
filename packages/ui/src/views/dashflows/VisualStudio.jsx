@@ -2120,7 +2120,7 @@ export default function VisualStudio(props) {
                         {panel === 'recent' && (
                             <>
                                 {record && (
-                                    <AppLink to='/dashflows' onClick={confirmExit}>
+                                    <AppLink to='/dashflows' replace={false} onClick={confirmExit}>
                                         + New dashboard
                                     </AppLink>
                                 )}

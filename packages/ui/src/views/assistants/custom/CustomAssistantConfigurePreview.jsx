@@ -55,6 +55,7 @@ import { SET_CHATFLOW, closeSnackbar as closeSnackbarAction, enqueueSnackbar as 
 
 // Utils
 import { initNode, showHideInputParams } from '@/utils/genericHelper'
+import { displayParam, isPostgresPanel } from '@/utils/postgresPanel'
 import useNotifier from '@/utils/useNotifier'
 import { toolAgentFlow } from './toolAgentFlow'
 import { requestFailureMessage } from '@/utils/errorSummary'
@@ -1289,7 +1290,12 @@ const CustomAssistantConfigurePreview = () => {
                                                                     .map((inputParam, inputIndex) => (
                                                                         <DocStoreInputHandler
                                                                             key={inputIndex}
-                                                                            inputParam={inputParam}
+                                                                            inputParam={
+                                                                                isPostgresPanel(tool) &&
+                                                                                inputParam.name === 'analystDenyAll'
+                                                                                    ? displayParam(inputParam)
+                                                                                    : inputParam
+                                                                            }
                                                                             data={tool}
                                                                             onNodeDataChange={handleToolDataChange(index)}
                                                                         />

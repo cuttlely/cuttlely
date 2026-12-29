@@ -3,6 +3,7 @@ import {
     canvasStarterKey,
     CANVAS_STARTER_EVENT,
     isStarterDismissed,
+    placeMeasuredDrops,
     placeNewNode,
     newNodeSize,
     setStarterDismissed,
@@ -182,28 +183,27 @@ it('keeps free compact drops above another card, while classic cards still avoid
     expect(another.position).not.toEqual(origin)
 })
 
-it.each(['panel', 'classic'])('Agentflow drops use the small summary card in the %s look', (look) => {
-    const data = {
-        name: 'agentAgentflow',
-        inputParams: [{ name: 'instructions', type: 'string', rows: 8 }],
-        inputs: { agentModel: 'chatOpenAI', agentModelConfig: { modelName: 'gpt-4.1-mini' } },
-        outputAnchors: [{ id: 'next' }]
-    }
-    const origin = { x: 100, y: 100 }
-    const existing = [{ id: 'below', position: { x: 100, y: 350 }, width: 260, height: 140 }]
-    const size = newNodeSize(data, { look, isAgentflow: true })
-    expect(freeSpot(origin, size, existing)).toBe(origin)
-    expect(freeSpot({ x: 100, y: 320 }, size, existing)).not.toEqual({ x: 100, y: 320 })
-})
+it.each([
+    [94, 60, true],
+    [160, 60, false],
+    [94, 180, false]
+])('settles an Agentflow drop after measuring its %sx%s card (fits: %s)', (width, height, fits) => {
+    const position = { x: 100, y: 100 }
+    const drop = { id: 'new', position, style: { visibility: 'hidden' } }
+    const right = { id: 'right', position: { x: 250, y: 100 }, width: 95, height: 60 }
+    const below = { id: 'below', position: { x: 100, y: 215 }, width: 95, height: 60 }
+    const pending = new WeakSet([position])
+    const beforeMeasure = [right, below, drop]
+    expect(placeMeasuredDrops(beforeMeasure, pending)).toBe(beforeMeasure)
 
-it('Agentflow sizing ignores empty built-in tool lists and allows space for visible badge rows', () => {
-    const data = { inputs: { agentToolsBuiltInOpenAI: '[]', agentToolsBuiltInGemini: 'invalid', agentToolsBuiltInAnthropic: [] } }
-    expect(newNodeSize(data, { isAgentflow: true }).height).toBe(80)
-    const configured = {
-        ...data,
-        inputs: { ...data.inputs, agentToolsBuiltInOpenAI: '["web_search_preview"]', agentTools: [{ agentSelectedTool: 'calculator' }] }
-    }
-    expect(newNodeSize(configured, { isAgentflow: true }).height).toBe(136)
+    const settled = placeMeasuredDrops([right, below, { ...drop, width, height }], pending)
+    const placed = settled[2]
+    expect(settled.slice(0, 2)).toEqual([right, below])
+    expect(placed.style).toBeUndefined()
+    if (fits) expect(placed.position).toEqual(position)
+    else expect(placed.position).not.toEqual(position)
+    expect(freeSpot(placed.position, placed, [right, below])).toBe(placed.position)
+    expect(placeMeasuredDrops(settled, pending)).toBe(settled)
 })
 
 it.each([{ name: 'stickyNote' }, { type: 'StickyNote' }, { type: 'StickyNote', name: 'stickyNote' }])(
@@ -247,7 +247,7 @@ it.each(['classic', 'panel'])('moves a classic sticky note dropped to the left o
 })
 
 it('sizes Iteration cards for the shapes they are drawn in', () => {
-    expect(newNodeSize({ type: 'Iteration', name: 'iterationAgentflow' }, { isAgentflow: true })).toEqual({ width: 300, height: 250 })
+    expect(newNodeSize({ type: 'Iteration', name: 'iterationAgentflow' })).toEqual({ width: 300, height: 250 })
     const origin = { x: 100, y: 100 }
     const existing = [{ id: 'below', position: { x: 100, y: 420 }, width: 260, height: 140 }]
     expect(freeSpot(origin, newNodeSize({ type: 'StickyNote' }), existing)).toBe(origin)

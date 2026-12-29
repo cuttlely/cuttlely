@@ -1,10 +1,9 @@
 import { initNode } from '@/utils/nodePlacement'
 import { withNewNodeDefaults } from './newNodeDefaults'
-import { estimateNodeSize, freeSpot } from './tidyHarnessLayout'
+import { estimateNodeSize, freeSpot, layoutSize } from './tidyHarnessLayout'
 import { compactCardHeight } from './buildWithAI'
 
-// Agentflow cards show a title, model badges and tool rows; their settings live in a dialog in both looks.
-export function newNodeSize(data, { look = 'classic', isAgentflow = false } = {}) {
+export function newNodeSize(data, { look = 'classic' } = {}) {
     // An empty Agentflow note uses the textarea's intrinsic width plus card padding.
     if (data?.name === 'stickyNoteAgentflow') {
         return { width: 230, height: 62 }
@@ -15,29 +14,26 @@ export function newNodeSize(data, { look = 'classic', isAgentflow = false } = {}
     if (data?.type === 'Iteration' || data?.name === 'iterationAgentflow') {
         return { width: 300, height: 250 }
     }
-    if (isAgentflow) {
-        const inputs = data.inputs || {}
-        const models = ['llmModel', 'agentModel', 'conditionAgentModel'].filter((key) => inputs[key] && inputs[key + 'Config']).length
-        const ordinaryTools = ['llmTools', 'agentTools', 'agentKnowledgeVSEmbeddings'].filter((key) => inputs[key]?.length).length
-        const builtInTools = ['agentToolsBuiltInOpenAI', 'agentToolsBuiltInGemini', 'agentToolsBuiltInAnthropic'].filter((key) => {
-            let tools = inputs[key]
-            if (typeof tools === 'string') {
-                try {
-                    tools = JSON.parse(tools)
-                } catch {
-                    return false
-                }
-            }
-            return Array.isArray(tools) && tools.length > 0
-        }).length
-        const toolRows = ordinaryTools + builtInTools
-        const selectedTool = inputs.selectedTool || inputs.toolAgentflowSelectedTool ? 1 : 0
-        return {
-            width: 260,
-            height: Math.max(80 + models * 32 + (toolRows + selectedTool) * 28, (data.outputAnchors?.length || 0) * 20 + 60)
-        }
-    }
     return look === 'panel' ? { width: 260, height: compactCardHeight(data) } : estimateNodeSize(data)
+}
+
+// A standard Agentflow card sizes to its content. Settle each drop once its first measurement arrives.
+export function placeMeasuredDrops(nodes, pendingPositions) {
+    const isPending = (node) => pendingPositions.has(node.position)
+    const isMeasuredDrop = (node) => isPending(node) && node.width > 0 && node.height > 0
+    if (!nodes.some(isMeasuredDrop)) return nodes
+    const placed = [...nodes]
+    nodes.forEach((node, index) => {
+        if (!isMeasuredDrop(node)) return
+        const position = freeSpot(
+            node.position,
+            layoutSize(node),
+            placed.filter((other) => !isPending(other))
+        )
+        // A fresh position object marks the drop as settled even when it fit where it landed.
+        placed[index] = { ...node, position: { ...position }, style: undefined }
+    })
+    return placed
 }
 
 // Initialise the private catalog object before measuring the card that will be drawn.
