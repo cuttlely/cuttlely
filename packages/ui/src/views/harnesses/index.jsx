@@ -292,7 +292,7 @@ const Harnesses = () => {
                     {renderActions('flex-end')}
                 </ViewHeader>
                 <TryTheDemo show={empty} />
-                <WhichFlow pinned={empty} hero={empty} />
+                <WhichFlow kind='harness' pinned={empty} hero={empty} />
                 {listApi.loading ? (
                     <Typography sx={{ px: 1 }}>Loading harnesses.</Typography>
                 ) : listApi.error ? (

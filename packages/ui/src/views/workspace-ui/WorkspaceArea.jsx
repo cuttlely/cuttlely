@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Alert, Box, List, ListItemButton, ListItemText, TextField, Stack, Typography } from '@mui/material'
+import { Alert, Box, Button, List, ListItemButton, ListItemText, TextField, Stack, Typography } from '@mui/material'
 import { IconChevronRight, IconChartBar, IconHistory } from '@tabler/icons-react'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { useSelector } from 'react-redux'
@@ -21,6 +21,7 @@ import { mutedText } from './accent'
 import WorkspaceTools from './WorkspaceTools'
 
 function TeamList({ area }) {
+    const { hasPermission } = useAuth()
     const [search, setSearch] = useState('')
     const [teams, setTeams] = useState(null)
     const [failed, setFailed] = useState(false)
@@ -28,7 +29,7 @@ function TeamList({ area }) {
         let active = true
         harnesses.listHarnesses().then(
             ({ data }) => {
-                if (active) setTeams(data.filter((team) => !team.orphaned && !team.incomplete))
+                if (active) setTeams(data)
             },
             () => {
                 if (active) setFailed(true)
@@ -40,13 +41,49 @@ function TeamList({ area }) {
     }, [])
     const grasp = area === 'grasp'
     const Icon = grasp ? IconChartBar : IconHistory
-    const matches = teams?.filter((team) => team.name.toLowerCase().includes(search.trim().toLowerCase()))
+    const runnable = teams?.filter((team) => !team.orphaned && !team.incomplete)
+    const unfinished = teams?.filter((team) => team.incomplete && team.chatflowId) || []
+    const matches = runnable?.filter((team) => team.name.toLowerCase().includes(search.trim().toLowerCase()))
     return (
         <WorkspacePanel title={grasp ? 'Analyst results by team' : 'Agent team runs'}>
             {failed && <Alert severity='error'>Agent teams are unavailable.</Alert>}
             {teams === null && !failed && <Typography role='status'>Loading agent teams…</Typography>}
-            {teams?.length === 0 && <Typography sx={{ color: mutedText }}>No runnable agent teams in this workspace.</Typography>}
-            {teams?.length > 6 && (
+            {runnable?.length === 0 && (
+                <Stack role='status' spacing={1.5}>
+                    <Typography variant='h4'>{unfinished.length ? 'No agent team is ready to run yet' : 'No agent teams yet'}</Typography>
+                    <Typography sx={{ color: mutedText }}>
+                        {unfinished.length
+                            ? `${unfinished.length} ${
+                                  unfinished.length === 1 ? 'team still needs' : 'teams still need'
+                              } setup. Open one, finish it, then save and publish.`
+                            : grasp
+                            ? 'Analyst results appear here after an agent team answers a data question.'
+                            : 'Runs appear here after an agent team handles a request.'}
+                    </Typography>
+                    <Stack direction='row' sx={{ flexWrap: 'wrap', gap: 1 }}>
+                        {unfinished.length
+                            ? unfinished.map((team) => (
+                                  <Button
+                                      key={team.chatflowId}
+                                      component={Link}
+                                      to={`/harnesscanvas/${encodeURIComponent(team.chatflowId)}`}
+                                      variant='outlined'
+                                  >
+                                      Finish {team.name}
+                                  </Button>
+                              ))
+                            : hasPermission('chatflows:create') && (
+                                  <Button component={Link} to='/harnesscanvas' variant='contained'>
+                                      Create an agent team
+                                  </Button>
+                              )}
+                        <Button component={Link} to='/harnesses'>
+                            See all agent teams
+                        </Button>
+                    </Stack>
+                </Stack>
+            )}
+            {runnable?.length > 6 && (
                 <TextField
                     type='search'
                     label='Find an agent team'
@@ -57,7 +94,7 @@ function TeamList({ area }) {
                     sx={{ mb: 1.5 }}
                 />
             )}
-            {teams?.length > 0 && !matches.length && <Typography role='status'>No teams match this search.</Typography>}
+            {runnable?.length > 0 && !matches.length && <Typography role='status'>No teams match this search.</Typography>}
             <List disablePadding sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,265px),1fr))', gap: 1 }}>
                 {matches?.map((team) => (
                     <ListItemButton

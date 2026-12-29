@@ -1,4 +1,5 @@
 import PropTypes from 'prop-types'
+import { Link } from 'react-router-dom'
 import { ToolGrid } from './WorkspaceTools'
 import { groupTools } from './toolGroups'
 import { Box, Button, Chip, Paper, Typography } from '@mui/material'
@@ -36,7 +37,24 @@ export function statusOf(value) {
     if (/^(degraded|starting|warning)$/i.test(value)) return 'warning'
     return 'info'
 }
-function Status({ label, icon: Icon, value, checking }) {
+const analystReports = {
+    ready: {
+        value: 'Tool seen',
+        help: "An agent team's tool bridge has previously reported a database query tool. This is the last report, not a live test: ask a data question in an agent team to confirm."
+    },
+    missing: {
+        value: 'No tool seen',
+        help: 'The last tool list an agent team reported had no database query tool. If a chat says the analyst tool is unavailable, restart Cuttlely and ask again.',
+        action: { label: 'Open agent teams', to: '/harnesses' }
+    },
+    unknown: {
+        value: 'No signal yet',
+        help: 'Nothing has reported here yet. That is normal on a new install, and it stays this way on servers where agent teams reach the analyst directly. It does not mean something is broken. To check, ask a data question in an agent team.',
+        action: { label: 'Open agent teams', to: '/harnesses' }
+    }
+}
+
+function Status({ label, icon: Icon, value, checking, help, action }) {
     const display = checking ? 'Checking…' : !value || value === 'unknown' ? 'Unknown' : value
     const tone = statusOf(display)
     const Mark = tone === 'success' ? IconCircleCheck : tone === 'info' ? IconInfoCircle : IconAlertCircle
@@ -67,24 +85,36 @@ function Status({ label, icon: Icon, value, checking }) {
                 <Icon size={18} aria-hidden='true' />
                 {label}
             </Typography>
-            <Typography
-                component='dd'
-                sx={(t) => ({
-                    m: 0,
-                    mt: 1.5,
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 0.8,
-                    fontSize: { xs: 16, sm: 19 },
-                    fontWeight: 650,
-                    overflowWrap: 'anywhere',
-                    textTransform: 'capitalize',
-                    color: accent[tone][dark(t) ? 1 : 0]
-                })}
-            >
-                <Mark size={21} aria-hidden='true' />
-                {display}
-            </Typography>
+            <Box component='dd' sx={{ m: 0 }}>
+                <Typography
+                    component='div'
+                    sx={(t) => ({
+                        m: 0,
+                        mt: 1.5,
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 0.8,
+                        fontSize: { xs: 16, sm: 19 },
+                        fontWeight: 650,
+                        overflowWrap: 'anywhere',
+                        textTransform: help ? 'none' : 'capitalize',
+                        color: accent[tone][dark(t) ? 1 : 0]
+                    })}
+                >
+                    <Mark size={21} aria-hidden='true' />
+                    {display}
+                </Typography>
+                {help && (
+                    <Typography variant='caption' color='text.secondary' component='p' sx={{ mt: 1 }}>
+                        {help}
+                    </Typography>
+                )}
+                {action && (
+                    <Button component={Link} to={action.to} size='small' sx={{ mt: 1 }}>
+                        {action.label}
+                    </Button>
+                )}
+            </Box>
         </Box>
     )
 }
@@ -92,7 +122,9 @@ Status.propTypes = {
     label: PropTypes.string.isRequired,
     icon: PropTypes.elementType.isRequired,
     value: PropTypes.string,
-    checking: PropTypes.bool
+    checking: PropTypes.bool,
+    help: PropTypes.string,
+    action: PropTypes.shape({ label: PropTypes.string.isRequired, to: PropTypes.string.isRequired })
 }
 
 export default function SqwdOverview({ health, installation, operator, tools, onCheck }) {
@@ -137,7 +169,14 @@ export default function SqwdOverview({ health, installation, operator, tools, on
                     }}
                 >
                     {checks.map(([label, Icon]) => (
-                        <Status key={label} label={label} icon={Icon} value={values[label]} checking={!health} />
+                        <Status
+                            key={label}
+                            label={label}
+                            icon={Icon}
+                            value={values[label]}
+                            {...(label === 'Analyst service' && health ? analystReports[values[label]] || analystReports.unknown : {})}
+                            checking={!health}
+                        />
                     ))}
                 </Box>
             </Paper>

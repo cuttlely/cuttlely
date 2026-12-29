@@ -76,6 +76,17 @@ test.each([
 
 test('switching to the new UI opens the menu at laptop widths', () => {
     renderLayout(1024, false)
-    fireEvent.click(screen.getByRole('switch', { name: 'Classic / New UI' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Use the New UI' }))
     expect(screen.getByText('Workspace navigation')).toBeTruthy()
+})
+
+test('the switch says what it changes', () => {
+    renderLayout(1024, false)
+    const toggle = screen.getByRole('switch', { name: 'Use the New UI' })
+    expect(toggle.textContent).toContain('Off. You are using the Classic sidebar.')
+    expect(toggle.textContent).toContain('Your flows and data stay the same.')
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-checked')).toBe('true')
+    expect(toggle.textContent).toContain('Studio, Chromata, Anchor, Grasp, SQWD')
+    expect(toggle.textContent).toContain('Turn off to return to the Classic sidebar.')
 })

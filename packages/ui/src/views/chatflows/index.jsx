@@ -304,7 +304,7 @@ const Chatflows = () => {
                     {importError && <Alert severity='warning'>{importError}</Alert>}
                     <FromDevBanner types={['CHATFLOW']} />
                     <TryTheDemo show={!isLoading && total === 0} />
-                    <WhichFlow pinned={!isLoading && total === 0} hero />
+                    <WhichFlow kind='chatflow' pinned={!isLoading && total === 0} hero />
 
                     {isLoading && (
                         <Box sx={{ display: 'grid', gridTemplateColumns: cardGridColumns, gap: gridSpacing }}>

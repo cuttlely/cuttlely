@@ -35,9 +35,16 @@ export function setupProblem(error) {
 export function setupCodeHelp(serviceName) {
     const service = String(serviceName || '').trim() || 'the service'
     return {
-        before: t('setup.code.help.before'),
-        command: t('setup.code.help.command').replaceAll('{service}', service),
-        after: t('setup.code.help.after')
+        intro: t('setup.code.help.intro'),
+        methods: ['docker', 'cli', 'render'].map((id) => ({
+            id,
+            title: t(`setup.code.help.${id}.title`),
+            code:
+                id === 'docker'
+                    ? t('setup.code.help.command').replaceAll('{service}', service)
+                    : t(`setup.code.help.${id}.${id === 'render' ? 'search' : 'command'}`),
+            note: t(`setup.code.help.${id}.note`)
+        }))
     }
 }
 

@@ -22,7 +22,12 @@ const MarketplaceCanvasHeader = ({ flowName, flowData, legacy, templateType, onC
     return (
         <>
             <Box>
-                <ButtonBase title='Back' sx={{ borderRadius: '50%' }}>
+                <ButtonBase
+                    title='Back'
+                    aria-label='Back'
+                    sx={{ borderRadius: '50%' }}
+                    onClick={() => (window.history.state?.idx > 0 ? navigate(-1) : navigate('/marketplaces'))}
+                >
                     <Avatar
                         variant='rounded'
                         sx={{
@@ -37,7 +42,6 @@ const MarketplaceCanvasHeader = ({ flowName, flowData, legacy, templateType, onC
                             }
                         }}
                         color='inherit'
-                        onClick={() => navigate(-1)}
                     >
                         <IconChevronLeft stroke={1.5} size='1.3rem' />
                     </Avatar>

@@ -42,6 +42,75 @@ export const BUILD_CHOICES = [
     }
 ]
 
+export const STARTER_TEMPLATES = {
+    harness: [
+        {
+            type: 'Harness',
+            templateName: 'Calculator Harness',
+            does: 'The smallest working agent team: a lead agent hands arithmetic to one calculator specialist.',
+            needs: 'A chat model credential (the sample is set to xAI Grok; you can switch the model).'
+        },
+        {
+            type: 'Harness',
+            templateName: 'Research Harness',
+            does: 'A researcher specialist answers questions from a small handbook that comes with the sample.',
+            needs: 'A chat model credential. No database and no upload.'
+        }
+    ],
+    chatflow: [
+        {
+            type: 'Chatflow',
+            templateName: 'Conversation Chain',
+            does: 'A basic chat assistant that remembers the conversation.',
+            needs: 'A chat model credential (set to OpenAI; it switches to a model you have a key for).'
+        },
+        {
+            type: 'Chatflow',
+            templateName: 'Tool Agent',
+            does: 'A chat assistant that can use a calculator and web search.',
+            needs: 'A chat model credential (set to OpenAI; it switches to a model you have a key for) and a SerpAPI credential.'
+        }
+    ],
+    agentflow: [
+        {
+            type: 'AgentflowV2',
+            templateName: 'Translator',
+            does: 'A two-step workflow that translates text from one language to another.',
+            needs: 'A chat model credential.'
+        },
+        {
+            type: 'AgentflowV2',
+            templateName: 'Simple RAG',
+            does: 'An agent that looks up your documents before it answers.',
+            needs: 'A chat model credential and a document store with your files.'
+        }
+    ],
+    etl: [
+        {
+            type: 'ETL',
+            templateName: 'Bakery Handbook',
+            does: 'Reads a sample handbook, splits it into passages and stores them for search.',
+            needs: 'Nothing to set up: it uses local embeddings, so no API key.'
+        },
+        {
+            type: 'ETL',
+            templateName: 'Outdoor Catalog',
+            does: 'Loads a sample product CSV and stores it for search.',
+            needs: 'Nothing to set up: it uses local embeddings, so no API key.'
+        }
+    ]
+}
+
+export const starterUse = (starter) => starter.type + ':' + starter.templateName
+
+export const starterTarget = (use) => {
+    for (const choice of BUILD_CHOICES) {
+        const starter = STARTER_TEMPLATES[choice.id].find((item) => starterUse(item) === use)
+        if (starter) return { kind: choice.id, starter, createPath: choice.createPath, permission: choice.permission }
+    }
+    return null
+}
+
 export const GLOSSARY = [
     [
         'Harnesses',

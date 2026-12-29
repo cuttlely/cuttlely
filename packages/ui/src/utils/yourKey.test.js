@@ -1,7 +1,18 @@
 import fs from 'fs'
 import path from 'path'
 
-import { keysFor, modelForKeys, modelsForKeys, onlyFit, templateKeyNote, templateWithYourKey } from './yourKey'
+import { normalizeCanvasFlow, specsByName } from './normalizeCanvasFlow'
+import { healImportedFlow } from './edgeRefs'
+import {
+    agentflowWithYourKey,
+    templateForUse,
+    keysFor,
+    modelForKeys,
+    modelsForKeys,
+    onlyFit,
+    templateKeyNote,
+    templateWithYourKey
+} from './yourKey'
 
 const spec = (name, label, credentialName, modelDefault) => ({
     name,
@@ -85,5 +96,526 @@ describe('use your own key', () => {
         const { flow, changed } = templateWithYourKey(template(), specs, [openAI, openAI2])
         expect(flow.nodes.find((node) => node.data.category === 'Chat Models').data.credential).toBeUndefined()
         expect(templateKeyNote(changed)).toContain('pick your key on the card')
+    })
+})
+
+const conversation = () =>
+    JSON.parse(fs.readFileSync(path.join(__dirname, '../../../server/marketplaces/chatflows/Conversation Chain.json'), 'utf8'))
+const catalog = specs.map((item) =>
+    item.category === 'Chat Models'
+        ? { ...item, version: 1, baseClasses: [item.type, 'BaseChatModel', 'BaseLanguageModel', 'Runnable'] }
+        : item
+)
+
+describe('template copies with your key', () => {
+    it('keeps the consumer reference attached when a model card changes', () => {
+        const { flow } = templateWithYourKey(conversation(), catalog, [xai])
+        expect(flow.nodes.find((node) => node.id === 'conversationChain_0').data.inputs.model).toBe('{{chatXAI_0.data.instance}}')
+    })
+
+    it("a swapped model is still the chain's model after the normal import repair", () => {
+        const { flow } = templateForUse(conversation(), 'Chatflow', catalog, [xai])
+        const normalized = normalizeCanvasFlow(flow, specsByName(catalog))
+        const healed = healImportedFlow(normalized.nodes, normalized.edges, catalog, { canvasType: 'CHATFLOW' })
+        const chain = healed.nodes.find((node) => node.id === 'conversationChain_0')
+        expect(chain.data.inputs.model).toBe('{{chatXAI_0.data.instance}}')
+        const modelId = chain.data.inputs.model.match(/\{\{([^.]+)/)[1]
+        expect(healed.nodes.find((node) => node.id === modelId).data.name).toBe('chatXAI')
+        expect(chain.data.inputs.memory).toBe('{{bufferMemory_0.data.instance}}')
+        expect(JSON.stringify(healed.nodes)).not.toContain('chatOpenAI_0')
+        expect(healed.attention).toEqual([])
+        expect(healed.edges.find((edge) => edge.targetHandle === 'conversationChain_0-input-model-BaseChatModel').source).toBe('chatXAI_0')
+    })
+
+    it('rebinds references in lists and nested values, and nothing else', () => {
+        const flow = conversation()
+        const inputs = {
+            list: ['{{chatOpenAI_0.data.instance}}', { nested: '{{ chatOpenAI_0.data.instance }}' }],
+            json: '{"model":"{{chatOpenAI_0.data.instance}}"}',
+            other: '{{chatOpenAI_01.data.instance}}',
+            text: 'chatOpenAI_0'
+        }
+        flow.nodes.push({ id: 'consumer', data: { name: 'consumer', inputs } })
+        const { flow: result } = templateForUse(flow, 'Chatflow', catalog, [xai])
+        expect(result.nodes.find((node) => node.id === 'consumer').data.inputs).toEqual({
+            list: ['{{chatXAI_0.data.instance}}', { nested: '{{ chatXAI_0.data.instance }}' }],
+            json: '{"model":"{{chatXAI_0.data.instance}}"}',
+            other: '{{chatOpenAI_01.data.instance}}',
+            text: 'chatOpenAI_0'
+        })
+        expect(inputs.list[0]).toBe('{{chatOpenAI_0.data.instance}}')
+    })
+
+    it("templateForUse swaps a chatflow's OpenAI card for xAI when xAI is the only key", () => {
+        const input = conversation()
+        const before = structuredClone(input)
+        const { flow, note } = templateForUse(input, 'Chatflow', catalog, [xai])
+        expect(flow.nodes.find((node) => node.id === 'chatXAI_0').data).toMatchObject({
+            name: 'chatXAI',
+            inputs: { modelName: 'grok-4.7', FLOWISE_CREDENTIAL_ID: xai.id }
+        })
+        expect(flow.edges.find((edge) => edge.source === 'chatXAI_0').target).toBe('conversationChain_0')
+        expect(note).toContain('xAI Grok')
+        expect(note).toContain('ChatOpenAI')
+        expect(input).toEqual(before)
+    })
+
+    it('fills the key and moves a retired model to a current one when you have a key for it', () => {
+        const { flow } = templateForUse(conversation(), 'Chatflow', catalog, [openAI, xai])
+        const card = flow.nodes.find((node) => node.id === 'chatOpenAI_0')
+        expect(card.data.credential).toBe(openAI.id)
+        expect(card.data.inputs.modelName).toBe('gpt-4.1-mini')
+        const several = templateForUse(conversation(), 'Chatflow', catalog, [openAI, openAI2]).flow
+        expect(several.nodes.find((node) => node.id === 'chatOpenAI_0').data.inputs.modelName).toBe('gpt-4.1-mini')
+    })
+
+    it('keeps a current model when you have a key for it', () => {
+        const input = conversation()
+        input.nodes.find((node) => node.id === 'chatOpenAI_0').data.inputs.modelName = 'gpt-4o-mini'
+        const { flow } = templateForUse(input, 'Chatflow', catalog, [openAI, xai])
+        expect(flow.nodes.find((node) => node.id === 'chatOpenAI_0').data.inputs.modelName).toBe('gpt-4o-mini')
+    })
+
+    it('leaves a local model that runs without a credential as the template ships it', () => {
+        const local = JSON.parse(fs.readFileSync(path.join(__dirname, '../../../server/marketplaces/chatflows/Local QnA.json'), 'utf8'))
+        const ollama = {
+            ...spec('chatOllama', 'ChatOllama', 'ollamaApi'),
+            credential: {
+                label: 'Connect Credential',
+                name: 'credential',
+                type: 'credential',
+                credentialNames: ['ollamaApi'],
+                optional: true
+            }
+        }
+        const { flow, note } = templateForUse(local, 'Chatflow', [...catalog, ollama], [openAI])
+        expect(flow).toEqual(local)
+        expect(note).toBe('')
+        const iterations = JSON.parse(
+            fs.readFileSync(path.join(__dirname, '../../../server/marketplaces/agentflowsv2/Iterations.json'), 'utf8')
+        )
+        const agentModels = (nodes) =>
+            nodes.flatMap((node) =>
+                Object.keys(node.data?.inputs || {})
+                    .filter((key) => key.endsWith('Model'))
+                    .map((key) => [node.id, key, node.data.inputs[key], node.data.inputs[key + 'Config']?.modelName])
+            )
+        const result = templateForUse(iterations, 'AgentflowV2', [...catalog, ollama], [openAI]).flow
+        const before = agentModels(iterations.nodes).filter((row) => row[2] === 'chatOllama')
+        expect(before.length).toBeGreaterThan(0)
+        expect(agentModels(result.nodes).filter((row) => row[2] === 'chatOllama')).toEqual(before)
+    })
+
+    it('moves a retired Groq model to a current one and switches a hosted Groq agent when only another key exists', () => {
+        const handoff = JSON.parse(
+            fs.readFileSync(path.join(__dirname, '../../../server/marketplaces/agentflowsv2/Agents Handoff.json'), 'utf8')
+        )
+        const groq = {
+            ...spec('groqChat', 'GroqChat', 'groqApi'),
+            credential: {
+                label: 'Connect Credential',
+                name: 'credential',
+                type: 'credential',
+                credentialNames: ['groqApi'],
+                optional: true
+            }
+        }
+        const rows = (nodes) =>
+            nodes.flatMap((node) =>
+                Object.keys(node.data?.inputs || {})
+                    .filter((key) => key.endsWith('Model'))
+                    .map((key) => [node.id, node.data.inputs[key], node.data.inputs[key + 'Config']?.modelName])
+            )
+        const shipped = rows(handoff.nodes).filter((row) => row[1] === 'groqChat')
+        expect(shipped.map((row) => row[2])).toContain('llama-3.2-3b-preview')
+        const groqKey = { id: 'key-groq', name: 'My Groq key', credentialName: 'groqApi' }
+        const withGroq = templateForUse(structuredClone(handoff), 'AgentflowV2', [...catalog, groq], [groqKey]).flow
+        const kept = rows(withGroq.nodes).filter((row) => row[1] === 'groqChat')
+        expect(kept.length).toBeGreaterThanOrEqual(shipped.length)
+        expect(kept.map((row) => row[2])).not.toContain('llama-3.2-3b-preview')
+        const withXai = templateForUse(structuredClone(handoff), 'AgentflowV2', [...catalog, groq], [xai]).flow
+        expect(rows(withXai.nodes).filter((row) => row[1] === 'groqChat')).toEqual([])
+    })
+
+    it('moves a retired model to a current one with no chat model key, and says so', () => {
+        const input = conversation()
+        const result = templateForUse(input, 'Chatflow', catalog, [github])
+        expect(result.flow.nodes.find((node) => node.id === 'chatOpenAI_0').data.inputs.modelName).toBe('gpt-4.1-mini')
+        expect(result.note).toBe('This template now uses gpt-4.1-mini instead of gpt-3.5-turbo-16k, a current model. Save to keep it.')
+        expect(result.flow).not.toBe(input)
+        expect(input.nodes.find((node) => node.id === 'chatOpenAI_0').data.inputs.modelName).toBe('gpt-3.5-turbo-16k')
+    })
+
+    it('leaves an agent-team template to the canvas', () => {
+        const input = template()
+        expect(templateForUse(input, 'Harness', catalog, [openAI])).toEqual({ flow: input, note: '' })
+    })
+
+    it('agentflowWithYourKey moves llmModel and agentModel to your model', () => {
+        const flow = {
+            nodes: [
+                {
+                    id: 'llm',
+                    data: {
+                        inputs: {
+                            llmModel: 'chatGoogleGenerativeAI',
+                            llmModelConfig: { llmModel: 'chatGoogleGenerativeAI', temperature: 0.2 },
+                            agentModel: 'chatOpenAI',
+                            agentModelConfig: { agentModel: 'chatOpenAI' },
+                            conditionAgentModel: 'chatOpenAI',
+                            conditionAgentModelConfig: { FLOWISE_CREDENTIAL_ID: 'keep', temperature: 0.8 },
+                            prompt: 'Translate this',
+                            unrelatedModel: 'notACatalogModel'
+                        }
+                    }
+                }
+            ],
+            edges: []
+        }
+        const models = [...catalog, spec('chatGoogleGenerativeAI', 'Google', 'googleApi')]
+        const before = structuredClone(flow)
+        const { flow: result, changed } = agentflowWithYourKey(flow, models, [xai])
+        const inputs = result.nodes[0].data.inputs
+        for (const key of ['llmModel', 'agentModel']) {
+            expect(inputs[key]).toBe('chatXAI')
+            expect(inputs[key + 'Config']).toMatchObject({ [key]: 'chatXAI', modelName: 'grok-4.7', FLOWISE_CREDENTIAL_ID: xai.id })
+        }
+        expect(inputs.conditionAgentModelConfig).toEqual(before.nodes[0].data.inputs.conditionAgentModelConfig)
+        expect(Object.keys(inputs)).toEqual(Object.keys(before.nodes[0].data.inputs))
+        expect(inputs.prompt).toBe('Translate this')
+        expect(inputs.unrelatedModel).toBe('notACatalogModel')
+        expect(changed).toHaveLength(2)
+    })
+
+    it.each([
+        ['chatOpenAI', 'agentToolsBuiltInOpenAI', 'web_search_preview'],
+        ['chatAnthropic', 'agentToolsBuiltInAnthropic', 'web_search_20250305'],
+        ['chatGoogleGenerativeAI', 'agentToolsBuiltInGemini', 'googleSearch']
+    ])('keeps an Agent model using %s built-in tools', (model, toolsKey, tool) => {
+        const models = [...catalog, spec('chatGoogleGenerativeAI', 'Google', 'googleApi')]
+        for (const tools of [[tool], JSON.stringify([tool])]) {
+            const flow = {
+                nodes: [
+                    {
+                        data: {
+                            name: 'agentAgentflow',
+                            inputs: { agentModel: model, agentModelConfig: { agentModel: model, temperature: 0.2 }, [toolsKey]: tools }
+                        }
+                    }
+                ],
+                edges: []
+            }
+            const before = structuredClone(flow)
+            expect(agentflowWithYourKey(flow, models, [xai])).toEqual({ flow: before, changed: [] })
+        }
+    })
+
+    it.each([[[]], ['[]'], [undefined], ['']])('still swaps an Agent model with an empty built-in list (%j)', (tools) => {
+        const flow = {
+            nodes: [
+                {
+                    data: {
+                        name: 'agentAgentflow',
+                        inputs: {
+                            agentModel: 'chatOpenAI',
+                            agentModelConfig: { agentModel: 'chatOpenAI' },
+                            agentToolsBuiltInOpenAI: tools,
+                            agentToolsBuiltInAnthropic: ['web_search_20250305']
+                        }
+                    }
+                }
+            ],
+            edges: []
+        }
+        const { changed } = agentflowWithYourKey(flow, catalog, [xai])
+        expect(flow.nodes[0].data.inputs.agentModel).toBe('chatXAI')
+        expect(flow.nodes[0].data.inputs.agentModelConfig).toMatchObject({ agentModel: 'chatXAI', FLOWISE_CREDENTIAL_ID: xai.id })
+        expect(changed).toHaveLength(1)
+    })
+
+    it('still swaps other model inputs when an Agent uses built-in tools', () => {
+        const flow = {
+            nodes: [
+                {
+                    data: {
+                        name: 'agentAgentflow',
+                        inputs: {
+                            agentModel: 'chatOpenAI',
+                            agentToolsBuiltInOpenAI: ['web_search_preview'],
+                            llmModel: 'chatOpenAI',
+                            conditionAgentModel: 'chatOpenAI'
+                        }
+                    }
+                },
+                { data: { inputs: { agentModel: 'chatOpenAI' } } }
+            ],
+            edges: []
+        }
+        const { changed } = agentflowWithYourKey(flow, catalog, [xai])
+        expect(flow.nodes[0].data.inputs.agentModel).toBe('chatOpenAI')
+        expect(flow.nodes[0].data.inputs.llmModel).toBe('chatXAI')
+        expect(flow.nodes[0].data.inputs.conditionAgentModel).toBe('chatXAI')
+        expect(flow.nodes[1].data.inputs.agentModel).toBe('chatXAI')
+        expect(changed).toHaveLength(3)
+    })
+
+    it('fills a matching key on an Agent using built-in tools', () => {
+        const flow = {
+            nodes: [{ data: { inputs: { agentModel: 'chatOpenAI', agentToolsBuiltInOpenAI: ['web_search_preview'] } } }],
+            edges: []
+        }
+        const { changed } = agentflowWithYourKey(flow, catalog, [openAI])
+        expect(flow.nodes[0].data.inputs.agentModel).toBe('chatOpenAI')
+        expect(flow.nodes[0].data.inputs.agentModelConfig).toEqual({ FLOWISE_CREDENTIAL_ID: openAI.id })
+        expect(changed).toHaveLength(1)
+    })
+
+    it('Agentflow copies keep a supported model, fill one key, and leave several keys for selection', () => {
+        const input = {
+            nodes: [{ data: { inputs: { llmModel: 'chatOpenAI', llmModelConfig: { llmModel: 'chatOpenAI', temperature: 0.3 } } } }],
+            edges: []
+        }
+        const before = structuredClone(input)
+        const { flow, note } = templateForUse(input, 'AgentflowV2', catalog, [openAI])
+        expect(flow.nodes[0].data.inputs.llmModelConfig).toEqual({
+            ...input.nodes[0].data.inputs.llmModelConfig,
+            FLOWISE_CREDENTIAL_ID: openAI.id
+        })
+        expect(note).toBeTruthy()
+        expect(templateForUse(input, 'AgentflowV2', catalog, [openAI, openAI2])).toEqual({ flow: input, note: '' })
+        expect(templateForUse(input, 'AgentflowV2', catalog, [])).toEqual({ flow: input, note: '' })
+        expect(input).toEqual(before)
+    })
+
+    it('moves every hosted model that models.json no longer lists, for shipped chatflow and Agentflow V2 templates', () => {
+        const root = path.join(__dirname, '../../../..')
+        const models = JSON.parse(fs.readFileSync(path.join(root, 'packages/components/models.json'), 'utf8'))
+        const listed = new Map(models.chat.map((item) => [item.name, new Set(item.models.map((model) => model.name))]))
+        const local = new Set(['chatOllama', 'chatLocalAI'])
+        const hostedModels = (flow) => {
+            const rows = []
+            for (const node of flow.nodes || []) {
+                const data = node.data || {}
+                const inputs = data.inputs || {}
+                if (data.category === 'Chat Models' && typeof inputs.modelName === 'string') rows.push([data.name, inputs.modelName])
+                for (const key of Object.keys(inputs)) {
+                    if (!key.endsWith('Model') || typeof inputs[key] !== 'string') continue
+                    const modelName = inputs[key + 'Config']?.modelName
+                    if (typeof modelName === 'string') rows.push([inputs[key], modelName])
+                }
+            }
+            return rows
+        }
+        const unlisted = (flow) =>
+            hostedModels(flow).filter(
+                ([component, modelName]) => listed.has(component) && !local.has(component) && !listed.get(component).has(modelName)
+            )
+        const groq = { id: 'key-groq', name: 'My Groq key', credentialName: 'groqApi' }
+        const anthropic = { id: 'key-anthropic', name: 'My Anthropic key', credentialName: 'anthropicApi' }
+        const google = { id: 'key-google', name: 'My Google key', credentialName: 'googleGenerativeAI' }
+        const azure = { id: 'key-azure', name: 'My Azure key', credentialName: 'azureOpenAIApi' }
+        const mistral = { id: 'key-mistral', name: 'My Mistral key', credentialName: 'mistralAIApi' }
+        const cases = [[], [github], [xai], [openAI], [openAI, openAI2], [groq], [anthropic], [google], [azure], [mistral]]
+        let shippedUnlisted = 0
+        for (const [folder, type] of [
+            ['chatflows', 'Chatflow'],
+            ['agentflowsv2', 'AgentflowV2']
+        ]) {
+            const dir = path.join(root, 'packages/server/marketplaces', folder)
+            for (const file of fs.readdirSync(dir).filter((name) => name.endsWith('.json'))) {
+                const shipped = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'))
+                shippedUnlisted += unlisted(shipped).length
+                const localBefore = hostedModels(shipped).filter(([component]) => local.has(component))
+                for (const credentials of cases) {
+                    const { flow } = templateForUse(structuredClone(shipped), type, catalog, credentials)
+                    expect({ file, credentials: credentials.map((item) => item.credentialName), unlisted: unlisted(flow) }).toEqual({
+                        file,
+                        credentials: credentials.map((item) => item.credentialName),
+                        unlisted: []
+                    })
+                    expect(hostedModels(flow).filter(([component]) => local.has(component))).toEqual(localBefore)
+                }
+            }
+        }
+        expect(shippedUnlisted).toBeGreaterThan(0)
+        // Every replacement the table makes is a model that models.json lists for that provider.
+        for (const [folder, type] of [
+            ['chatflows', 'Chatflow'],
+            ['agentflowsv2', 'AgentflowV2']
+        ]) {
+            const dir = path.join(root, 'packages/server/marketplaces', folder)
+            for (const file of fs.readdirSync(dir).filter((name) => name.endsWith('.json'))) {
+                const shipped = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'))
+                const { flow } = templateForUse(structuredClone(shipped), type, catalog, [])
+                for (const [component, modelName] of hostedModels(flow)) {
+                    if (listed.has(component)) expect(listed.get(component).has(modelName)).toBe(true)
+                }
+            }
+        }
+        for (const name of ['azureChatOpenAI', 'chatMistralAI']) expect(listed.get(name).size).toBeGreaterThan(0)
+    })
+
+    it('leaves a custom model name that the replacement table does not know', () => {
+        const input = conversation()
+        input.nodes.find((node) => node.id === 'chatOpenAI_0').data.inputs.modelName = 'my-private-deployment'
+        const { flow, note } = templateForUse(input, 'Chatflow', catalog, [])
+        expect(flow.nodes.find((node) => node.id === 'chatOpenAI_0').data.inputs.modelName).toBe('my-private-deployment')
+        expect(note).toBe('')
+    })
+})
+
+describe('template copies switch only to fully configured chat models', () => {
+    const root = path.join(__dirname, '../../../..')
+    // The checked-in component catalog. Its entries carry inputParams, so map each one to the shape
+    // getNodesByCategory returns at runtime: inputs as a list, with the credential kept separately.
+    const shipped = JSON.parse(fs.readFileSync(path.join(root, 'packages/cli/lib/project/components.json'), 'utf8'))
+    const catalog = shipped
+        .map((entry) => entry.data)
+        .filter((data) => data?.category === 'Chat Models')
+        .map((data) => {
+            const params = Array.isArray(data.inputParams) ? data.inputParams : []
+            const credential = params.find((param) => param?.type === 'credential')
+            return {
+                name: data.name,
+                label: data.label,
+                category: data.category,
+                version: data.version,
+                type: data.type,
+                baseClasses: data.baseClasses,
+                badge: data.badge,
+                inputs: params.filter((param) => param?.type !== 'credential'),
+                ...(credential ? { credential } : {})
+            }
+        })
+    const labelOf = new Map(catalog.map((descriptor) => [descriptor.label, descriptor.name]))
+
+    const modelRows = (flow) => {
+        const rows = []
+        for (const node of flow.nodes || []) {
+            const data = node.data || {}
+            const inputs = data.inputs || {}
+            if (data.category === 'Chat Models') rows.push({ component: data.name, inputs })
+            for (const key of Object.keys(inputs)) {
+                if (key.endsWith('Model') && typeof inputs[key] === 'string' && catalog.some((item) => item.name === inputs[key])) {
+                    rows.push({ component: inputs[key], inputs: inputs[key + 'Config'] || {} })
+                }
+            }
+        }
+        return rows
+    }
+    const emptyRequired = (component, inputs) => {
+        const descriptor = catalog.find((item) => item.name === component)
+        const params = Array.isArray(descriptor?.inputs) ? descriptor.inputs : descriptor?.inputParams || []
+        return params
+            .filter((param) => param?.name && param.type !== 'credential' && !param.optional && !param.hidden && !param.show && !param.hide)
+            .filter((param) => {
+                const value = inputs[param.name]
+                return value === undefined || value === null || (typeof value === 'string' && value.trim() === '')
+            })
+            .map((param) => param.name)
+    }
+
+    it('never leaves a required input empty after a switch, and never announces a switch that did not happen', () => {
+        const credentialTypes = new Map()
+        for (const descriptor of catalog) {
+            for (const name of descriptor.credential?.credentialNames || []) {
+                if (!credentialTypes.has(name)) credentialTypes.set(name, descriptor.name)
+            }
+        }
+        expect(credentialTypes.size).toBeGreaterThan(10)
+        let switches = 0
+        for (const [folder, type] of [
+            ['chatflows', 'Chatflow'],
+            ['agentflowsv2', 'AgentflowV2']
+        ]) {
+            const dir = path.join(root, 'packages/server/marketplaces', folder)
+            for (const file of fs.readdirSync(dir).filter((name) => name.endsWith('.json'))) {
+                const shipped = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'))
+                const before = modelRows(shipped).map((row) => row.component)
+                for (const credentialName of credentialTypes.keys()) {
+                    const key = { id: 'key-' + credentialName, name: credentialName, credentialName }
+                    const { flow, note } = templateForUse(structuredClone(shipped), type, catalog, [key])
+                    const after = modelRows(flow)
+                    const where = { file: folder + '/' + file, credentialName }
+                    const empty = after.flatMap((row) => emptyRequired(row.component, row.inputs).map((name) => row.component + '.' + name))
+                    expect({ ...where, empty }).toEqual({ ...where, empty: [] })
+                    const switched = JSON.stringify(before.slice().sort()) !== JSON.stringify(after.map((row) => row.component).sort())
+                    if (switched) switches += 1
+                    // Only providers in PREFERRED_CHAT_MODELS are switch targets.
+                    const allowed = new Set([
+                        'chatOpenAI',
+                        'chatAnthropic',
+                        'chatXAI',
+                        'chatGoogleGenerativeAI',
+                        'chatMistralAI',
+                        'groqChat',
+                        'chatDeepseek',
+                        'chatOpenRouter'
+                    ])
+                    const targets = after.map((row) => row.component).filter((component) => !before.includes(component))
+                    expect({ ...where, outsideAllowlist: targets.filter((component) => !allowed.has(component)) }).toEqual({
+                        ...where,
+                        outsideAllowlist: []
+                    })
+                    const claim =
+                        /^This template now uses (.+?)(?: \((.+?)\))? instead of (.+?), (?:with your key|pick your key on the card)\./.exec(
+                            note
+                        )
+                    if (claim) {
+                        const to = labelOf.get(claim[1]) || claim[1]
+                        expect({ ...where, claimed: to, present: after.some((row) => row.component === to) }).toEqual({
+                            ...where,
+                            claimed: to,
+                            present: true
+                        })
+                        expect({ ...where, switched }).toEqual({ ...where, switched: true })
+                    }
+                }
+            }
+        }
+        expect(switches).toBeGreaterThan(0)
+    })
+
+    it('keeps the template provider when the only key is for a provider outside the switch list', () => {
+        const credentialTypes = new Map()
+        for (const descriptor of catalog) {
+            for (const name of descriptor.credential?.credentialNames || []) {
+                if (!credentialTypes.has(name)) credentialTypes.set(name, descriptor.name)
+            }
+        }
+        const allowed = new Set([
+            'chatOpenAI',
+            'chatAnthropic',
+            'chatXAI',
+            'chatGoogleGenerativeAI',
+            'chatMistralAI',
+            'groqChat',
+            'chatDeepseek',
+            'chatOpenRouter'
+        ])
+        const outside = [...credentialTypes].filter(([, component]) => !allowed.has(component))
+        expect(outside.length).toBeGreaterThan(5)
+        for (const [folder, type] of [
+            ['chatflows', 'Chatflow'],
+            ['agentflowsv2', 'AgentflowV2']
+        ]) {
+            const dir = path.join(root, 'packages/server/marketplaces', folder)
+            for (const file of fs.readdirSync(dir).filter((name) => name.endsWith('.json'))) {
+                const shipped = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'))
+                const before = modelRows(shipped).map((row) => row.component)
+                for (const [credentialName, component] of outside) {
+                    // A key for the template's own provider is filled in as before, so only other providers count.
+                    if (before.includes(component)) continue
+                    const key = { id: 'key-' + credentialName, name: credentialName, credentialName }
+                    const { flow, note } = templateForUse(structuredClone(shipped), type, catalog, [key])
+                    const where = { file: folder + '/' + file, credentialName }
+                    expect({ ...where, components: modelRows(flow).map((row) => row.component) }).toEqual({ ...where, components: before })
+                    expect({ ...where, claimsSwitch: /instead of .+, (?:with your key|pick your key on the card)/.test(note) }).toEqual({
+                        ...where,
+                        claimsSwitch: false
+                    })
+                }
+            }
+        }
     })
 })

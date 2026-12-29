@@ -306,12 +306,9 @@ const CodeStep = ({ serviceName, error, saving, onSubmit }) => {
             noValidate
         >
             <Stack gap={2.25}>
-                <Box>
-                    <Typography variant='h2' sx={{ fontSize: '1.45rem', fontWeight: 700 }}>
-                        {t('setup.code.label')}
-                    </Typography>
-                    <SetupCodeHelp serviceName={serviceName} />
-                </Box>
+                <Typography variant='h2' sx={{ fontSize: '1.45rem', fontWeight: 700 }}>
+                    {t('setup.code.label')}
+                </Typography>
                 <TextField
                     fullWidth
                     label={t('setup.code.label')}
@@ -334,6 +331,7 @@ const CodeStep = ({ serviceName, error, saving, onSubmit }) => {
                 >
                     {t('setup.code.continue')}
                 </Button>
+                <SetupCodeHelp serviceName={serviceName} />
             </Stack>
         </form>
     )
