@@ -19,6 +19,7 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Fixed
 
+-   Add searchable node suggestions, clearer Postgres settings in both card looks, dismissible canvas starter guides with working examples, readable Query Lab setup guidance and open-space node placement (#886, #889). New harness Postgres cards in Studio and `project init --catalog` now start with team SQL datasets off; the switch stays disabled until a saved connection and selected tables exist. Existing saved settings stay unchanged.
 -   Vertex AI chat nodes with Region left blank use the global endpoint for newer Claude models, including custom model names. Older regional Claude models keep the provider default, and explicit Region selections take precedence.
 -   Version History GitHub copying offers explicit review and comparison of proven version-file clashes, with final queued outcomes and overwrite acknowledgement before copying resumes (#774). Foreign files remain protected. The duplicate-message fix (#772) first ships in this release.
 

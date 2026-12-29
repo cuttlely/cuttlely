@@ -1,4 +1,17 @@
-import { displayLabel, docsLink, linkNote, nodeSearchTerms, regroupForPalette, wiredPostgres } from './nodeDisplayNames'
+import {
+    INPUT_DISPLAY,
+    SEARCH_ALIASES,
+    TYPE_DISPLAY,
+    displayAnchorLabel,
+    displayInputLabel,
+    displayLabel,
+    displayType,
+    docsLink,
+    linkNote,
+    nodeSearchTerms,
+    regroupForPalette,
+    wiredPostgres
+} from './nodeDisplayNames'
 import { searchNodes } from './nodeSearch'
 
 // Made-up palette entries shaped like the node list the server sends.
@@ -93,4 +106,49 @@ describe('link notes from edges', () => {
         expect(wiredPostgres('spec_1', nodes, edges).map((node) => node.id)).toEqual(['pg_1'])
         expect(JSON.stringify({ nodes, edges })).toBe(before)
     })
+})
+
+it('analyst finds Postgres, specialist and Query Lab nodes', () => {
+    const names = [
+        'postgreSQLMCP',
+        'harnessSpecialist',
+        'harness',
+        'snowflakeQueryLab',
+        'bigqueryQueryLab',
+        'databricksQueryLab',
+        'salesforceQueryLab'
+    ]
+    const nodes = [...names, 'calculator'].map((name) => ({ name, label: name, category: 'Tools' }))
+    const before = JSON.stringify(nodes)
+    expect(
+        searchNodes(nodes, 'analyst')
+            .map((node) => node.name)
+            .sort()
+    ).toEqual([...names].sort())
+    expect(searchNodes(nodes, 'sqlite').map((node) => node.name)).toContain('postgreSQLMCP')
+    expect(nodeSearchTerms(nodes[0])).toEqual(expect.arrayContaining(['analyst', 'query lab', 'sandbox', 'sqlite']))
+    for (const [name, aliases] of Object.entries(SEARCH_ALIASES)) {
+        expect(nodeSearchTerms({ name })).toEqual(expect.arrayContaining(aliases))
+    }
+    expect(SEARCH_ALIASES.harnessChief).toEqual(['team lead', 'lead', 'agent team'])
+    expect(nodeSearchTerms()).toEqual([])
+    expect(JSON.stringify(nodes)).toBe(before)
+})
+
+it('anchor and input labels use plain names only when stock', () => {
+    expect(TYPE_DISPLAY).toEqual({ HarnessChief: 'Team lead', HarnessSpecialist: 'Specialist', 'PostgreSQL MCP Tool': 'Database tool' })
+    for (const [stock, shown] of Object.entries(TYPE_DISPLAY)) expect(displayAnchorLabel(stock)).toBe(shown)
+    expect(displayAnchorLabel('My database')).toBe('My database')
+    expect(displayType('HarnessChief | Tool | PostgreSQL MCP Tool')).toBe('Team lead | Tool | Database tool')
+    expect(displayType()).toBe('')
+    expect(INPUT_DISPLAY).toEqual({ harnessSpecialist: { attached: 'Tools and data' } })
+    const anchor = { id: 's-input-attached-Tool', name: 'attached', label: 'Attached', type: 'Tool' }
+    const before = { ...anchor }
+    expect(displayInputLabel('harnessSpecialist', anchor)).toBe('Tools and data')
+    expect(displayInputLabel('harnessSpecialist', { ...anchor, label: 'My tools' })).toBe('My tools')
+    expect(displayInputLabel('harnessSpecialist', { ...anchor, name: 'other' })).toBe('Attached')
+    expect(displayInputLabel('other', anchor)).toBe('Attached')
+    expect(anchor).toEqual(before)
+    expect(displayLabel({ name: 'postgreSQLMCP', label: 'PostgreSQL MCP' })).toBe('Postgres (MCP)')
+    expect(displayLabel({ name: 'postgreSQLMCP', label: 'My database' })).toBe('My database')
 })

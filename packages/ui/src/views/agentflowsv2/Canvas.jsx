@@ -27,6 +27,9 @@ import AgentFlowEdge from './AgentFlowEdge'
 import ConnectionLine from './ConnectionLine'
 import StickyNote from './StickyNote'
 import CanvasHeader from '@/views/canvas/CanvasHeader'
+import CanvasStarterChecklist from '@/views/canvas/CanvasStarterChecklist'
+import { freeSpot, layoutSize } from '@/utils/tidyHarnessLayout'
+import { useAuth } from '@/hooks/useAuth'
 import { untrustFlow } from '@/utils/importVerify'
 import CanvasLoadGuard, {
     canvasLoadBlocked,
@@ -113,6 +116,7 @@ const edgeTypes = { agentFlow: AgentFlowEdge }
 const AgentflowCanvas = () => {
     const theme = useTheme()
     const navigate = useNavigate()
+    const { hasPermission } = useAuth()
     const customization = useSelector((state) => state.customization)
 
     const { pathname, state } = useLocation()
@@ -756,11 +760,8 @@ const AgentflowCanvas = () => {
             const newNodeId = getUniqueNodeId(nodeData, reactFlowInstance.getNodes())
             const newNodeLabel = getUniqueNodeLabel(nodeData, nodes)
 
-            const newNode = {
-                id: newNodeId,
-                position,
-                data: { ...initNode(nodeData, newNodeId, true), label: newNodeLabel }
-            }
+            const data = { ...initNode(nodeData, newNodeId, true), label: newNodeLabel }
+            const newNode = { id: newNodeId, position, data }
 
             if (nodeData.type === 'Iteration') {
                 newNode.type = 'iteration'
@@ -837,6 +838,8 @@ const AgentflowCanvas = () => {
                     x: position.x - parentNode.position.x,
                     y: position.y - parentNode.position.y
                 }
+            } else {
+                newNode.position = freeSpot(position, layoutSize({ data }), nodes)
             }
 
             setSelectedNode(newNode)
@@ -1569,6 +1572,13 @@ const AgentflowCanvas = () => {
                                             )}
                                             {!chatPopupOpen && <ValidationPopUp isAgentCanvas={true} chatflowid={chatflowId} />}
                                         </ReactFlow>
+                                        <CanvasStarterChecklist
+                                            kind='agentflow'
+                                            nodes={nodes}
+                                            edges={edges}
+                                            saved={Boolean(chatflow?.id || chatflowId)}
+                                            canUseTemplates={hasPermission('templates:marketplace,templates:custom')}
+                                        />
                                     </div>
                                     {panelOpen && (
                                         <EditNodeDialog
