@@ -39,10 +39,15 @@ import { createMemoryRouter, RouterProvider, useNavigate } from 'react-router-do
 import { ThemeProvider, createTheme } from '@mui/material/styles'
 
 import queryLabApi from '@/api/queryLab'
-import canvasReducer, { initialState } from '@/store/reducers/canvasReducer'
-import { REMOVE_DIRTY, SET_DIRTY } from '@/store/actions'
-import { usePrompt } from '@/utils/usePrompt'
 import QueryLabWorkbench from './QueryLabWorkbench'
+
+// Keep the real Redux and router guard behavior for the exit regressions.
+jest.mock('@/store/reducers/canvasReducer', () => jest.requireActual('@/store/reducers/canvasReducer'))
+jest.mock('@/store/actions', () => jest.requireActual('@/store/actions'))
+jest.mock('@/utils/usePrompt', () => jest.requireActual('@/utils/usePrompt'))
+const { default: canvasReducer, initialState } = jest.requireMock('@/store/reducers/canvasReducer')
+const { REMOVE_DIRTY, SET_DIRTY } = jest.requireMock('@/store/actions')
+const { usePrompt } = jest.requireMock('@/utils/usePrompt')
 
 // The memory router only needs these Request fields for routes without loaders.
 if (typeof globalThis.Request === 'undefined') {
