@@ -9,7 +9,7 @@ export const ONE_CONNECTION_NOTICE =
 export const RELATION_KIND_LABELS = Object.freeze({
     table: 'Table',
     view: 'View',
-    materialized_view: 'Materialized View'
+    materialized_view: 'Stored view'
 })
 
 export function formatRelationKindLabel(kind) {

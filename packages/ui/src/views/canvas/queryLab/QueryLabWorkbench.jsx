@@ -1,7 +1,7 @@
 import PropTypes from 'prop-types'
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
-import { Box, Button, Chip, Divider, Drawer, IconButton, Stack, Typography, useMediaQuery } from '@mui/material'
-import { IconX } from '@tabler/icons-react'
+import { Box, Button, Chip, Divider, Drawer, IconButton, Stack, Tooltip, Typography, useMediaQuery } from '@mui/material'
+import { IconInfoCircle, IconX } from '@tabler/icons-react'
 import { useTheme } from '@mui/material/styles'
 import ConnectionRail from './ConnectionRail'
 import RelationBrowser from './RelationBrowser'
@@ -11,15 +11,9 @@ import SyncPreview from './SyncPreview'
 import ContractEditor from './ContractEditor'
 import useQueryLab from './useQueryLab'
 import { applyLocalScopePlan } from './model'
-import {
-    QUERY_LAB_CHECKED_TABLES_EXPLAIN,
-    QUERY_LAB_MAPPING_EXPLAIN,
-    QUERY_LAB_NO_SPECIALIST,
-    QUERY_LAB_SCOPE_EXPLAIN,
-    queryLabAppliedSavePublish,
-    queryLabOrderedPath,
-    queryLabSaveUpdatesLive
-} from './copy'
+import { queryLabNextStep } from './nextStep'
+import { srOnly, statusChipSx } from './statusChip'
+import { QUERY_LAB_MAPPING_EXPLAIN, QUERY_LAB_SCOPE_EXPLAIN, queryLabOrderedPath, queryLabSaveUpdatesLive } from './copy'
 
 const connectionDialects = {
     postgreSQLMCP: 'postgres',
@@ -49,6 +43,7 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
         onSaveHarness,
         onConnectCredential,
         onAddSpecialist,
+        onOpenCanvas,
         onPendingSelectionEditsChange,
         onPendingContractEditsChange,
         currentUserId = ''
@@ -162,6 +157,27 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
             : ''
     const selected = activeConnectionId ? ql.selectedRelations : []
     const relationHint = selected.length === 1 ? selected[0] : selected.find((relation) => relation.name === ql.inspectedRelationName)
+    const nextStep = queryLabNextStep({
+        specialists: ql.specialists,
+        postgresNodes: ql.postgresNodes,
+        activeSpecialist: ql.activeSpecialist,
+        activePostgresNode: ql.activePostgresNode,
+        hasPendingSelectionEdits: ql.hasPendingSelectionEdits,
+        hasVerifiedPreview: ql.hasVerifiedPreview,
+        appliedNeedsSave: ql.appliedNeedsSave,
+        isDirty,
+        hasDraft: Boolean(draftStatus?.draft),
+        saveUpdatesLive
+    })
+    const headerAction = {
+        'add-specialist': onAddSpecialist,
+        'add-database': onOpenCanvas,
+        'wire-database': onOpenCanvas && (() => onOpenCanvas(ql.activeSpecialist.nodeId)),
+        'fix-connections': onOpenCanvas && (() => onOpenCanvas(ql.activeSpecialist.nodeId)),
+        'connect-credential': onConnectCredential && (() => onConnectCredential(ql.activePostgresNode.nodeId))
+    }
+    const showHeaderAction = Object.hasOwn(headerAction, nextStep.key)
+    const howItWorks = `${QUERY_LAB_MAPPING_EXPLAIN} ${QUERY_LAB_SCOPE_EXPLAIN}`
 
     return (
         <Box
@@ -194,6 +210,19 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
                         <Typography variant='h6' sx={{ fontWeight: 700, fontSize: '1rem' }}>
                             Query Lab
                         </Typography>
+                        <Tooltip title={howItWorks}>
+                            <IconButton
+                                size='small'
+                                aria-label='How Query Lab works'
+                                aria-describedby='ql-how-it-works-text'
+                                data-testid='ql-how-it-works'
+                            >
+                                <IconInfoCircle size={18} />
+                            </IconButton>
+                        </Tooltip>
+                        <Box component='span' id='ql-how-it-works-text' data-testid='ql-how-it-works-text' sx={srOnly}>
+                            {howItWorks}
+                        </Box>
                         {chatflow?.name && (
                             <Typography variant='body2' color='text.secondary'>
                                 {chatflow.name}
@@ -203,15 +232,15 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
                             size='small'
                             variant='outlined'
                             label={draftStatus?.draft ? 'Draft' : 'Live'}
-                            sx={{ height: 20, fontSize: '0.7rem' }}
+                            sx={(theme) => statusChipSx(theme, 'default')}
                         />
                         {ql.appliedNeedsSave && (
                             <Chip
                                 size='small'
-                                color='warning'
+                                variant='outlined'
                                 label='Applied changes need Save'
                                 data-testid='ql-applied-needs-save'
-                                sx={{ height: 20, fontSize: '0.7rem', fontWeight: 600 }}
+                                sx={(theme) => statusChipSx(theme, 'warning')}
                             />
                         )}
                     </Stack>
@@ -243,34 +272,20 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
                 <Typography variant='body2' color='text.secondary' sx={{ mt: 0.75 }} data-testid='ql-ordered-path'>
                     {queryLabOrderedPath({ saveUpdatesLive })}
                 </Typography>
-                <Typography variant='body2' color='text.secondary' sx={{ mt: 0.5 }} data-testid='ql-mapping-scope-explain'>
-                    {QUERY_LAB_MAPPING_EXPLAIN} {QUERY_LAB_SCOPE_EXPLAIN}
-                </Typography>
                 <Typography variant='body2' color='text.secondary' sx={{ mt: 0.5 }} data-testid='ql-workbench-status'>
-                    {ql.specialists.length === 0
-                        ? QUERY_LAB_NO_SPECIALIST
-                        : interactionBlocked
-                        ? 'On Canvas, connect one database node with a saved read-only credential to the specialist you want to configure.'
-                        : pendingSelectionEdits
-                        ? QUERY_LAB_CHECKED_TABLES_EXPLAIN
-                        : ql.appliedNeedsSave
-                        ? queryLabAppliedSavePublish({
-                              postgresSource: Boolean(ql.activePostgresNode && !ql.activePostgresNode.requiresManagedScope),
-                              saveUpdatesLive
-                          })
-                        : 'Pick a specialist and inspect its tables. Select only the data it needs. Browsing reads the catalog without sampling business rows.'}
+                    {nextStep.hint}
                 </Typography>
-                {ql.specialists.length === 0 && (
+                {showHeaderAction && (
                     <Stack direction='row' spacing={1} sx={{ mt: 1 }} flexWrap='wrap' useFlexGap>
                         <Button
                             size='small'
                             variant='contained'
-                            onClick={() => onAddSpecialist?.()}
-                            disabled={!onAddSpecialist}
-                            data-testid='ql-add-specialist'
+                            onClick={() => headerAction[nextStep.key]?.()}
+                            disabled={!headerAction[nextStep.key]}
+                            data-testid={nextStep.key === 'add-specialist' ? 'ql-add-specialist' : 'ql-next-step'}
                             sx={{ textTransform: 'none' }}
                         >
-                            Add a specialist
+                            {nextStep.label}
                         </Button>
                     </Stack>
                 )}
@@ -293,7 +308,7 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
                 />
 
                 {/* Center browser + inspector */}
-                <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, minHeight: 0, overflow: 'hidden' }}>
+                <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, minHeight: 0, overflowY: 'auto' }}>
                     <RelationBrowser
                         catalog={ql.activeCatalog}
                         loading={ql.catalogLoading}
@@ -314,16 +329,20 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
                                 : undefined
                         }
                     />
-                    <Divider />
-                    <Box sx={{ maxHeight: 240, overflowY: 'auto', bgcolor: 'background.paper' }}>
-                        <RelationInspector
-                            relationName={ql.inspectedRelationName}
-                            detail={ql.inspectedDetail}
-                            loading={ql.detailLoading}
-                            error={ql.detailError}
-                            fetchedAt={ql.activeCatalog?.fetchedAt || null}
-                        />
-                    </Box>
+                    {ql.inspectedRelationName && (
+                        <>
+                            <Divider />
+                            <Box sx={{ maxHeight: { xs: 160, lg: 200 }, overflowY: 'auto', bgcolor: 'background.paper', flexShrink: 0 }}>
+                                <RelationInspector
+                                    relationName={ql.inspectedRelationName}
+                                    detail={ql.inspectedDetail}
+                                    loading={ql.detailLoading}
+                                    error={ql.detailError}
+                                    fetchedAt={ql.activeCatalog?.fetchedAt || null}
+                                />
+                            </Box>
+                        </>
+                    )}
                 </Box>
 
                 {/* Right assistant drawer (docked on lg+, collapsible Drawer on narrower viewports) */}
@@ -407,6 +426,7 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
             />
 
             <SyncPreview
+                primaryKey={nextStep.key}
                 plan={ql.effectivePlan}
                 syncPreviewMeta={ql.syncPreviewMeta}
                 hasPendingSelectionEdits={ql.hasPendingSelectionEdits}
@@ -449,6 +469,7 @@ QueryLabWorkbench.propTypes = {
     onSaveHarness: PropTypes.func,
     onConnectCredential: PropTypes.func,
     onAddSpecialist: PropTypes.func,
+    onOpenCanvas: PropTypes.func,
     onPendingSelectionEditsChange: PropTypes.func,
     onPendingContractEditsChange: PropTypes.func,
     currentUserId: PropTypes.string

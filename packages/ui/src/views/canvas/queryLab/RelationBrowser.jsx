@@ -16,14 +16,16 @@ import {
     Typography
 } from '@mui/material'
 import { deterministicCompare, findUnavailableSelections, formatRelationKindLabel } from './model'
-import { QUERY_LAB_CHECKED_TABLES_EXPLAIN, QUERY_LAB_SCOPE_EXPLAIN } from './copy'
+import { statusChipSx } from './statusChip'
 
 const ROW_HEIGHT = 44
 const VISIBLE_WINDOW_ROWS = 40
 
+const STORED_VIEW_TIP = 'A stored (materialized) view is a query result the database saves. It reads like a table.'
+
 const KIND_OPTIONS = [
     { key: 'table', label: 'Table' },
-    { key: 'materialized_view', label: 'Materialized View' },
+    { key: 'materialized_view', label: 'Stored view', tip: STORED_VIEW_TIP },
     { key: 'view', label: 'View' }
 ]
 
@@ -136,24 +138,27 @@ const RelationBrowser = ({
     const filteredSelectedCount = filteredRelations.filter((r) => selectedSet.has(r.name)).length
 
     return (
-        <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, overflow: 'hidden' }} data-testid='ql-relation-browser'>
-            <Box sx={{ p: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
-                <Typography variant='body2' color='text.secondary' sx={{ mb: 1 }} data-testid='ql-checked-tables-explain'>
-                    {QUERY_LAB_CHECKED_TABLES_EXPLAIN} {QUERY_LAB_SCOPE_EXPLAIN}
-                </Typography>
+        <Box
+            sx={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, minHeight: 0, overflow: 'hidden' }}
+            data-testid='ql-relation-browser'
+        >
+            <Box sx={{ p: 1.5, flexShrink: 0, borderBottom: '1px solid', borderColor: 'divider' }}>
                 {isUnrestrictedManual && (
                     <Alert severity='info' variant='outlined' sx={{ mb: 1.25 }} data-testid='ql-unrestricted-manual-notice'>
-                        <strong>All readable relations (manual):</strong> Select specific tables, views, or materialized views below to
-                        manage this specialist&apos;s scope explicitly. Query Lab never auto-checks all catalog objects.
+                        This specialist can currently read every table. Tick specific tables below to limit it. Query Lab never ticks tables
+                        for you.
                     </Alert>
                 )}
 
                 <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }} sx={{ mb: 1 }}>
                     <FormControl size='small' sx={{ minWidth: 150 }}>
-                        <InputLabel id='ql-schema-filter-label'>Schema</InputLabel>
+                        <InputLabel id='ql-schema-filter-label' title='A schema is a folder of tables inside the database.'>
+                            Schema
+                        </InputLabel>
                         <Select
                             labelId='ql-schema-filter-label'
                             label='Schema'
+                            title='A schema is a folder of tables inside the database.'
                             value={schemaFilter}
                             onChange={(e) => setSchemaFilter(e.target.value)}
                             data-testid='ql-schema-select'
@@ -170,8 +175,8 @@ const RelationBrowser = ({
                     <TextField
                         size='small'
                         fullWidth
-                        label='Search relations'
-                        placeholder='Filter by schema, relation name, or comment'
+                        label='Search tables'
+                        placeholder='Type a table name, schema or description'
                         value={searchText}
                         onChange={(e) => setSearchText(e.target.value)}
                         inputProps={{ 'data-testid': 'ql-relation-search' }}
@@ -185,6 +190,7 @@ const RelationBrowser = ({
                             <Chip
                                 key={opt.key}
                                 label={opt.label}
+                                title={opt.tip}
                                 size='small'
                                 clickable
                                 color={active ? 'primary' : 'default'}
@@ -205,16 +211,16 @@ const RelationBrowser = ({
                     />
                 </Stack>
 
-                <Stack direction='row' spacing={1} alignItems='center' flexWrap='wrap' useFlexGap>
+                <Stack direction='row' spacing={1} alignItems='center' flexWrap='wrap' useFlexGap sx={{ rowGap: 0.75 }}>
                     <Button
                         size='small'
                         variant='outlined'
                         disabled={disabled || filteredRelations.length === 0}
                         onClick={() => onSelectRelations?.(filteredRelations)}
                         data-testid='ql-select-filtered'
-                        sx={{ textTransform: 'none' }}
+                        sx={{ textTransform: 'none', whiteSpace: 'nowrap', flexShrink: 0 }}
                     >
-                        Select filtered ({filteredRelations.length})
+                        Select all shown ({filteredRelations.length})
                     </Button>
                     <Button
                         size='small'
@@ -222,9 +228,9 @@ const RelationBrowser = ({
                         disabled={disabled || filteredSelectedCount === 0}
                         onClick={() => onClearRelations?.(filteredRelations)}
                         data-testid='ql-clear-filtered'
-                        sx={{ textTransform: 'none' }}
+                        sx={{ textTransform: 'none', whiteSpace: 'nowrap', flexShrink: 0 }}
                     >
-                        Clear filtered ({filteredSelectedCount})
+                        Unselect shown ({filteredSelectedCount})
                     </Button>
                     <Button
                         size='small'
@@ -233,16 +239,17 @@ const RelationBrowser = ({
                         disabled={disabled || selectedRelations.length === 0}
                         onClick={() => onClearAllDenyAll?.()}
                         data-testid='ql-clear-all-deny'
-                        sx={{ textTransform: 'none' }}
+                        title='Unselects every table. After you apply, this specialist cannot read any table.'
+                        sx={{ textTransform: 'none', whiteSpace: 'nowrap', flexShrink: 0 }}
                     >
-                        Clear all (deny all)
+                        Block all tables
                     </Button>
                     <Typography
                         variant='caption'
                         color='text.secondary'
                         role='status'
                         aria-live='polite'
-                        sx={{ ml: 'auto' }}
+                        sx={{ ml: 'auto', flexBasis: { xs: '100%', sm: 'auto' } }}
                         data-testid='ql-selection-live-region'
                     >
                         {selectedRelations.length} selected · {filteredRelations.length} shown
@@ -254,14 +261,14 @@ const RelationBrowser = ({
                 <Box sx={{ p: 1.25, borderBottom: '1px solid', borderColor: 'divider' }} data-testid='ql-unavailable-selections'>
                     <Alert severity='warning' variant='outlined'>
                         <Typography variant='caption' sx={{ fontWeight: 700, display: 'block', mb: 0.5 }}>
-                            Unavailable selections ({unavailableSelections.length}) — not present in the latest catalog:
+                            Missing tables ({unavailableSelections.length}) — selected earlier but no longer in the database:
                         </Typography>
                         <Stack direction='row' spacing={0.75} flexWrap='wrap' useFlexGap>
                             {unavailableSelections.map((rel) => (
                                 <Chip
                                     key={rel.name}
                                     size='small'
-                                    color='warning'
+                                    sx={(theme) => statusChipSx(theme, 'warning')}
                                     variant='outlined'
                                     label={rel.name}
                                     onDelete={disabled ? undefined : () => onRemoveUnavailable?.(rel.name)}
@@ -275,7 +282,7 @@ const RelationBrowser = ({
 
             {error && (
                 <Alert severity='error' variant='outlined' sx={{ m: 1.5 }} data-testid='ql-catalog-error'>
-                    {error.message || 'Catalog inspection failed.'}
+                    {error.message || 'Could not load the table list.'}
                 </Alert>
             )}
 
@@ -283,15 +290,15 @@ const RelationBrowser = ({
                 <Stack direction='row' spacing={1} alignItems='center' justifyContent='center' sx={{ p: 4 }}>
                     <CircularProgress size={20} />
                     <Typography variant='body2' color='text.secondary'>
-                        Inspecting read-only catalog…
+                        Loading tables (read-only)…
                     </Typography>
                 </Stack>
             ) : flatRows.length === 0 ? (
                 <Box sx={{ p: 3 }}>
                     <Typography variant='body2' color='text.secondary'>
                         {relations.length === 0
-                            ? 'No readable relations loaded yet. Select a configured connection and click Refresh.'
-                            : 'No relations match the current schema, kind, or search filters.'}
+                            ? 'No tables loaded yet. Pick a database on the left, then select Refresh.'
+                            : 'No tables match these filters.'}
                     </Typography>
                     {catalog?.nextCursor && onLoadMore && (
                         <Box sx={{ mt: 1.5 }}>
@@ -303,7 +310,7 @@ const RelationBrowser = ({
                                 data-testid='ql-load-more-relations'
                                 sx={{ textTransform: 'none' }}
                             >
-                                {loading ? 'Loading…' : 'Load more relations'}
+                                {loading ? 'Loading…' : 'Load more tables'}
                             </Button>
                         </Box>
                     )}
@@ -311,10 +318,10 @@ const RelationBrowser = ({
             ) : (
                 <Box
                     role='tree'
-                    aria-label='Database relations'
+                    aria-label='Database tables'
                     ref={listContainerRef}
                     onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
-                    sx={{ flex: 1, overflowY: 'auto', px: 1 }}
+                    sx={{ flex: 1, minHeight: 220, overflowY: 'auto', px: 1 }}
                     data-testid='ql-virtualized-list'
                 >
                     {topSpacer > 0 && <Box sx={{ height: topSpacer }} />}
@@ -342,7 +349,7 @@ const RelationBrowser = ({
                                         disabled={disabled}
                                         checked={allChecked}
                                         indeterminate={indeterminate}
-                                        inputProps={{ 'aria-label': `Select all relations in schema ${row.schemaName}` }}
+                                        inputProps={{ 'aria-label': `Select all tables in schema ${row.schemaName}` }}
                                         onChange={() => {
                                             if (allChecked) onClearRelations?.(row.items)
                                             else onSelectRelations?.(row.items)
@@ -411,9 +418,9 @@ const RelationBrowser = ({
                                     <Chip
                                         size='small'
                                         variant='outlined'
-                                        color={rel.kind === 'materialized_view' ? 'secondary' : rel.kind === 'view' ? 'info' : 'default'}
                                         label={formatRelationKindLabel(rel.kind)}
-                                        sx={{ height: 20, fontSize: '0.68rem' }}
+                                        title={rel.kind === 'materialized_view' ? STORED_VIEW_TIP : undefined}
+                                        sx={(theme) => statusChipSx(theme, rel.kind === 'table' ? 'default' : 'info')}
                                     />
                                     {typeof rel.columnCount === 'number' && (
                                         <Typography variant='caption' color='text.secondary'>
@@ -428,7 +435,7 @@ const RelationBrowser = ({
                     {catalog?.nextCursor && onLoadMore && (
                         <Box sx={{ p: 1.5, textAlign: 'center' }}>
                             <Button size='small' variant='outlined' disabled={loading} onClick={onLoadMore} sx={{ textTransform: 'none' }}>
-                                {loading ? 'Loading…' : 'Load more relations'}
+                                {loading ? 'Loading…' : 'Load more tables'}
                             </Button>
                         </Box>
                     )}

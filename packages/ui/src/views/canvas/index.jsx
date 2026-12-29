@@ -1787,7 +1787,7 @@ const Canvas = () => {
                 if (!sawDirty && Date.now() - started > 1500) break
             }
             if (canvasRef.current?.isDirty) {
-                setUnsavedSelectionError('The selection edits were applied but the harness was not saved. Stay here and use Save harness.')
+                setUnsavedSelectionError('The selection edits were applied but the harness was not saved. Stay here and use Save.')
                 return
             }
             setUnsavedSelectionPrompt(null)
@@ -1952,6 +1952,15 @@ const Canvas = () => {
                                         >
                                             <QueryLabWorkbench
                                                 ref={queryLabRef}
+                                                onExit={() =>
+                                                    queryLabRequested && window.history.state?.idx > 0
+                                                        ? navigate(-1)
+                                                        : setStudioMode('canvas')
+                                                }
+                                                onOpenCanvas={(nodeId) => {
+                                                    setStudioMode('canvas')
+                                                    if (nodeId) setPanelNodeId(nodeId)
+                                                }}
                                                 onPendingSelectionEditsChange={handleQueryLabSelectionDirty}
                                                 onPendingContractEditsChange={handleQueryLabContractDirty}
                                                 chatflow={chatflow}

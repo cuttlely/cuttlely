@@ -20,7 +20,7 @@ const RelationInspector = ({ relationName, detail, loading = false, error = null
         return (
             <Box sx={{ p: 2 }} data-testid='ql-relation-inspector-empty'>
                 <Typography variant='body2' color='text.secondary'>
-                    Select a table, view, or materialized view to inspect its columns, keys, and metadata.
+                    Select a table to see its columns.
                 </Typography>
             </Box>
         )
