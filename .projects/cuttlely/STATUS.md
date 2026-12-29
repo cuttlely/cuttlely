@@ -390,7 +390,7 @@ At `dff7ce29`, all 30 full verification stages passed, expanded harness checks p
 
 ## PostgreSQL coordinator and identifier maintenance
 
-Commit `7259bed8` adds a five-minute SQL heartbeat on the storage coordinator's reserved PostgreSQL session. Each heartbeat has a ten-second limit. It never queues behind active member queries, and arriving member work waits for it to finish. The coordinator reports loss after a timeout. The serving process exits so its supervisor can start a fresh owner. Closure and failure stop the timer. Diagnostics contain only a bounded driver code, monotonic connection/query ages and an optional backend PID.
+Commit `7259bed8` adds a five-minute SQL heartbeat on the storage coordinator's reserved PostgreSQL session. Each heartbeat has a ten-second limit. It never queues behind active member queries, and arriving member work waits for it to finish. In that revision, a timeout discarded the session. After connection loss, the process stayed running, blocked API admission and failed health checks until a manual restart. Closure and failure stop the timer. Diagnostics contain only a bounded driver code, monotonic connection/query ages and an optional backend PID.
 
 The coordinator adapter and health-probe tests pass 16 cases; the storage and migration regressions pass 17 without skips. An isolated PostgreSQL/TCP proxy confirms that reserved-session SQL prevents simulated idle expiry, separate pooled health traffic does not, and a silent heartbeat response is bounded with physical client retirement and no queued queries. This simulation does not establish the cause of an external incident.
 
@@ -594,7 +594,7 @@ A published catalog team with a literal saved playbook and a fixed Pinecone coll
 
 A SQLite session reader now reopens the database if another process replaces the profile at the same path. The two-process regression continues the replacement chat while its writer has live WAL and SHM files, then checks the transcript again after both connections close.
 
-## PostgreSQL storage coordinator health
+## PostgreSQL storage coordinator recovery ([#908](https://github.com/cuttlely/cuttlely/pull/908))
 
 If the PostgreSQL storage coordinator loses its session, the process logs `coordinator_connection_lost`, kills live children and exits with 77 unless a stop is in progress. The web and queue launchers and direct PostgreSQL starts check connectivity before restarting. The replacement reacquires the shared advisory lock and checks the durable storage state before admitting work. Interrupted work follows the usual crash recovery path.
 
