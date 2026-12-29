@@ -44,7 +44,7 @@ jest.mock('reactflow', () => ({
 
 const apart = (a, b) => a.x >= b.x + b.width + 32 || a.x + a.width + 32 <= b.x || a.y >= b.y + b.height + 32 || a.y + a.height + 32 <= b.y
 const pending = () => mockCanvas.nodes.filter((n) => n.data.pending).map((n) => n.data.pending)
-function setup() {
+function setup(definition = { title: 'Untitled dashboard', harness: 'synthetic', cards: [] }) {
     const waiting = []
     const client = Object.assign(jest.fn(), {
         get: jest.fn(async () => ({ data: { queries: [] } })),
@@ -55,7 +55,7 @@ function setup() {
         <MemoryRouter>
             <VisualStudio
                 client={client}
-                definition={{ title: 'Untitled dashboard', harness: 'synthetic', cards: [] }}
+                definition={definition}
                 sources={[{ name: 'synthetic', label: 'Synthetic' }]}
                 Card={({ data }) => <article>{data.card.title}</article>}
                 user='synthetic-author'
@@ -242,4 +242,52 @@ test('layout blocks keep clear of pending boxes', () => {
     click('Bar chart')
     click('Heading')
     expect(apart(pending()[0], mockDraftState.draft.blocks[0])).toBe(true)
+})
+
+test('Tidy layout keeps pending boxes clear of layout blocks and Undo/Redo keeps boxes clear of cards', () => {
+    // Case 1: layout block at (0, 0) + pending box; Tidy layout must not move box onto the block
+    const v1 = setup({
+        title: 'With heading',
+        harness: 'synthetic',
+        cards: [],
+        blocks: [{ id: 'h1', kind: 'heading', text: 'Overview', page: 'Overview', x: 0, y: 0, width: 360, height: 80 }]
+    })
+    v1.click('Bar chart')
+    v1.click('Tidy layout')
+    expect(pending()).toHaveLength(1)
+    expect(apart(mockDraftState.draft.blocks[0], pending()[0])).toBe(true)
+    v1.unmount()
+
+    // Case 2: card at (392, 0) + pending box at (0, 0); Tidy swaps them, Undo restores card -> box stays clear of card
+    const v2 = setup({
+        title: 'With card',
+        harness: 'synthetic',
+        cards: [
+            {
+                id: 'c1',
+                title: 'Revenue',
+                kind: 'metric',
+                source: 'synthetic:0:sales',
+                hash: 'h',
+                params: {},
+                valueField: 'amount',
+                x: 392,
+                y: 0,
+                width: 360,
+                height: 448
+            }
+        ],
+        blocks: []
+    })
+    v2.click('Bar chart')
+    v2.click('Tidy layout')
+    expect(apart(mockDraftState.draft.cards[0], pending()[0])).toBe(true)
+
+    v2.click('Undo')
+    expect(mockDraftState.draft.cards[0].x).toBe(392)
+    expect(apart(mockDraftState.draft.cards[0], pending()[0])).toBe(true)
+
+    v2.click('Redo')
+    expect(apart(mockDraftState.draft.cards[0], pending()[0])).toBe(true)
+    v2.unmount()
 })

@@ -33,7 +33,7 @@ import {
 } from '@tabler/icons-react'
 import PropTypes from 'prop-types'
 import isEqual from 'lodash/isEqual'
-import { arrange, cardPosition, cardFootprint, themes, views, cardTypeValue, applyCardType } from './business'
+import { arrange, cardPosition, cardFootprint, keepOrMove, themes, views, cardTypeValue, applyCardType } from './business'
 import { DASHFLOW_QUERY_TIMEOUT_MS } from './requestLimits'
 import MeetingBrief from './MeetingBrief'
 import CanvasStart from './CanvasStart'
@@ -608,10 +608,31 @@ export default function VisualStudio(props) {
             ]
         })
     }
+    function keepSlotsClear(nextDraft, targetPage = null) {
+        const byPage = new Map()
+        const placedByPage = new Map()
+        let changed = false
+        const nextSlots = pendingSlotsRef.current.map((s) => {
+            if (targetPage && s.page !== targetPage) return s
+            if (!byPage.has(s.page)) {
+                byPage.set(s.page, here(nextDraft, s.page))
+                placedByPage.set(s.page, [])
+            }
+            const placed = placedByPage.get(s.page)
+            const pos = keepOrMove([...byPage.get(s.page), ...placed], { x: s.x, y: s.y }, { width: s.width, height: s.height })
+            if (pos.x !== s.x || pos.y !== s.y) changed = true
+            const moved = { ...s, ...pos }
+            placed.push(moved)
+            return moved
+        })
+        if (changed) storeSlots(nextSlots)
+    }
     function undo(back) {
         if (!busy) {
+            const target = back ? history.past.at(-1) : history.future[0]
             reset()
             move(back)
+            if (target) keepSlotsClear(target)
         }
     }
     function storeSlots(list) {
@@ -1655,21 +1676,9 @@ export default function VisualStudio(props) {
                                     onClick={() => {
                                         const latest = draftRef.current
                                         const arranged = arrange(latest.cards, page)
-                                        update({ ...latest, cards: arranged })
-                                        const pageItems = arranged.filter((c) => pageOf(c) === page)
-                                        const placed = []
-                                        storeSlots(
-                                            pendingSlotsRef.current.map((s) => {
-                                                if (s.page !== page) return s
-                                                const pos = cardPosition([...pageItems, ...placed], {
-                                                    width: s.width,
-                                                    height: s.height
-                                                })
-                                                const moved = { ...s, ...pos }
-                                                placed.push(moved)
-                                                return moved
-                                            })
-                                        )
+                                        const nextDraft = { ...latest, cards: arranged }
+                                        update(nextDraft)
+                                        keepSlotsClear(nextDraft, page)
                                         fit()
                                     }}
                                 >
