@@ -1,3 +1,4 @@
+import { storageJobSignal } from '../settings/runs'
 /**
  * Strictly no getRepository, appServer here, must be passed as parameter
  */
@@ -640,9 +641,11 @@ export const buildFlow = async ({
                 availableVariables
             )
 
+            if (isUpsert) storageJobSignal().throwIfAborted()
             if (isUpsert && stopNodeId && nodeId === stopNodeId) {
                 logger.debug(`[server]: [${orgId}]: Upserting ${reactFlowNode.data.label} (${reactFlowNode.data.id})`)
                 const indexResult = await newNodeInstance.vectorStoreMethods!['upsert']!.call(newNodeInstance, reactFlowNodeData, {
+                    signal: storageJobSignal(),
                     orgId,
                     workspaceId,
                     subscriptionId,
@@ -679,6 +682,7 @@ export const buildFlow = async ({
                         : undefined
                 const initNode = () =>
                     newNodeInstance.init(reactFlowNodeData, finalQuestion, {
+                        ...(isUpsert && { signal: storageJobSignal() }),
                         orgId,
                         workspaceId,
                         subscriptionId,

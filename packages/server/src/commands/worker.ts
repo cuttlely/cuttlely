@@ -5,7 +5,13 @@ import { QueueManager } from '../queue/QueueManager'
 import { BaseCommand } from './base'
 import { getDataSource } from '../DataSource'
 import { applicationFileStorage } from '../utils'
-import { registerAppStoreSource, closeSideStores, setCoordinatorFailureListener, storageCoordinatorFailure } from '../utils/appStoreSource'
+import {
+    registerAppStoreSource,
+    reconcileInterruptedSchedules,
+    closeSideStores,
+    setCoordinatorFailureListener,
+    storageCoordinatorFailure
+} from '../utils/appStoreSource'
 import { registerAppCredentialSource } from '../utils/credentialSource'
 import { logUnsupportedFlowiseUpgrade, runSupportedMigrations } from '../startup/flowiseUpgradeGuard'
 import { Telemetry } from '../utils/telemetry'
@@ -96,6 +102,7 @@ export default class Worker extends BaseCommand {
             await registerAppStoreSource(appDataSource, logger, undefined, { worker: true, ...applicationFileStorage() })
         }
         await runSupportedMigrations(appDataSource)
+        await reconcileInterruptedSchedules(appDataSource)
         await registerAppCredentialSource(appDataSource)
 
         // Initialize abortcontroller pool

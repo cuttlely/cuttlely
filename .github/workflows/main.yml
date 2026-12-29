@@ -161,6 +161,10 @@ jobs:
             CYPRESS_INSTALL_BINARY: '0'
             GIT_TERMINAL_PROMPT: '0'
         services:
+            redis:
+                image: ${{ matrix.lane == 'scripts' && 'mirror.gcr.io/library/redis:7-alpine' || '' }}
+                ports:
+                    - 6379:6379
             postgres:
                 image: mirror.gcr.io/library/postgres:16
                 env:
@@ -200,6 +204,7 @@ jobs:
               env:
                   PGPASSWORD: postgres
                   LANE: ${{ matrix.lane }}
+                  CUTTLELY_TEST_REDIS_PORT: 6379
               run: |
                   test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
                   pnpm verify --shard "$LANE"

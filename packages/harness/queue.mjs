@@ -1,4 +1,4 @@
-import { assertJobsAllowed, jobsStopped, trackStorageJob } from './side-store-maintenance.mjs'
+import { assertJobsAllowed, assertStorageReady, jobsStopped, trackStorageJob } from './side-store-maintenance.mjs'
 import { randomUUID } from 'node:crypto'
 import { assertHarnessCaller, serializableCaller, serializableNestedFlowCaller } from './caller.mjs'
 import { HarnessError } from './errors.mjs'
@@ -265,6 +265,8 @@ export function enqueueHarnessJob(args) {
 }
 
 export function claimJob(idlePoll = false) {
+    // The external supervisor replaces a failed member. An operator job pause can just wait.
+    if (queueMode() === 'external') assertStorageReady()
     if (jobsStopped()) return null
     // The statement claims the first queued job and returns that same row to exactly one worker.
     const db = database()
@@ -576,10 +578,10 @@ function resultWithRunId(result, runId) {
 }
 
 export async function executeJob(job) {
-    return trackStorageJob(() => executeClaimedJob(job))
+    return trackStorageJob((signal) => executeClaimedJob(job, signal))
 }
 
-async function executeClaimedJob(job, selected) {
+async function executeClaimedJob(job, stop, selected) {
     const request = localRuns.get(job.id)
     const local = request?.args
     const controller = new AbortController()
@@ -592,6 +594,7 @@ async function executeClaimedJob(job, selected) {
     // the stale-worker grace period, including on the first tick after a delayed claim.
     let nextHeartbeat = 0
     const timer = setInterval(() => {
+        if (stop.aborted) return
         let cancelled
         const now = performance.now()
         if (now >= nextHeartbeat) {
@@ -639,6 +642,7 @@ async function executeClaimedJob(job, selected) {
         const { runHarness, assertHarnessWorkspace, recordCancelledHarnessRun } = await import('./run.mjs')
         assertHarnessWorkspace(job.payload.name, callerFlowOptions(job.payload))
         const cancelBeforeStart = () => {
+            stop.throwIfAborted()
             if (!job.cancelRequested && !cancelRequested(job.id) && !local?.signal?.aborted) return
             controller.abort()
             recordCancelledHarnessRun(runArgs)
@@ -665,7 +669,7 @@ async function executeClaimedJob(job, selected) {
             ...(job.payload.trustedOutputPreview === true ? { trustedOutputPreview: true } : {}),
             modelBaseUrl: local?.modelBaseUrl,
             flowOptions: { ...runtime.flowOptions, [nativeToolJournal]: (entry) => recordToolPhase(job.id, entry) },
-            signal: controller.signal,
+            signal: AbortSignal.any([controller.signal, stop]),
             // Tracer callbacks exist only in the process that queued the job. A worker elsewhere runs untraced.
             callbacks: local?.callbacks,
             onAnswerPins: local?.onAnswerPins,
@@ -960,7 +964,7 @@ export function startWorkerLoop() {
             stopped: () => stopped,
             execute: (job, record) => {
                 hinted = false
-                return trackStorageJob(() => executeClaimedJob(job, record))
+                return trackStorageJob((signal) => executeClaimedJob(job, signal, record))
             },
             wait: waitForWork,
             wake: () => wake?.()

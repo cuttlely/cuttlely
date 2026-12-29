@@ -11,6 +11,7 @@ import express from 'express'
 import request from 'supertest'
 import { MissingModelCredentialError, missingModelCredentialMessage } from '@cuttlely/components'
 import { StatusCodes } from 'http-status-codes'
+import { setStorageJobsStopped } from '../settings/runs'
 import { DocumentStore } from '../database/entities/DocumentStore'
 import errorHandlerMiddleware from '../middlewares/errors'
 import { AppError } from '../errors/appError'
@@ -228,6 +229,23 @@ describe('document-store upsert HTTP errors', () => {
         expect(response.status).toBe(500)
         expect(response.body.statusCode).toBe(500)
         expect(response.body.message).toContain('Sample index is offline.')
+    })
+
+    it('stops a document upsert after the loader loses storage access', async () => {
+        process.env.MODE = 'main'
+        const repository = mockDocumentStoreApp.AppDataSource.getRepository(DocumentStore)
+        repository.save.mockImplementationOnce(async (store: DocumentStore) => {
+            setStorageJobsStopped(true)
+            return store
+        })
+        try {
+            const response = await request(app()).post('/api/v1/document-store/upsert/sample-store').send(upsertBody)
+            expect(response.body.message).toContain('Storage jobs stopped')
+            expect(repository.save).toHaveBeenCalledTimes(1)
+            expect(mockEmbeddingInit).not.toHaveBeenCalled()
+        } finally {
+            setStorageJobsStopped(false)
+        }
     })
 
     it('keeps the worker failure class and exact message before queue serialization', async () => {

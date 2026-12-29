@@ -62,7 +62,7 @@ export class ScheduleQueue extends BaseQueue {
         return this.queue
     }
 
-    async processJob(data: IScheduleAgentflowJobData): Promise<any> {
+    async processJob(data: IScheduleAgentflowJobData, jobId?: string): Promise<any> {
         if (this.appDataSource) data.appDataSource = this.appDataSource
         if (this.telemetry) data.telemetry = this.telemetry
         if (this.cachePool) data.cachePool = this.cachePool
@@ -72,6 +72,7 @@ export class ScheduleQueue extends BaseQueue {
         const { scheduleRecordId } = data
 
         const ctx = {
+            jobId,
             appDataSource: this.appDataSource,
             componentNodes: this.componentNodes,
             telemetry: this.telemetry,

@@ -1,6 +1,8 @@
 import { Queue, Worker, Job, QueueEvents, RedisOptions, KeepJobs } from 'bullmq'
 import { v4 as uuidv4 } from 'uuid'
 import logger from '../utils/logger'
+import { storageJobSignal } from '../settings/runs'
+import { runWithAbortSignal } from '../utils/clientAbort'
 import { storageJobsBlocked } from '../utils/appStoreSource'
 
 const QUEUE_REDIS_EVENT_STREAM_MAX_LEN = process.env.QUEUE_REDIS_EVENT_STREAM_MAX_LEN
@@ -25,7 +27,7 @@ export abstract class BaseQueue {
         this.queueEvents = new QueueEvents(queueName, { connection: this.connection })
     }
 
-    abstract processJob(data: any): Promise<any>
+    abstract processJob(data: any, jobId?: string): Promise<any>
 
     abstract getQueueName(): string
 
@@ -67,14 +69,19 @@ export abstract class BaseQueue {
                     if (storageJobsBlocked()) throw Worker.RateLimitError()
                     const start = new Date().getTime()
                     logger.info(`[BaseQueue] Processing job ${job.id} in ${this.queue.name} at ${new Date().toISOString()}`)
+                    const signal = storageJobSignal()
                     try {
-                        const result = await this.processJob(job.data)
+                        signal.throwIfAborted()
+                        const result = await runWithAbortSignal(signal, () => this.processJob(job.data, job.id))
+                        signal.throwIfAborted()
                         const end = new Date().getTime()
                         logger.info(
                             `[BaseQueue] Completed job ${job.id} in ${this.queue.name} at ${new Date().toISOString()} (${end - start}ms)`
                         )
                         return result
                     } catch (error) {
+                        // BullMQ still returns a pre-dispatch RateLimitError to waiting.
+                        if (signal.aborted) job.discard()
                         const end = new Date().getTime()
                         logger.error(
                             `[BaseQueue] Job ${job.id} failed in ${this.queue.name} at ${new Date().toISOString()} (${end - start}ms):`,
@@ -85,7 +92,10 @@ export abstract class BaseQueue {
                 },
                 {
                     connection: this.connection,
-                    concurrency
+                    concurrency,
+                    // A process can disappear after a provider accepts work but before Redis gets the
+                    // result. Fail ambiguous PostgreSQL jobs instead of dispatching them a second time.
+                    ...(process.env.DATABASE_TYPE === 'postgres' ? { maxStalledCount: 0 } : {})
                 }
             )
 

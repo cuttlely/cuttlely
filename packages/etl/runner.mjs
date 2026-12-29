@@ -21,6 +21,13 @@ import { getPipeline, latestVersion } from './versions.mjs'
 // and workers call executeRun(runId); runs, checkpoints and records already live in a database.
 const active = new Map()
 export const hasActiveRuns = () => active.size > 0
+// On membership loss the database gate is already closed. Cancel locally without writing a new run state.
+export function abortActiveRuns() {
+    for (const { control } of active.values()) {
+        control.stopRequested = 'cancel'
+        control.abort.abort()
+    }
+}
 let contextFor = () => ({})
 let maxActive = Math.max(1, Number(process.env.CUTTLELY_ETL_CONCURRENCY) || 1)
 let onError = () => {}
@@ -335,6 +342,10 @@ async function pump() {
                 await release()
                 throw error
             }
+        }
+        if (etlStore.gate.closed()) {
+            await release?.()
+            break
         }
         launch(run, release)
     }

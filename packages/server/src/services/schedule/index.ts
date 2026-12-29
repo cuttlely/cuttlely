@@ -294,6 +294,7 @@ const toggleScheduleEnabled = async (targetId: string, workspaceId: string, enab
 // ─── Log functions ─────────────────────────────────────────────────────────────
 
 const createTriggerLog = async (data: {
+    id?: string
     appDataSource: DataSource
     scheduleRecordId: string
     triggerType: ScheduleTriggerType
@@ -304,13 +305,18 @@ const createTriggerLog = async (data: {
     executionId?: string
     error?: string
     elapsedTimeMs?: number
-}): Promise<ScheduleTriggerLog> => {
+}): Promise<ScheduleTriggerLog | null> => {
     try {
         const repo = data.appDataSource.getRepository(ScheduleTriggerLog)
         const log = repo.create({
             id: uuidv4(),
             ...data
         })
+        // A deterministic occurrence id is a dispatch receipt. Never overwrite a previous result.
+        if (data.id) {
+            const inserted = await repo.createQueryBuilder().insert().values(log).orIgnore().returning('id').execute()
+            return inserted.raw.length ? log : null
+        }
         return await repo.save(log)
     } catch (error) {
         logger.error(`[ScheduleService]: createTriggerLog failed: ${getErrorMessage(error)}`)

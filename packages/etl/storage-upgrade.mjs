@@ -29,7 +29,7 @@ import { closeDb, SCHEMA_VERSION } from './db.mjs'
 import { gate, drained, useBackend as selectEtlBackend } from './store.mjs'
 import { scheduleBusy as etlScheduleBusy } from './schedule.mjs'
 import { scheduleBusy as harnessScheduleBusy } from '../harness/schedule.mjs'
-import { hasActiveRuns, stopEtlJobs } from './runner.mjs'
+import { abortActiveRuns, hasActiveRuns, stopEtlJobs } from './runner.mjs'
 import { LocalVectorStore } from './stores.mjs'
 import { missingPrivilege, openPostgresEtlStore } from './store-postgres.mjs'
 import { copyEtlSnapshot, copyHarnessSnapshot, copyVectorSnapshot, snapshotSqlite, sqliteFingerprint } from './migrate-postgres.mjs'
@@ -123,7 +123,7 @@ export async function startStorageUpgrade({
     let state = { phase: 'sqlite', files: [] }
     const leases = new Set()
     async function tryLease(key) {
-        if (failure || leases.has(key)) return null
+        if (failure || closing || leases.has(key)) return null
         leases.add(key)
         try {
             if (!(await q('SELECT pg_try_advisory_lock(hashtextextended($1,517)) AS ok', [key]))[0].ok) {
@@ -132,7 +132,7 @@ export async function startStorageUpgrade({
             }
             return async () => {
                 try {
-                    await q('SELECT pg_advisory_unlock(hashtextextended($1,517))', [key])
+                    if (!memberLost && !closing) await q('SELECT pg_advisory_unlock(hashtextextended($1,517))', [key])
                 } finally {
                     leases.delete(key)
                 }
@@ -150,8 +150,10 @@ export async function startStorageUpgrade({
         holdingStopLock = false
         stopComplete = false
         waitingFor = []
-        resumeJobs()
-        onJobsStopped(false)
+        if (!failure) {
+            resumeJobs()
+            onJobsStopped(false)
+        }
     }
     let activity = null
     let waitingFor = []
@@ -177,6 +179,8 @@ export async function startStorageUpgrade({
         clearTimeout(heartbeatTimer)
         heartbeatTimer = null
         maintenance(true)
+        stopJobs()
+        abortActiveRuns()
         lifetime.abort(Object.assign(new Error(message), { code }))
         onFailure(failure)
         log.error?.(`${code}: ${message}${diagnostics ? ` ${JSON.stringify(diagnostics)}` : ''}`)
@@ -269,6 +273,65 @@ export async function startStorageUpgrade({
         ])
         state = next
     }
+    // A retained handle can outlive API admission. Check after pool acquisition, at each
+    // statement and at COMMIT. Discard open transactions even when input has stopped arriving.
+    const borrowed = new Set()
+    let memberPid
+    lifetime.signal.addEventListener('abort', () => {
+        for (const release of borrowed) release(lifetime.signal.reason)
+    })
+    async function borrow() {
+        requireMembership()
+        const client = await source.session()
+        function release(error) {
+            if (borrowed.delete(release)) client.release(error)
+        }
+        borrowed.add(release)
+        if (lifetime.signal.aborted) release(lifetime.signal.reason)
+        requireMembership()
+        return {
+            ...client,
+            release,
+            async execute(sql, params = []) {
+                requireMembership()
+                if (!borrowed.has(release)) throw new Error('The storage transaction has ended.')
+                if (sql === 'COMMIT') {
+                    // The pool may still be reachable before the socket reports its disconnect.
+                    // Hold shared membership through commit so an exclusive upgrade cannot race the check.
+                    const { rows } = await client.execute(
+                        `SELECT pg_try_advisory_xact_lock_shared(k) AS held
+                        FROM pg_locks, (SELECT ${lock} AS k) key
+                        WHERE pid=$1 AND locktype='advisory' AND database=(SELECT oid FROM pg_database WHERE datname=current_database())
+                        AND classid=(k>>32)::oid AND objid=(k & 4294967295)::oid AND objsubid=1 AND mode='ShareLock' AND granted`,
+                        [memberPid]
+                    )
+                    if (!rows.length) connectionLost()
+                    requireMembership()
+                    if (!rows[0].held) throw new Error('A storage transition blocked the transaction.')
+                }
+                return client.execute(sql, params)
+            }
+        }
+    }
+    async function pooledTransaction(work) {
+        const session = await borrow()
+        try {
+            await session.execute('BEGIN')
+            const result = await work({ query: async (sql, params) => (await session.execute(sql, params)).rows })
+            await session.execute('COMMIT')
+            return result
+        } catch (error) {
+            session.release(error)
+            throw error
+        } finally {
+            session.release()
+        }
+    }
+    const pooled = {
+        session: borrow,
+        transaction: pooledTransaction,
+        query: (sql, params) => pooledTransaction((tx) => tx.query(sql, params))
+    }
     async function activate() {
         closeStores()
         // The initialized stores keep this source. Only switch to the ordinary pool once
@@ -306,7 +369,7 @@ export async function startStorageUpgrade({
             if (state.pilot) setDashStore(await openPostgresDashStore(selected))
         }
         requireMembership()
-        backend = source
+        backend = pooled
     }
     async function status() {
         const {
@@ -613,13 +676,7 @@ export async function startStorageUpgrade({
                         sha256: await sum(backup)
                     })
                 }
-                // A public-only restore must retain evidence that this install also needs its side schemas.
-                await q('CREATE TABLE IF NOT EXISTS public.cuttlely_storage_installation (id integer PRIMARY KEY CHECK(id=1))')
-                await q('INSERT INTO public.cuttlely_storage_installation VALUES (1) ON CONFLICT DO NOTHING')
-                await q('CREATE SCHEMA IF NOT EXISTS cuttlely_storage')
-                await q('CREATE TABLE IF NOT EXISTS cuttlely_storage.owned_schema (name TEXT PRIMARY KEY, oid OID NOT NULL UNIQUE)')
-                await q(`CREATE TABLE IF NOT EXISTS ${control} (id INTEGER PRIMARY KEY CHECK(id=1), state JSONB NOT NULL)`)
-                await save({
+                const next = {
                     ...state,
                     phase: 'copying',
                     files,
@@ -634,7 +691,21 @@ export async function startStorageUpgrade({
                     uploads: await inventoryUploads(migration, fileRoots),
                     report: {},
                     dashPrepared: false
+                }
+                await migration.transaction(async (tx) => {
+                    // A public-only restore must retain evidence that this install also needs its side schemas.
+                    await tx.query('CREATE TABLE IF NOT EXISTS public.cuttlely_storage_installation (id integer PRIMARY KEY CHECK(id=1))')
+                    await tx.query('INSERT INTO public.cuttlely_storage_installation VALUES (1) ON CONFLICT DO NOTHING')
+                    await tx.query('CREATE SCHEMA IF NOT EXISTS cuttlely_storage')
+                    await tx.query(
+                        'CREATE TABLE IF NOT EXISTS cuttlely_storage.owned_schema (name TEXT PRIMARY KEY, oid OID NOT NULL UNIQUE)'
+                    )
+                    await tx.query(`CREATE TABLE IF NOT EXISTS ${control} (id INTEGER PRIMARY KEY CHECK(id=1), state JSONB NOT NULL)`)
+                    await tx.query(`INSERT INTO ${control} (id,state) VALUES (1,$1) ON CONFLICT (id) DO UPDATE SET state=excluded.state`, [
+                        JSON.stringify(next)
+                    ])
                 })
+                state = next
             }
             if (state.phase === 'copying' || state.phase === 'retiring') {
                 stage('Verifying source files against their backups…')
@@ -887,8 +958,9 @@ export async function startStorageUpgrade({
         }
     }
     try {
-        if (!(await q('SELECT pg_try_advisory_lock_shared(' + lock + ') AS ok'))[0].ok)
-            refuse('Another instance is upgrading storage. Retry after it finishes.')
+        const [membership] = await q('SELECT pg_try_advisory_lock_shared(' + lock + ') AS ok, pg_backend_pid() AS pid')
+        if (!membership.ok) refuse('Another instance is upgrading storage. Retry after it finishes.')
+        memberPid = membership.pid
         // Wait for any final runtime helper transaction from a lost member before inspecting storage.
         await q("SELECT pg_advisory_xact_lock(hashtextextended('cuttlely-runtime-bootstrap',516))")
         if ((await q('SELECT to_regclass($1) AS control', [control]))[0].control) {
@@ -940,11 +1012,15 @@ export async function startStorageUpgrade({
         if (worker && (progressing(state.phase) || (enabled && state.phase !== 'postgres')))
             refuse('Start the web application and complete its storage upgrade before starting this worker.')
         maintenance(progressing(state.phase))
-        if (!progressing(state.phase)) await activate()
+        if (!progressing(state.phase)) {
+            await activate()
+            resumeJobs()
+        }
         scheduleHeartbeat()
         return {
             status,
             transition,
+            tryLease,
             jobsPaused: () => holdingStopLock,
             progress: () => ({ activity, failure }),
             paused: () => Boolean(activity) || progressing(state.phase),
@@ -959,9 +1035,9 @@ export async function startStorageUpgrade({
                 try {
                     if (heartbeatFlight) await heartbeatFlight
                     // Never return an active copy transaction to the pool or unlock it mid-write.
-                    if (activity) {
+                    if (activity || leases.size) {
                         memberLost = true
-                        closeError = new Error('The storage coordinator closed during a transition.')
+                        closeError = new Error('The storage coordinator closed with active work.')
                     }
                     await releaseJobPause(!memberLost)
                     if (!memberLost) await q('SELECT pg_advisory_unlock_shared(' + lock + ')')
@@ -969,7 +1045,7 @@ export async function startStorageUpgrade({
                     closeError = error
                     throw error
                 } finally {
-                    await member.release(closeError)
+                    await member.release(closeError || (memberLost ? new Error('The storage coordinator lost its connection.') : undefined))
                 }
             }
         }

@@ -1,4 +1,4 @@
-import { databaseConnectionLost } from '../startup/databaseHealth'
+import { databaseConnectionLost, retryableDatabaseStartup } from '../startup/databaseHealth'
 import { isDraining, runsInProgress, setStorageJobsStopped } from '../settings/runs'
 import { applicationStorageDependencies } from '../settings/storageDependencies'
 import fs from 'fs'
@@ -187,7 +187,7 @@ export async function registerAppStoreSource<FileStore = unknown>(
         } catch (error) {
             if (error instanceof Error && (error as Error & { status?: number }).status === 409)
                 throw Object.assign(error, { code: 'STORAGE_START_FAILED' })
-            const retryable = databaseConnectionLost(error)
+            const retryable = retryableDatabaseStartup(error)
             const message = retryable
                 ? 'Storage selection failed. Restore PostgreSQL connectivity and restart.'
                 : 'Storage validation failed. Preserve both copies and verify the database backup, version history, local files and installation key before restarting.'
@@ -209,6 +209,7 @@ export async function registerAppStoreSource<FileStore = unknown>(
 
 type CoordinatorFailure = { code: string; message: string }
 type Coordinator = {
+    tryLease: (key: string) => Promise<(() => Promise<void>) | null>
     jobsPaused: () => boolean
     paused: () => boolean
     failure: () => CoordinatorFailure | null
@@ -235,6 +236,20 @@ export const storageCoordinatorFailure = () => coordinator?.failure()
 
 export const storageJobsBlocked = () =>
     isDraining() || Boolean(coordinator?.failure() || coordinator?.paused() || coordinator?.jobsPaused())
+
+export async function leaseScheduleOccurrence(id: string) {
+    if (!coordinator || storageJobsBlocked()) return null
+    return coordinator.tryLease('schedule:' + id)
+}
+
+// Only the new UUIDv5 occurrences use coordinator leases. Leave older rows and other live members alone.
+export async function reconcileInterruptedSchedules(dataSource: DataSource) {
+    if (!coordinator || storageJobsBlocked()) return
+    await dataSource.query(`UPDATE schedule_trigger_log
+        SET status='FAILED', error='Schedule interrupted. Check external results before retrying.'
+        WHERE status='RUNNING' AND substring(id::text, 15, 1)='5'
+        AND pg_try_advisory_xact_lock(hashtextextended('schedule:' || id::text, 517))`)
+}
 
 export function sideStoreAdmission(req: Request, res: Response, next: NextFunction) {
     const failure = storageCoordinatorFailure()

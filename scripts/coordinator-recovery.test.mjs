@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
@@ -11,7 +11,8 @@ import { test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { createTestDatabase, skipReason } from '../packages/etl/check/pg-source.mjs'
 
-const { Client } = createRequire(new URL('../packages/server/package.json', import.meta.url))('pg')
+const serverRequire = createRequire(new URL('../packages/server/package.json', import.meta.url))
+const { Client } = serverRequire('pg')
 const root = path.resolve(import.meta.dirname, '..')
 const host = '127.0.0.1'
 async function listen(server, port) {
@@ -29,12 +30,18 @@ async function until(check, description, ms = 60000) {
     assert.fail('Timed out waiting for ' + description)
 }
 
+const skip = skipReason || (process.platform !== 'linux' && 'checks Linux process ownership')
+test('Native launcher and direct starts recover only through a fresh PostgreSQL membership', { skip }, exercise(false))
 test(
-    'Native launcher and direct starts recover only through a fresh PostgreSQL membership',
+    'BullMQ worker cancels active work and recovers without a second dispatch',
     {
-        skip: skipReason || (process.platform !== 'linux' && 'checks Linux process ownership')
+        skip: skip || (!process.env.CUTTLELY_TEST_REDIS_PORT && 'set CUTTLELY_TEST_REDIS_PORT for a disposable Redis')
     },
-    async (t) => {
+    exercise(true)
+)
+
+function exercise(queueWorker) {
+    return async (t) => {
         const db = await createTestDatabase({ maxConnections: 48 })
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coordinator-recovery-'))
         const admin = new Client(db.connection)
@@ -190,6 +197,150 @@ test(
             return pid
         }
         await start()
+        if (queueWorker) {
+            await stop()
+            const { Queue } = serverRequire('bullmq')
+            const prefix = 'recovery-' + randomBytes(8).toString('hex')
+            const connection = { host, port: Number(process.env.CUTTLELY_TEST_REDIS_PORT) }
+            const queue = new Queue(prefix + '-schedule', { connection })
+            t.after(async () => {
+                await queue.obliterate({ force: true })
+                await queue.close()
+            })
+            const preload = path.join(dir, 'active-job.cjs')
+            // Keep the real scheduler, worker, Redis locks and database. Stand in for an
+            // external provider which accepted work but never acknowledges cancellation.
+            fs.writeFileSync(
+                preload,
+                `
+                if (process.argv[2] === 'worker' && require('node:worker_threads').isMainThread) {
+                    const { Worker } = require(${JSON.stringify(serverRequire.resolve('bullmq'))})
+                    const run = Worker.prototype.run
+                    Worker.prototype.run = function () {
+                        this.opts.stalledInterval = 500
+                        this.opts.lockDuration = 2000
+                        this.opts.lockRenewTime = 500
+                        const flow = require(${JSON.stringify(path.join(root, 'packages/server/dist/utils/buildAgentflow.js'))})
+                        flow.executeAgentFlow = async ({ signal }) => {
+                            console.log('fixture dispatched')
+                            signal.signal.addEventListener('abort', () => console.log('fixture cancelled'), { once: true })
+                            return new Promise(() => {})
+                        }
+                        return run.call(this)
+                    }
+                }
+            `
+            )
+            const insert = async (sql, values) => (await admin.query(sql + ' RETURNING id', values)).rows[0].id
+            const owner = await insert(
+                `INSERT INTO "user" (id,name,email,"createdBy","updatedBy") VALUES ($1,'Test','worker@example.invalid',$1,$1)`,
+                [randomUUID()]
+            )
+            const org = await insert(`INSERT INTO organization (name,"createdBy","updatedBy") VALUES ('Test',$1,$1)`, [owner])
+            const workspace = await insert(
+                `INSERT INTO workspace (name,"organizationId","createdBy","updatedBy") VALUES ('Test',$1,$2,$2)`,
+                [org, owner]
+            )
+            const flow = await insert(`INSERT INTO chat_flow (name,"flowData",type,"workspaceId") VALUES ('Test','{}','AGENTFLOW',$1)`, [
+                workspace
+            ])
+            const schedule = (enabled) =>
+                insert(
+                    `INSERT INTO schedule_record ("triggerType","targetId","cronExpression","scheduleInputMode","workspaceId",enabled)
+                VALUES ('AGENTFLOW',$1,'* * * * *','none',$2,$3)`,
+                    [flow, workspace, enabled]
+                )
+            const active = await schedule(true)
+            const pending = await schedule(false)
+            const history = async (id) =>
+                (await admin.query('SELECT status FROM schedule_trigger_log WHERE "scheduleRecordId"=$1', [id])).rows.map(
+                    (row) => row.status
+                )
+            output = ''
+            child = spawn('bash', ['scripts/start-queue-worker.sh'], {
+                cwd: root,
+                detached: true,
+                env: {
+                    ...env,
+                    MODE: 'queue',
+                    QUEUE_NAME: prefix,
+                    REDIS_HOST: host,
+                    REDIS_PORT: String(connection.port),
+                    WORKER_PORT: String(port),
+                    WORKER_CONCURRENCY: '1',
+                    NODE_OPTIONS: '--require=' + JSON.stringify(preload)
+                },
+                stdio: ['ignore', 'pipe', 'pipe']
+            })
+            exited = once(child, 'exit')
+            for (const stream of [child.stdout, child.stderr])
+                stream.on('data', (chunk) => {
+                    output += chunk
+                })
+            const workerPid = () =>
+                children(child.pid).find((pid) => fs.readFileSync('/proc/' + pid + '/cmdline', 'utf8').includes('/run\0worker'))
+            const workerReady = (count) =>
+                until(async () => {
+                    assert.equal(child.exitCode, null, 'unexpected queue worker exit')
+                    return output.match(/Schedule Worker .* created/g)?.length === count && (await holders()).length === 1
+                }, 'queue worker membership')
+            await workerReady(1)
+            const pid = workerPid()
+            assert.ok(pid)
+            const dispatched = await queue.add('active', { scheduleRecordId: active }, { jobId: 'active-occurrence' })
+            await until(() => output.includes('fixture dispatched'), 'active scheduled job')
+            assert.deepEqual(await history(active), ['RUNNING'])
+            // A different live coordinator still owns this occurrence during reconciliation.
+            const live = await schedule(true)
+            const { v5 } = serverRequire('uuid')
+            const liveId = v5(live, v5.URL)
+            await admin.query("SELECT pg_advisory_lock(hashtextextended('schedule:' || $1, 517))", [liveId])
+            await admin.query(
+                `INSERT INTO schedule_trigger_log (id,"scheduleRecordId","triggerType","targetId",status,"scheduledAt","workspaceId")
+                VALUES ($1,$2,'AGENTFLOW',$3,'RUNNING',now(),$4)`,
+                [liveId, live, flow, workspace]
+            )
+            const [first] = await holders()
+            await terminate(first)
+            await until(() => output.includes('fixture cancelled'), 'immediate cancellation', 3000)
+            const late = await queue.add('pending', { scheduleRecordId: pending })
+            // Force a real settings statement timeout after the probe succeeds.
+            await until(() => output.includes('Replacing process after coordinator loss'), 'worker recovery backoff')
+            await admin.query('BEGIN')
+            try {
+                await admin.query('LOCK TABLE public.cuttlely_server_settings IN ACCESS EXCLUSIVE MODE')
+                await until(() => output.includes('Database unavailable while loading settings'), 'settings timeout retry')
+                await until(() => output.includes('in 4s (attempt 2)'), 'second worker backoff')
+                assert.deepEqual(await holders(), [])
+                assert.deepEqual(await history(pending), [])
+                assert.equal(await late.getState(), 'waiting')
+            } finally {
+                await admin.query('ROLLBACK')
+            }
+            await workerReady(2)
+            assert.equal(workerPid(), pid)
+            const [second] = await holders()
+            assert.notEqual(second, first)
+            await until(async () => (await late.getState()) === 'completed', 'late claim completion')
+            await until(async () => (await dispatched.getState()) === 'failed', 'stalled job failure')
+            assert.deepEqual(await history(live), ['RUNNING'])
+            assert.deepEqual(await history(active), ['FAILED'])
+            assert.deepEqual(await history(pending), ['SKIPPED'])
+            // Re-deliver the same occurrence independently of BullMQ's stall limit.
+            await dispatched.retry()
+            await until(async () => (await dispatched.getState()) === 'completed', 'duplicate delivery suppressed')
+            assert.deepEqual(await history(active), ['FAILED'])
+            assert.equal(output.match(/fixture dispatched/g)?.length, 1)
+            assert.equal(await (await fetch('http://' + host + ':' + port + '/healthz')).text(), 'OK')
+            await terminate(second)
+            offline = true
+            for (const socket of sockets) socket.destroy()
+            await until(() => output.includes('Coordinator recovery probe'), 'worker outage wait')
+            await stop()
+            assert.deepEqual(await holders(), [])
+            assert.equal(output.match(/Schedule Worker .* created/g)?.length, 2)
+            return
+        }
         await admin.query(`INSERT INTO cuttlely_etl.pipelines (id,name,name_key,workspace_id,created_at,updated_at)
             VALUES ('recovery','Sample','sample','w','0','0')`)
         const pipeline = async () => (await admin.query("SELECT * FROM cuttlely_etl.pipelines WHERE id='recovery'")).rows
@@ -349,4 +500,4 @@ test(
         assert.match(output, /Check the host connection and installation encryption key/)
         assert.deepEqual(await holders(), [])
     }
-)
+}

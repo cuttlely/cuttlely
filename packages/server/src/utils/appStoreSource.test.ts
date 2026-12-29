@@ -256,6 +256,8 @@ it('fences jobs immediately and delivers a loss that occurred before command sta
 it.each([
     [new Error('The local and PostgreSQL version histories differ. Sensitive details'), false],
     [new Error('Connection terminated unexpectedly'), true],
+    [new Error('Query read timeout'), true],
+    [Object.assign(new Error('canceling statement due to user request'), { code: '57014' }), false],
     [Object.assign(new Error('Sensitive details'), { code: '57P01' }), true]
 ] as const)('keeps storage startup diagnostics safe and identifies transient failures (%s)', async (error, retryable) => {
     process.env.DATABASE_TYPE = 'postgres'

@@ -72,6 +72,17 @@ export function databaseConnectionLost(error: unknown): boolean {
     )
 }
 
+// A statement deadline during boot can expire on a live connection. PostgreSQL also uses
+// 57014 for operator cancellation, which must not start another attempt.
+export function retryableDatabaseStartup(error: unknown): boolean {
+    const e = error as { code?: string; message?: string } | undefined
+    return (
+        databaseConnectionLost(error) ||
+        e?.message === 'Query read timeout' ||
+        (e?.code === '57014' && e.message === 'canceling statement due to statement timeout')
+    )
+}
+
 export function unreachableLine(where: string, reason: string): string {
     return `🗄️ [server]: Cuttlely can't reach its database (${where}): ${reason}. It is not ready: the health check answers 503 until the database answers.`
 }

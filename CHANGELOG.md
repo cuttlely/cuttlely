@@ -22,7 +22,7 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Fixed
 
--   Cuttlely now replaces a server or worker that loses its PostgreSQL storage coordinator. Work stays blocked until a fresh process reacquires the lock and verifies storage. [Recovery guidance](./docs/how-to/postgres-side-stores.md#coordinator-connection-health).
+-   Cuttlely now replaces a server or worker that loses its PostgreSQL storage coordinator. A fresh process reacquires the lock and verifies storage. Interrupted schedules appear as failed in Schedule History. PostgreSQL workers no longer replay stalled queue jobs automatically. [Recovery guidance](./docs/how-to/postgres-side-stores.md#coordinator-connection-health).
 
 -   Add searchable node suggestions, clearer Postgres settings in both card looks, dismissible canvas starter guides with working examples, readable Query Lab setup guidance and open-space node placement (#886, #889). New harness Postgres cards in Studio and `project init --catalog` now start with team SQL datasets off; the switch stays disabled until a saved connection and selected tables exist. Existing saved settings stay unchanged.
 -   Vertex AI chat nodes with Region left blank use the global endpoint for newer Claude models, including custom model names. Older regional Claude models keep the provider default, and explicit Region selections take precedence.

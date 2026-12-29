@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from 'timers/promises'
 import { claimCoordinatorRestart, COORDINATOR_RECOVERY_EXIT_CODE, restartInPlaceAvailable } from '../settings/restart'
-import { databaseConnectionLost, plainReason, withTimeout } from '../startup/databaseHealth'
+import { retryableDatabaseStartup, plainReason, withTimeout } from '../startup/databaseHealth'
 import { applicationPostgresOptions } from '../settings/applicationPostgres'
 import { launchEnvironment } from './launchEnvironment'
 
@@ -20,7 +20,7 @@ export const isRecoveryStart = (env = launchEnvironment) => Boolean(Number(env.C
 
 export function retryRecoveryStart(error: unknown, env = launchEnvironment): boolean {
     const failure = error as { status?: number; retryable?: boolean } | undefined
-    return isRecoveryStart(env) && failure?.status !== 409 && (failure?.retryable ?? databaseConnectionLost(error))
+    return isRecoveryStart(env) && failure?.status !== 409 && (failure?.retryable ?? retryableDatabaseStartup(error))
 }
 
 export function recoveryRefusal(error: Error): string {

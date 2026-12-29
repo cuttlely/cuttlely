@@ -22,7 +22,11 @@ jest.mock('../database/entities/ScheduleTriggerLog', () => ({
 }))
 jest.mock('../database/entities/ChatFlow', () => ({ ChatFlow: class ChatFlow {} }))
 const mockBlocked = jest.fn(() => false)
-jest.mock('../utils/appStoreSource', () => ({ storageJobsBlocked: () => mockBlocked(), storageCoordinatorFailure: () => mockBlocked() }))
+jest.mock('../utils/appStoreSource', () => ({
+    storageJobsBlocked: () => mockBlocked(),
+    storageCoordinatorFailure: () => mockBlocked(),
+    leaseScheduleOccurrence: async () => async () => {}
+}))
 jest.mock('../utils/buildAgentflow', () => ({ executeAgentFlow: jest.fn() }))
 jest.mock('../services/schedule', () => ({
     __esModule: true,
@@ -721,6 +725,37 @@ it('does not repeat a dispatched workflow or advance its schedule from a failed 
         expect(requeue).not.toHaveBeenCalled()
         expect(scheduleService.updateTriggerLog).not.toHaveBeenCalled()
         expect(scheduleService.updateScheduleAfterRun).not.toHaveBeenCalled()
+    } finally {
+        mockBlocked.mockReturnValue(false)
+    }
+})
+
+it('cancels a dispatched scheduled flow when storage jobs stop', async () => {
+    const { setStorageJobsStopped } = jest.requireActual('../settings/runs')
+    mockFindOneBy.mockResolvedValueOnce(makeRecord()).mockResolvedValueOnce(makeChatFlow())
+    mockExecuteAgentFlow.mockImplementationOnce(async ({ signal }) => {
+        setStorageJobsStopped(true)
+        expect(signal?.signal.aborted).toBe(true)
+    })
+    try {
+        await executeScheduleJob(mockCtx, 'rec-1')
+    } finally {
+        setStorageJobsStopped(false)
+    }
+})
+
+it('returns a paused PostgreSQL claim without recording a dispatch during flow lookup', async () => {
+    mockCtx.appDataSource.options = { type: 'postgres' }
+    mockFindOneBy.mockResolvedValueOnce(makeRecord()).mockImplementationOnce(async () => {
+        mockBlocked.mockReturnValue(true)
+        return makeChatFlow()
+    })
+    const requeue = jest.fn()
+    try {
+        await executeScheduleJob(mockCtx, 'rec-1', { onStoragePaused: requeue })
+        expect(requeue).toHaveBeenCalledTimes(1)
+        expect(scheduleService.createTriggerLog).not.toHaveBeenCalled()
+        expect(mockExecuteAgentFlow).not.toHaveBeenCalled()
     } finally {
         mockBlocked.mockReturnValue(false)
     }

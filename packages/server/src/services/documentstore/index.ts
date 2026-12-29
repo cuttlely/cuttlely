@@ -1,3 +1,4 @@
+import { storageJobSignal } from '../../settings/runs'
 import { Document } from '@langchain/core/documents'
 import {
     addArrayFilesToStorage,
@@ -553,7 +554,9 @@ const _saveFileToStorage = async (
     if (mimePrefix) {
         mime = mimePrefix.split(';')[0].split(':')[1]
     }
+    storageJobSignal().throwIfAborted()
     const { totalSize } = await addSingleFileToStorage(mime, bf, filename, orgId, DOCUMENT_STORE_BASE_FOLDER, entity.id)
+    storageJobSignal().throwIfAborted()
     await updateStorageUsage(orgId, workspaceId, totalSize, usageCacheManager)
 
     return {
@@ -582,6 +585,7 @@ const _splitIntoChunks = async (
                 inputs: { ...data.splitterConfig },
                 id: 'splitter_0'
             }
+            storageJobSignal().throwIfAborted()
             splitterInstance = await newNodeInstance.init(nodeData)
         }
         if (!data.loaderId) return []
@@ -594,6 +598,7 @@ const _splitIntoChunks = async (
             outputs: { output: 'document' }
         }
         const options: ICommonObject = {
+            signal: storageJobSignal(),
             chatflowid: uuidv4(),
             appDataSource,
             databaseEntities,
@@ -602,6 +607,7 @@ const _splitIntoChunks = async (
             workspaceId
         }
         const docNodeInstance = new nodeModule.nodeClass()
+        storageJobSignal().throwIfAborted()
         let docs: IDocument[] = await docNodeInstance.init(nodeData, '', options)
         return docs
     } catch (error) {
@@ -823,6 +829,7 @@ const saveProcessingLoader = async (
             existingLoaders.push(loader)
             entity.loaders = JSON.stringify(existingLoaders)
         }
+        storageJobSignal().throwIfAborted()
         await appDataSource.getRepository(DocumentStore).save(entity)
         const newLoaders = JSON.parse(entity.loaders)
         const newLoader = newLoaders.find((ldr: IDocumentStoreLoader) => ldr.id === newDocLoaderId)
@@ -965,12 +972,14 @@ const _saveChunksToStorage = async (
                     if (loader.files) {
                         loader.files.map(async (file: IDocumentStoreLoaderFile) => {
                             try {
+                                storageJobSignal().throwIfAborted()
                                 const { totalSize } = await removeSpecificFileFromStorage(
                                     orgId,
                                     DOCUMENT_STORE_BASE_FOLDER,
                                     entity.id,
                                     file.name
                                 )
+                                storageJobSignal().throwIfAborted()
                                 await updateStorageUsage(orgId, workspaceId, totalSize, usageCacheManager)
                             } catch (error) {
                                 console.error(error)
@@ -1027,6 +1036,7 @@ const _saveChunksToStorage = async (
         }
 
         //step 7: remove all previous chunks
+        storageJobSignal().throwIfAborted()
         await appDataSource.getRepository(DocumentStoreFileChunk).delete({ docId: newLoaderId })
         if (response.chunks) {
             //step 8: now save the new chunks
@@ -1048,6 +1058,7 @@ const _saveChunksToStorage = async (
                             metadata: JSON.stringify(chunk.metadata)
                         }
                         const dChunk = appDataSource.getRepository(DocumentStoreFileChunk).create(docChunk)
+                        storageJobSignal().throwIfAborted()
                         await appDataSource.getRepository(DocumentStoreFileChunk).save(dChunk)
                     } catch (chunkError) {
                         throw new AppError(
@@ -1068,6 +1079,7 @@ const _saveChunksToStorage = async (
         entity.loaders = JSON.stringify(existingLoaders)
 
         //step 9: update the entity in the database
+        storageJobSignal().throwIfAborted()
         await appDataSource.getRepository(DocumentStore).save(entity)
 
         return
@@ -1238,6 +1250,7 @@ const saveVectorStoreConfig = async (appDataSource: DataSource, data: ICommonObj
             // this also means that the store is not yet sync'ed to vector store
             entity.status = DocumentStoreStatus.SYNC
         }
+        storageJobSignal().throwIfAborted()
         await appDataSource.getRepository(DocumentStore).save(entity)
         return entity
     } catch (error) {
@@ -1272,6 +1285,7 @@ export const insertIntoVectorStore = async ({
 
         // Step 2: Mark as UPSERTING before starting the operation
         entity.status = DocumentStoreStatus.UPSERTING
+        storageJobSignal().throwIfAborted()
         await appDataSource.getRepository(DocumentStore).save(entity)
 
         // Step 3: Perform the actual vector store upsert
@@ -1359,6 +1373,7 @@ const _insertIntoVectorStoreWorkerThread = async (
         const chatflowid = data.storeId // fake chatflowid because this is not tied to any chatflow
 
         const options: ICommonObject = {
+            signal: storageJobSignal(),
             chatflowid,
             appDataSource,
             databaseEntities,
@@ -1401,6 +1416,7 @@ const _insertIntoVectorStoreWorkerThread = async (
 
         // Get Vector Store Instance
         const vectorStoreObj = await _createVectorStoreObject(componentNodes, data, vStoreNodeData, upsertHistory)
+        storageJobSignal().throwIfAborted()
         const indexResult = await vectorStoreObj.vectorStoreMethods.upsert(vStoreNodeData, options)
 
         // Save to DB
@@ -1412,6 +1428,7 @@ const _insertIntoVectorStoreWorkerThread = async (
             const newUpsertHistory = new UpsertHistory()
             Object.assign(newUpsertHistory, result)
             const upsertHistoryItem = appDataSource.getRepository(UpsertHistory).create(newUpsertHistory)
+            storageJobSignal().throwIfAborted()
             await appDataSource.getRepository(UpsertHistory).save(upsertHistoryItem)
         }
 
@@ -1427,6 +1444,7 @@ const _insertIntoVectorStoreWorkerThread = async (
         )
 
         entity.status = DocumentStoreStatus.UPSERTED
+        storageJobSignal().throwIfAborted()
         await appDataSource.getRepository(DocumentStore).save(entity)
 
         return indexResult ?? { result: 'Successfully Upserted' }
@@ -1589,6 +1607,7 @@ const _createEmbeddingsObject = async (
     const embeddingNodeInstanceFilePath = embeddingComponent.filePath as string
     const embeddingNodeModule = await import(embeddingNodeInstanceFilePath)
     const embeddingNodeInstance = new embeddingNodeModule.nodeClass()
+    storageJobSignal().throwIfAborted()
     const embeddingObj = await embeddingNodeInstance.init(embeddingNodeData, '', options)
     if (!embeddingObj) {
         throw new AppError(StatusCodes.INTERNAL_SERVER_ERROR, `Failed to create EmbeddingObj`)
@@ -1623,6 +1642,7 @@ const _createRecordManagerObject = async (
     const rmNodeInstanceFilePath = recordManagerComponent.filePath as string
     const rmNodeModule = await import(rmNodeInstanceFilePath)
     const rmNodeInstance = new rmNodeModule.nodeClass()
+    storageJobSignal().throwIfAborted()
     const recordManagerObj = await rmNodeInstance.init(rmNodeData, '', options)
     if (!recordManagerObj) {
         throw new AppError(StatusCodes.INTERNAL_SERVER_ERROR, `Failed to create RecordManager obj`)
@@ -1782,6 +1802,7 @@ const upsertDocStore = async (
         const docStore = DocumentStoreDTO.toEntity(newDocumentStore)
         docStore.workspaceId = workspaceId // enforce trusted server-side value, never from user input
         const documentStore = appDataSource.getRepository(DocumentStore).create(docStore)
+        storageJobSignal().throwIfAborted()
         const dbResponse = await appDataSource.getRepository(DocumentStore).save(documentStore)
         storeId = dbResponse.id
     }
@@ -1839,6 +1860,7 @@ const upsertDocStore = async (
 
             try {
                 checkStorage(orgId, subscriptionId, usageCacheManager)
+                storageJobSignal().throwIfAborted()
                 const { totalSize } = await addArrayFilesToStorage(
                     file.mimetype,
                     fileBuffer,
@@ -1848,6 +1870,7 @@ const upsertDocStore = async (
                     DOCUMENT_STORE_BASE_FOLDER,
                     storeId
                 )
+                storageJobSignal().throwIfAborted()
                 await updateStorageUsage(orgId, workspaceId, totalSize, usageCacheManager)
             } catch (error) {
                 continue
@@ -1871,6 +1894,7 @@ const upsertDocStore = async (
                 filesLoaderConfig[fileInputField] = JSON.stringify([storagePath])
             }
 
+            storageJobSignal().throwIfAborted()
             await removeSpecificFileFromUpload(file.path ?? file.key)
         }
 
@@ -1916,7 +1940,9 @@ const upsertDocStore = async (
     }
 
     try {
+        storageJobSignal().throwIfAborted()
         const newLoader = await saveProcessingLoader(appDataSource, processData, workspaceId)
+        storageJobSignal().throwIfAborted()
         const result = await processLoader({
             appDataSource,
             componentNodes,
@@ -1944,6 +1970,7 @@ const upsertDocStore = async (
 
         // Use isStrictSave: false to preserve existing configurations during upsert
         // This allows the operation to reuse existing embedding/vector store/record manager configs
+        storageJobSignal().throwIfAborted()
         const res = await insertIntoVectorStore({
             appDataSource,
             componentNodes,
@@ -1980,6 +2007,7 @@ export const executeDocStoreUpsert = async ({
 }: IExecuteDocStoreUpsert) => {
     const results = []
     for (const item of totalItems) {
+        storageJobSignal().throwIfAborted()
         const res = await upsertDocStore(
             appDataSource,
             componentNodes,

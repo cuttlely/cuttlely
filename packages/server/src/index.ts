@@ -15,7 +15,7 @@ import { ChatFlow } from './database/entities/ChatFlow'
 import { getDataSource } from './DataSource'
 import { registerAppCredentialSource } from './utils/credentialSource'
 import { isRecoveryStart } from './utils/coordinatorRecovery'
-import { closeSideStores, registerAppStoreSource, sideStoreAdmission } from './utils/appStoreSource'
+import { closeSideStores, reconcileInterruptedSchedules, registerAppStoreSource, sideStoreAdmission } from './utils/appStoreSource'
 import { initializeSessionGrants } from './utils/sessionOwnership'
 import { initAuthSecrets } from './identity/authSecrets'
 import { applyAuthKitSwitchOnBoot } from './identity/production'
@@ -263,6 +263,7 @@ export class App {
             logger.info('📡 [server]: Webhook listener registry initialized successfully')
 
             // Init ScheduleBeat (works in both queue and non-queue mode)
+            await reconcileInterruptedSchedules(this.AppDataSource)
             await ScheduleBeat.getInstance().init()
             logger.info('⏰ [server]: ScheduleBeat initialized successfully')
 

@@ -38,13 +38,15 @@ export function runsInProgress(): number {
     return inProgress
 }
 
-let storageJobsStopped = false
+let storageJobs = new AbortController()
+export const storageJobSignal = () => storageJobs.signal
 export function setStorageJobsStopped(stopped: boolean) {
-    storageJobsStopped = stopped
+    if (stopped) storageJobs.abort(new Error('Storage jobs stopped.'))
+    else if (storageJobs.signal.aborted) storageJobs = new AbortController()
 }
 
 export function isDraining(): boolean {
-    return draining || storageJobsStopped
+    return draining || storageJobs.signal.aborted
 }
 
 export function isShuttingDown(): boolean {
@@ -93,7 +95,7 @@ export function trackRuns(req: Request, res: Response, next: NextFunction): void
     if (isDraining()) {
         res.setHeader('Retry-After', '30')
         res.status(503).json({
-            message: storageJobsStopped
+            message: storageJobs.signal.aborted
                 ? 'Jobs are paused for the storage upgrade.'
                 : 'Cuttlely is restarting to apply new settings. Try again in a minute.'
         })
@@ -246,6 +248,7 @@ export async function shutdownDrain(server: Server | undefined, limitMs: number,
 
 /** Tests only. */
 export function resetRuns(): void {
+    setStorageJobsStopped(false)
     drainListeners.clear()
     drainNotified = false
     inProgress = 0

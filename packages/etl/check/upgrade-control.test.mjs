@@ -21,7 +21,7 @@ import { configureHarnessPostgres } from '../../harness/side-store-postgres.mjs'
 import { db, closeDb } from '../db.mjs'
 import { saveHarness, getHarness, setHarnessCategory } from '../../harness/store.mjs'
 import { gate, useBackend } from '../store.mjs'
-import { assertStorageReady, jobsStopped, pauseStorage } from '../../harness/side-store-maintenance.mjs'
+import { assertStorageReady, jobsStopped, pauseStorage, trackStorageJob } from '../../harness/side-store-maintenance.mjs'
 
 const flushHeartbeat = () => new Promise((resolve) => setImmediate(resolve))
 
@@ -91,6 +91,18 @@ async function heartbeatFixture(t, options = {}) {
         heartbeats: () => queries.filter(({ sql }) => sql === 'SELECT 1')
     }
 }
+
+test('loss aborts active Native jobs immediately and refuses new ones', async (t) => {
+    const fixture = await heartbeatFixture(t)
+    await trackStorageJob(async (signal) => {
+        fixture.lose()
+        assert.equal(signal.aborted, true)
+        await assert.rejects(
+            trackStorageJob(() => assert.fail('dispatched')),
+            { code: 'aborted' }
+        )
+    })
+})
 
 test('the coordinator sends SQL on its reserved member every five minutes and stops when closed', async (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] })
@@ -474,7 +486,7 @@ test('coordinator loss closes storage access without marking idle phases as upgr
         } finally {
             await controller.close()
         }
-        assert.equal(jobsStopped(), false)
+        assert.equal(jobsStopped(), true)
     }
     try {
         process.env.CUTTLELY_DATA_DIR = root
@@ -1049,12 +1061,13 @@ test('loss during upgrade and rollback leaves only a fresh member able to resume
     prior.CUTTLELY_SECRETKEY_OVERWRITE = process.env.CUTTLELY_SECRETKEY_OVERWRITE
     const source = await createTestSource()
     const failures = []
-    let controller, interrupt
+    let controller, interrupt, files
     const options = {
         source,
         config: source.connection,
         enabled: true,
         log: { info() {}, error() {}, warn() {} },
+        selectFiles: (store) => (files = store),
         onFailure: ({ code }) => failures.push(code)
     }
     const session = source.session
@@ -1074,7 +1087,8 @@ test('loss during upgrade and rollback leaves only a fresh member able to resume
     options.fileRoots = { uploads, blobs: path.join(root, 'blobs') }
     fs.mkdirSync(uploads)
     for (const name of ['a', 'b']) fs.writeFileSync(path.join(uploads, name.repeat(32)), name)
-    async function start() {
+    async function start(delayNotice = false) {
+        controller = undefined
         source.session = async () => {
             source.session = session
             const member = await source.client.connect()
@@ -1086,7 +1100,7 @@ test('loss during upgrade and rollback leaves only a fresh member able to resume
             afterQuery = async (sql) => {
                 if (!interrupt || !sql.startsWith(interrupt)) return
                 interrupt = null
-                assert.ok(controller.progress().activity)
+                if (sql !== 'stream') assert.ok(controller.progress().activity)
                 const [{ killed }] = await source.query('SELECT pg_terminate_backend($1) AS killed', [member.processID])
                 assert.equal(killed, true)
                 await lost
@@ -1094,7 +1108,7 @@ test('loss during upgrade and rollback leaves only a fresh member able to resume
             return {
                 onLost(callback) {
                     member.on('error', () => {
-                        callback()
+                        if (!delayNotice) callback()
                         observed()
                     })
                 },
@@ -1119,6 +1133,7 @@ test('loss during upgrade and rollback leaves only a fresh member able to resume
         db().prepare("INSERT INTO pipelines(id,name,name_key,workspace_id,created_at,updated_at) VALUES('01','n','n','w','0','0')").run()
         await start()
         for (const [action, phase, statement] of [
+            ['upgrade', 'sqlite', 'CREATE TABLE IF NOT EXISTS cuttlely_storage.upgrade'],
             ['upgrade', 'copying', 'CREATE SCHEMA IF NOT EXISTS cuttlely_runtime'],
             ['upgrade', 'copying', 'runtime helper'],
             ['upgrade', 'copying', 'INSERT INTO cuttlely_files.chunks'],
@@ -1155,8 +1170,12 @@ test('loss during upgrade and rollback leaves only a fresh member able to resume
             await assert.rejects(controller.transition(action, args), /lost its PostgreSQL connection/)
             await controller.close()
             await start()
-            assert.equal(controller.paused(), true)
+            assert.equal(controller.paused(), phase !== 'sqlite')
             assert.equal((await controller.status()).phase, phase)
+            if (phase === 'sqlite') {
+                assert.equal((await source.query("SELECT to_regclass('public.cuttlely_storage_installation') AS marker"))[0].marker, null)
+                continue
+            }
             if (statement.startsWith('CREATE')) {
                 assert.equal((await source.query("SELECT to_regnamespace('cuttlely_runtime') AS schema"))[0].schema, null)
                 continue
@@ -1168,7 +1187,28 @@ test('loss during upgrade and rollback leaves only a fresh member able to resume
             if (action === 'upgrade') assert.deepEqual(await source.query('SELECT * FROM cuttlely_files.files'), [])
             else assert.ok((await source.query("SELECT to_regnamespace('cuttlely_runtime') AS schema"))[0].schema)
             assert.equal((await controller.transition(action, args)).phase, action === 'upgrade' ? 'postgres' : 'sqlite')
-            if (action === 'upgrade') assert.equal((await source.query('SELECT * FROM cuttlely_files.files')).length, 2)
+            if (action === 'upgrade') {
+                const retained = files
+                interrupt = 'stream'
+                async function* upload() {
+                    yield Buffer.from('first')
+                    await afterQuery('stream')
+                    yield Buffer.from('late')
+                }
+                await assert.rejects(retained.put(['interrupted'], upload()), { code: 'coordinator_connection_lost' })
+                await assert.rejects(retained.remove(['interrupted']), { code: 'coordinator_connection_lost' })
+                assert.deepEqual(failures.splice(0), ['coordinator_connection_lost'])
+                await controller.close()
+                await start(true)
+                await assert.rejects(retained.put(['stale'], Buffer.from('late')), { code: 'coordinator_connection_lost' })
+                // The membership query must catch the missing backend even without a socket notification.
+                interrupt = 'stream'
+                await assert.rejects(files.put(['unobserved'], upload()), { code: 'coordinator_connection_lost' })
+                assert.deepEqual(failures.splice(0), ['coordinator_connection_lost'])
+                await controller.close()
+                await start()
+                assert.equal((await source.query('SELECT * FROM cuttlely_files.files')).length, 2)
+            }
             assert.equal(controller.failure(), null)
         }
         assert.equal(db().prepare('SELECT id FROM pipelines').get().id, '01')

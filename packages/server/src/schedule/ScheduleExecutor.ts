@@ -6,7 +6,9 @@
  * so that validation, execution, logging, and post-run updates live in one place.
  */
 
-import { storageCoordinatorFailure, storageJobsBlocked } from '../utils/appStoreSource'
+import { storageJobSignal } from '../settings/runs'
+import { onAbort, runWithAbortSignal } from '../utils/clientAbort'
+import { leaseScheduleOccurrence, storageCoordinatorFailure, storageJobsBlocked } from '../utils/appStoreSource'
 import { assertPublishedFlow } from '../utils/unpublishedFlow'
 import { DataSource } from 'typeorm'
 import { ChatType, IComponentNodes, IncomingAgentflowInput } from '../Interface'
@@ -23,7 +25,7 @@ import scheduleService from '../services/schedule'
 import { Telemetry } from '../utils/telemetry'
 import { CachePool } from '../CachePool'
 import { UsageCacheManager } from '../UsageCacheManager'
-import { v4 as uuidv4 } from 'uuid'
+import { v4 as uuidv4, v5 as uuidv5 } from 'uuid'
 import logger from '../utils/logger'
 import { OSS_PRODUCT_ID, type OssIdentity } from '../identity/ossPlatform'
 
@@ -34,6 +36,7 @@ import { OSS_PRODUCT_ID, type OssIdentity } from '../identity/ossPlatform'
  * Both queue and non-queue modes supply these from their own context.
  */
 export interface ScheduleExecutionContext {
+    jobId?: string
     appDataSource: DataSource
     componentNodes: IComponentNodes
     telemetry: Telemetry
@@ -65,8 +68,8 @@ export interface ScheduleExecutionCallbacks {
  * Pipeline:
  *  1. Load ScheduleRecord from DB
  *  2. Check enabled / endDate / defaultInput / nextRunAt  →  SKIPPED if invalid
- *  3. Create RUNNING trigger log
- *  4. Load ChatFlow, build input, execute agentflow
+ *  3. Prepare the flow and record the occurrence before dispatch
+ *  4. Execute agentflow
  *  5. Update trigger log (SUCCEEDED / FAILED)
  *  6. Update schedule after run (lastRunAt, nextRunAt)
  *
@@ -146,7 +149,21 @@ export async function executeScheduleJob(
     }
 
     // ── 4. Execute ─────────────────────────────────────────────────────────
-    return _executeAgentflow(ctx, scheduleRecord, scheduledAt, callbacks)
+    if (appDataSource.options?.type !== 'postgres') return _executeAgentflow(ctx, scheduleRecord, scheduledAt, callbacks)
+    // BullMQ keeps the job id across deliveries. Local cron ticks have one-second resolution.
+    const occurrence = ctx.jobId ? 'queue:' + ctx.jobId : 'cron:' + Math.floor(scheduledAt.getTime() / 1000)
+    const id = uuidv5(scheduleRecord.id + ':' + occurrence, uuidv5.URL)
+    const release = await leaseScheduleOccurrence(id)
+    if (!release || storageJobsBlocked()) {
+        await release?.()
+        if (storageJobsBlocked()) return callbacks?.onStoragePaused?.()
+        return
+    }
+    try {
+        return await _executeAgentflow(ctx, scheduleRecord, scheduledAt, callbacks, id)
+    } finally {
+        if (!storageCoordinatorFailure()) await release()
+    }
 }
 
 // ─── Internal ──────────────────────────────────────────────────────────────────
@@ -155,12 +172,14 @@ async function _executeAgentflow(
     ctx: ScheduleExecutionContext,
     record: ScheduleRecord,
     scheduledAt: Date,
-    callbacks?: ScheduleExecutionCallbacks
+    callbacks?: ScheduleExecutionCallbacks,
+    occurrenceId?: string
 ): Promise<any> {
     const { appDataSource, componentNodes, telemetry, cachePool, usageCacheManager, sseStreamer } = ctx
     const startTime = Date.now()
 
-    const log = await scheduleService.createTriggerLog({
+    const entry = {
+        ...(occurrenceId && { id: occurrenceId }),
         appDataSource,
         scheduleRecordId: record.id,
         triggerType: record.triggerType,
@@ -168,8 +187,11 @@ async function _executeAgentflow(
         status: ScheduleTriggerStatus.RUNNING,
         scheduledAt,
         workspaceId: record.workspaceId
-    })
-
+    }
+    // A claim paused during lookup must still be eligible for its first dispatch.
+    let log = occurrenceId ? null : await scheduleService.createTriggerLog(entry)
+    const controller = new AbortController()
+    const detach = onAbort(storageJobSignal(), () => controller.abort())
     try {
         const chatflow = await appDataSource.getRepository(ChatFlow).findOneBy({ id: record.targetId })
         if (!chatflow) throw new Error(`ChatFlow ${record.targetId} not found`)
@@ -208,26 +230,32 @@ async function _executeAgentflow(
 
         const harnessCaller = await flowHarnessCaller(chatflow.apikeyid, workspaceId)
         if (storageJobsBlocked()) return callbacks?.onStoragePaused?.()
-        const result = await executeAgentFlow({
-            componentNodes,
-            incomingInput,
-            chatflow,
-            chatId,
-            appDataSource,
-            telemetry,
-            cachePool,
-            usageCacheManager,
-            sseStreamer,
-            baseURL: process.env.APP_URL ?? '',
-            isInternal: true,
-            // Internal, but no person is signed in: a Harness card runs for the flow's own key and that key's list.
-            harnessCaller,
-            chatType: ChatType.SCHEDULED,
-            orgId,
-            workspaceId,
-            subscriptionId,
-            productId
-        })
+        if (occurrenceId) log = await scheduleService.createTriggerLog(entry)
+        if (!log) return
+        controller.signal.throwIfAborted()
+        const result = await runWithAbortSignal(controller.signal, () =>
+            executeAgentFlow({
+                signal: controller,
+                componentNodes,
+                incomingInput,
+                chatflow,
+                chatId,
+                appDataSource,
+                telemetry,
+                cachePool,
+                usageCacheManager,
+                sseStreamer,
+                baseURL: process.env.APP_URL ?? '',
+                isInternal: true,
+                // Internal, but no person is signed in: a Harness card runs for the flow's own key and that key's list.
+                harnessCaller,
+                chatType: ChatType.SCHEDULED,
+                orgId,
+                workspaceId,
+                subscriptionId,
+                productId
+            })
+        )
 
         // The workflow already ran. Never requeue it or write more results from a failed owner.
         if (storageCoordinatorFailure()) return result
@@ -252,13 +280,13 @@ async function _executeAgentflow(
         if (storageJobsBlocked()) throw error
         const errMsg = error instanceof Error ? error.message : String(error)
 
-        await scheduleService.updateTriggerLog(appDataSource, log.id, {
-            status: ScheduleTriggerStatus.FAILED,
-            elapsedTimeMs,
-            error: errMsg
-        })
+        const failure = { status: ScheduleTriggerStatus.FAILED, elapsedTimeMs, error: errMsg }
+        if (log) await scheduleService.updateTriggerLog(appDataSource, log.id, failure)
+        else await scheduleService.createTriggerLog({ ...entry, ...failure })
 
         logger.error(`[ScheduleExecutor]: Schedule ${record.id} failed: ${errMsg}`)
         throw error
+    } finally {
+        detach()
     }
 }
