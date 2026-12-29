@@ -65,10 +65,12 @@ export const modelForKeys = (components = [], credentials = []) => {
 
 // Models that providers have retired. A template that still names one cannot answer, so the copy starts on a current model.
 const RETIRED_CHAT_MODELS = {
-    chatOpenAI: /^gpt-3\.5/,
-    chatAnthropic: /^claude-(3|instant)/,
-    chatGoogleGenerativeAI: /^gemini-(1\.|2\.0)/,
-    chatMistralAI: /^mistral-tiny/
+    chatOpenAI: /^(gpt-3\.5|gpt-4-turbo)/,
+    azureChatOpenAI: /^gpt-35-turbo/,
+    chatAnthropic: /^(claude-(3|instant)|claude-sonnet-4-0$)/,
+    chatGoogleGenerativeAI: /^gemini-(1\.|2\.0|2\.5-flash-preview)/,
+    chatMistralAI: /^mistral-tiny/,
+    groqChat: /^llama-3\.2-.*preview/
 }
 
 const preferredModelName = (component) => {
@@ -79,8 +81,10 @@ const preferredModelName = (component) => {
 const isRetiredModel = (componentName, modelName) =>
     typeof modelName === 'string' && Boolean(RETIRED_CHAT_MODELS[componentName]?.test(modelName))
 
-// A chat model that runs without a saved credential, such as a local Ollama model, is left as the template ships it.
-const runsWithoutCredential = (component) => component?.credential?.optional === true
+// A local chat model, such as Ollama or LocalAI, runs without a saved credential and is left as the template ships it.
+// Hosted providers whose credential is optional, such as Groq, still need a key, so they are not local.
+const LOCAL_CHAT_MODELS = new Set(['chatOllama', 'chatLocalAI'])
+const runsWithoutCredential = (component) => LOCAL_CHAT_MODELS.has(component?.name)
 
 const hasCredential = (data) => Boolean(data?.credential || data?.inputs?.[FLOWISE_CREDENTIAL_ID])
 

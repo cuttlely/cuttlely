@@ -206,6 +206,37 @@ describe('template copies with your key', () => {
         expect(agentModels(result.nodes).filter((row) => row[2] === 'chatOllama')).toEqual(before)
     })
 
+    it('moves a retired Groq model to a current one and switches a hosted Groq agent when only another key exists', () => {
+        const handoff = JSON.parse(
+            fs.readFileSync(path.join(__dirname, '../../../server/marketplaces/agentflowsv2/Agents Handoff.json'), 'utf8')
+        )
+        const groq = {
+            ...spec('groqChat', 'GroqChat', 'groqApi'),
+            credential: {
+                label: 'Connect Credential',
+                name: 'credential',
+                type: 'credential',
+                credentialNames: ['groqApi'],
+                optional: true
+            }
+        }
+        const rows = (nodes) =>
+            nodes.flatMap((node) =>
+                Object.keys(node.data?.inputs || {})
+                    .filter((key) => key.endsWith('Model'))
+                    .map((key) => [node.id, node.data.inputs[key], node.data.inputs[key + 'Config']?.modelName])
+            )
+        const shipped = rows(handoff.nodes).filter((row) => row[1] === 'groqChat')
+        expect(shipped.map((row) => row[2])).toContain('llama-3.2-3b-preview')
+        const groqKey = { id: 'key-groq', name: 'My Groq key', credentialName: 'groqApi' }
+        const withGroq = templateForUse(structuredClone(handoff), 'AgentflowV2', [...catalog, groq], [groqKey]).flow
+        const kept = rows(withGroq.nodes).filter((row) => row[1] === 'groqChat')
+        expect(kept.length).toBeGreaterThanOrEqual(shipped.length)
+        expect(kept.map((row) => row[2])).not.toContain('llama-3.2-3b-preview')
+        const withXai = templateForUse(structuredClone(handoff), 'AgentflowV2', [...catalog, groq], [xai]).flow
+        expect(rows(withXai.nodes).filter((row) => row[1] === 'groqChat')).toEqual([])
+    })
+
     it('copies as shipped with no chat model key', () => {
         const input = conversation()
         const result = templateForUse(input, 'Chatflow', catalog, [github])
