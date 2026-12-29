@@ -8,7 +8,7 @@ Unapplied range, dependent and invalid free-input edits preserve active request 
 
 ## SQL datasets and Query Lab for first-time users
 
-This change addresses [#884](https://github.com/cuttlely/cuttlely/issues/884) and [#885](https://github.com/cuttlely/cuttlely/issues/885). It is on `feat/ux273-query-lab`, based on `main` at `bfbdb405`. It is not merged, and it is not part of a published release. The 2.7.3 release stays on hold.
+This change addresses [#884](https://github.com/cuttlely/cuttlely/issues/884) and [#885](https://github.com/cuttlely/cuttlely/issues/885). It is on `feat/ux273-query-lab`, based on `main` at `3478ca89`. It is not merged, and it is not part of a published release.
 
 The SQL datasets page labels the agent team picker **Agent team**, explains that SQL datasets are saved queries an agent team can use, and says how they differ from Dashflows and Datasets. When there is no agent team to choose, the page offers a way to connect a database or open an agent team. **Back to Dashflows** stays available, including when the list is empty. When pinned queries are off, the page says how a server owner turns them on, and saved versions stay readable without preview or save.
 
