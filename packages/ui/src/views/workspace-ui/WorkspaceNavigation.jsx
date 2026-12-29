@@ -83,7 +83,7 @@ export default function WorkspaceNavigation({ onNavigate }) {
                                 borderRadius: 2,
                                 borderInlineStart: '3px solid',
                                 borderColor: isActive ? area.accent : 'transparent',
-                                '&.Mui-selected': { bgcolor: theme.palette.action.selected },
+                                '&.Mui-selected': { bgcolor: alpha(area.accent, theme.palette.mode === 'dark' ? 0.23 : 0.09) },
                                 mb: 0.4,
                                 py: 0.8,
                                 minHeight: 46,

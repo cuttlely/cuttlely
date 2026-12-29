@@ -21,7 +21,7 @@ const SetupCodeHelp = ({ serviceName }) => {
         }
     }
     return (
-        <Stack spacing={2} sx={{ mt: 0.75, minWidth: 0 }} data-testid='setup-code-help'>
+        <Stack spacing={2} sx={{ mt: 0.75, minWidth: 0, maxWidth: '100%' }} data-testid='setup-code-help'>
             <Typography color='text.secondary'>{help.intro}</Typography>
             {help.methods.map((method) => (
                 <Box key={method.id} component='section' data-testid={`setup-help-${method.id}`} sx={{ minWidth: 0 }}>
@@ -44,6 +44,8 @@ const SetupCodeHelp = ({ serviceName }) => {
                                 borderColor: 'divider',
                                 color: 'text.primary',
                                 overflowX: 'auto',
+                                whiteSpace: 'pre-wrap',
+                                overflowWrap: 'anywhere',
                                 borderRadius: 1
                             }}
                         >
