@@ -1892,6 +1892,7 @@ packages/ui/src/views/agentflowsv2/StickyNote.jsx
 packages/ui/src/views/agentflowsv2/index.css
 packages/ui/src/views/assistants/custom/AddCustomAssistantDialog.jsx
 packages/ui/src/views/assistants/custom/CustomAssistantConfigurePreview.jsx
+packages/ui/src/views/assistants/custom/CustomAssistantConfigurePreview.test.js
 packages/ui/src/views/assistants/custom/CustomAssistantLayout.jsx
 packages/ui/src/views/assistants/custom/toolAgentFlow.js
 packages/ui/src/views/assistants/index.jsx
