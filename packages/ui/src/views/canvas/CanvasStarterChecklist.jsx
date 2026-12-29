@@ -9,21 +9,28 @@ export default function CanvasStarterChecklist({ kind, nodes, edges, saved, onAd
     const userId = useSelector((state) => state.auth?.isAuthenticated && state.auth.user?.id)
     const mountedNew = useRef(!saved)
     const [dismissed, setDismissed] = useState(() => isStarterDismissed(userId, kind))
+    // Show starter guide asks for the guide on this visit, including a canvas opened from a saved flow.
+    const [forced, setForced] = useState(false)
 
     useEffect(() => {
         const read = () => setDismissed(isStarterDismissed(userId, kind))
+        const showAgain = () => {
+            const next = isStarterDismissed(userId, kind)
+            setDismissed(next)
+            if (!next) setForced(true)
+        }
         read()
-        window.addEventListener(CANVAS_STARTER_EVENT, read)
+        window.addEventListener(CANVAS_STARTER_EVENT, showAgain)
         window.addEventListener('storage', read)
         return () => {
-            window.removeEventListener(CANVAS_STARTER_EVENT, read)
+            window.removeEventListener(CANVAS_STARTER_EVENT, showAgain)
             window.removeEventListener('storage', read)
         }
     }, [userId, kind])
 
     const steps = starterSteps(kind, nodes, edges, saved)
     // The host can keep its empty-canvas hint here without showing both sets of instructions.
-    if (!mountedNew.current || dismissed || !steps.length) return children || null
+    if ((!mountedNew.current && !forced) || dismissed || !steps.length) return children || null
 
     return (
         <Paper
@@ -55,6 +62,7 @@ export default function CanvasStarterChecklist({ kind, nodes, edges, saved, onAd
                 onClick={() => {
                     setStarterDismissed(userId, kind)
                     setDismissed(true)
+                    setForced(false)
                 }}
                 sx={{ color: 'text.secondary', '&:hover': { bgcolor: 'action.hover' } }}
             >

@@ -85,3 +85,13 @@ test('agentflow steps and dismissal stay separate from harness and user preferen
     rerender(view())
     expect(screen.getByRole('region')).toBeTruthy()
 })
+
+test('Show starter guide opens the guide on a canvas opened from a saved flow', () => {
+    render(view({ saved: true, children: 'Canvas hint' }))
+    expect(screen.queryByRole('region')).toBeNull()
+    fireEvent(window, new Event('cuttlely-canvas-starter'))
+    expect(screen.getByRole('region', { name: 'Getting started' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss getting started' }))
+    expect(screen.queryByRole('region')).toBeNull()
+    expect(screen.getByText('Canvas hint')).toBeTruthy()
+})
