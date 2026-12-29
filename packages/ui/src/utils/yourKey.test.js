@@ -237,11 +237,13 @@ describe('template copies with your key', () => {
         expect(rows(withXai.nodes).filter((row) => row[1] === 'groqChat')).toEqual([])
     })
 
-    it('copies as shipped with no chat model key', () => {
+    it('moves a retired model to a current one with no chat model key, and says so', () => {
         const input = conversation()
         const result = templateForUse(input, 'Chatflow', catalog, [github])
-        expect(result).toEqual({ flow: input, note: '' })
+        expect(result.flow.nodes.find((node) => node.id === 'chatOpenAI_0').data.inputs.modelName).toBe('gpt-4.1-mini')
+        expect(result.note).toBe('This template now uses gpt-4.1-mini instead of gpt-3.5-turbo-16k, a current model. Save to keep it.')
         expect(result.flow).not.toBe(input)
+        expect(input.nodes.find((node) => node.id === 'chatOpenAI_0').data.inputs.modelName).toBe('gpt-3.5-turbo-16k')
     })
 
     it('leaves an agent-team template to the canvas', () => {
@@ -383,5 +385,81 @@ describe('template copies with your key', () => {
         expect(templateForUse(input, 'AgentflowV2', catalog, [openAI, openAI2])).toEqual({ flow: input, note: '' })
         expect(templateForUse(input, 'AgentflowV2', catalog, [])).toEqual({ flow: input, note: '' })
         expect(input).toEqual(before)
+    })
+
+    it('moves every hosted model that models.json no longer lists, for shipped chatflow and Agentflow V2 templates', () => {
+        const root = path.join(__dirname, '../../../..')
+        const models = JSON.parse(fs.readFileSync(path.join(root, 'packages/components/models.json'), 'utf8'))
+        const listed = new Map(models.chat.map((item) => [item.name, new Set(item.models.map((model) => model.name))]))
+        const local = new Set(['chatOllama', 'chatLocalAI'])
+        const hostedModels = (flow) => {
+            const rows = []
+            for (const node of flow.nodes || []) {
+                const data = node.data || {}
+                const inputs = data.inputs || {}
+                if (data.category === 'Chat Models' && typeof inputs.modelName === 'string') rows.push([data.name, inputs.modelName])
+                for (const key of Object.keys(inputs)) {
+                    if (!key.endsWith('Model') || typeof inputs[key] !== 'string') continue
+                    const modelName = inputs[key + 'Config']?.modelName
+                    if (typeof modelName === 'string') rows.push([inputs[key], modelName])
+                }
+            }
+            return rows
+        }
+        const unlisted = (flow) =>
+            hostedModels(flow).filter(
+                ([component, modelName]) => listed.has(component) && !local.has(component) && !listed.get(component).has(modelName)
+            )
+        const groq = { id: 'key-groq', name: 'My Groq key', credentialName: 'groqApi' }
+        const anthropic = { id: 'key-anthropic', name: 'My Anthropic key', credentialName: 'anthropicApi' }
+        const google = { id: 'key-google', name: 'My Google key', credentialName: 'googleGenerativeAI' }
+        const azure = { id: 'key-azure', name: 'My Azure key', credentialName: 'azureOpenAIApi' }
+        const mistral = { id: 'key-mistral', name: 'My Mistral key', credentialName: 'mistralAIApi' }
+        const cases = [[], [github], [xai], [openAI], [openAI, openAI2], [groq], [anthropic], [google], [azure], [mistral]]
+        let shippedUnlisted = 0
+        for (const [folder, type] of [
+            ['chatflows', 'Chatflow'],
+            ['agentflowsv2', 'AgentflowV2']
+        ]) {
+            const dir = path.join(root, 'packages/server/marketplaces', folder)
+            for (const file of fs.readdirSync(dir).filter((name) => name.endsWith('.json'))) {
+                const shipped = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'))
+                shippedUnlisted += unlisted(shipped).length
+                const localBefore = hostedModels(shipped).filter(([component]) => local.has(component))
+                for (const credentials of cases) {
+                    const { flow } = templateForUse(structuredClone(shipped), type, catalog, credentials)
+                    expect({ file, credentials: credentials.map((item) => item.credentialName), unlisted: unlisted(flow) }).toEqual({
+                        file,
+                        credentials: credentials.map((item) => item.credentialName),
+                        unlisted: []
+                    })
+                    expect(hostedModels(flow).filter(([component]) => local.has(component))).toEqual(localBefore)
+                }
+            }
+        }
+        expect(shippedUnlisted).toBeGreaterThan(0)
+        // Every replacement the table makes is a model that models.json lists for that provider.
+        for (const [folder, type] of [
+            ['chatflows', 'Chatflow'],
+            ['agentflowsv2', 'AgentflowV2']
+        ]) {
+            const dir = path.join(root, 'packages/server/marketplaces', folder)
+            for (const file of fs.readdirSync(dir).filter((name) => name.endsWith('.json'))) {
+                const shipped = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'))
+                const { flow } = templateForUse(structuredClone(shipped), type, catalog, [])
+                for (const [component, modelName] of hostedModels(flow)) {
+                    if (listed.has(component)) expect(listed.get(component).has(modelName)).toBe(true)
+                }
+            }
+        }
+        for (const name of ['azureChatOpenAI', 'chatMistralAI']) expect(listed.get(name).size).toBeGreaterThan(0)
+    })
+
+    it('leaves a custom model name that the replacement table does not know', () => {
+        const input = conversation()
+        input.nodes.find((node) => node.id === 'chatOpenAI_0').data.inputs.modelName = 'my-private-deployment'
+        const { flow, note } = templateForUse(input, 'Chatflow', catalog, [])
+        expect(flow.nodes.find((node) => node.id === 'chatOpenAI_0').data.inputs.modelName).toBe('my-private-deployment')
+        expect(note).toBe('')
     })
 })

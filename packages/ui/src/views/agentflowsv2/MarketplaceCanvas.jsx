@@ -93,7 +93,9 @@ const MarketplaceCanvasV2 = () => {
     const onUseTemplate = async (flow, type) => {
         let note = ''
         try {
-            const [keys, models] = await Promise.all([credentialsApi.getAllCredentials(), nodesApi.getNodesByCategory('Chat Models')])
+            const models = await nodesApi.getNodesByCategory('Chat Models')
+            // Without the credential list the copy still moves models the provider no longer lists to current ones.
+            const keys = await credentialsApi.getAllCredentials().catch(() => ({ data: [] }))
             const adapted = templateForUse(flow, type, models.data || [], keys.data || [])
             flow = adapted.flow
             note = adapted.note

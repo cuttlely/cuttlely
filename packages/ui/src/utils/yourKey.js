@@ -63,23 +63,33 @@ export const modelForKeys = (components = [], credentials = []) => {
     }
 }
 
-// Models that providers have retired. A template that still names one cannot answer, so the copy starts on a current model.
-const RETIRED_CHAT_MODELS = {
-    chatOpenAI: /^(gpt-3\.5|gpt-4-turbo)/,
-    azureChatOpenAI: /^gpt-35-turbo/,
-    chatAnthropic: /^(claude-(3|instant)|claude-sonnet-4-0$)/,
-    chatGoogleGenerativeAI: /^gemini-(1\.|2\.0|2\.5-flash-preview)/,
-    chatMistralAI: /^mistral-tiny/,
-    groqChat: /^llama-3\.2-.*preview/
+// Hosted chat models that shipped templates still name but that packages/components/models.json no longer lists for
+// that provider, with a current model of the same provider. Only these exact names are replaced, so a custom template
+// that names some other model is left alone. yourKey.test.js checks this table against models.json and the templates.
+const CURRENT_MODEL_FOR_UNLISTED = {
+    chatOpenAI: {
+        'gpt-3.5-turbo': 'gpt-4.1-mini',
+        'gpt-3.5-turbo-16k': 'gpt-4.1-mini',
+        'gpt-4-turbo': 'gpt-4.1-mini'
+    },
+    azureChatOpenAI: { 'gpt-35-turbo': 'gpt-4.1-mini' },
+    chatAnthropic: {
+        'claude-3-haiku-20240307': 'claude-haiku-4-5',
+        'claude-3-5-haiku-latest': 'claude-haiku-4-5',
+        'claude-3-7-sonnet-latest': 'claude-haiku-4-5',
+        'claude-sonnet-4-0': 'claude-haiku-4-5'
+    },
+    chatGoogleGenerativeAI: {
+        'gemini-2.0-flash': 'gemini-2.5-flash',
+        'gemini-2.0-flash-lite': 'gemini-2.5-flash',
+        'gemini-2.5-flash-preview-05-20': 'gemini-2.5-flash'
+    },
+    chatMistralAI: { 'mistral-tiny': 'mistral-small-latest' },
+    groqChat: { 'llama-3.2-3b-preview': 'llama-3.3-70b-versatile' }
 }
 
-const preferredModelName = (component) => {
-    const preferred = PREFERRED_CHAT_MODELS.find(([name]) => name === component?.name)
-    return preferred?.[1] || defaultModelName(component)
-}
-
-const isRetiredModel = (componentName, modelName) =>
-    typeof modelName === 'string' && Boolean(RETIRED_CHAT_MODELS[componentName]?.test(modelName))
+const currentModelFor = (componentName, modelName) =>
+    typeof modelName === 'string' ? CURRENT_MODEL_FOR_UNLISTED[componentName]?.[modelName] : undefined
 
 // A local chat model, such as Ollama or LocalAI, runs without a saved credential and is left as the template ships it.
 // Hosted providers whose credential is optional, such as Groq, still need a key, so they are not local.
@@ -112,7 +122,7 @@ const rebindNodeRefs = (flow, oldId, newId) => {
 // A harness template ships with a chat model card that has no key. Give it the person's key: when they have a key
 // for the card as it is, fill in the key if exactly one fits; when they have none for it but have a key for
 // another chat model, swap the card for that model (same place, same links). Returns the flow and what changed.
-export const templateWithYourKey = (flow, specs, credentials = []) => {
+export const templateWithYourKey = (flow, specs, credentials = [], { keepLocalModels = false } = {}) => {
     const changed = []
     if (!flow || !Array.isArray(flow.nodes) || !Array.isArray(flow.edges) || !credentials.length) return { flow, changed }
     const byName = specs instanceof Map ? specs : new Map((specs || []).map((spec) => [spec.name, spec]))
@@ -130,13 +140,9 @@ export const templateWithYourKey = (flow, specs, credentials = []) => {
                 data.inputs = { ...(data.inputs || {}), [FLOWISE_CREDENTIAL_ID]: id }
                 changed.push({ from: data.label || data.name, to: data.label || data.name })
             }
-            const current = preferredModelName(spec)
-            if (isRetiredModel(data.name, data.inputs?.modelName) && current && current !== data.inputs.modelName) {
-                data.inputs = { ...(data.inputs || {}), modelName: current }
-            }
             continue
         }
-        if (runsWithoutCredential(spec)) continue
+        if (keepLocalModels && runsWithoutCredential(spec || data)) continue
         const pick = modelForKeys(components, credentials)
         if (!pick) continue
         const oldId = node.id
@@ -232,10 +238,6 @@ export const agentflowWithYourKey = (flow, specs, credentials = []) => {
                     inputs[configKey] = { ...inputs[configKey], [FLOWISE_CREDENTIAL_ID]: credential }
                     changed.push({ from: component.label, to: component.label })
                 }
-                const current = preferredModelName(component)
-                if (isRetiredModel(component.name, inputs[configKey]?.modelName) && current && current !== inputs[configKey].modelName) {
-                    inputs[configKey] = { ...inputs[configKey], modelName: current }
-                }
                 continue
             }
             if (runsWithoutCredential(component)) continue
@@ -261,9 +263,50 @@ export const agentflowWithYourKey = (flow, specs, credentials = []) => {
     return { flow, changed }
 }
 
-export const templateForUse = (flow, type, specs, credentials) => {
+// Moves hosted chat models that the provider no longer lists to a current model of the same provider, whether or not
+// the person has a key yet. Runs on the unsaved copy after the key step, so it also covers a card that kept its model.
+const updateUnlistedModels = (flow) => {
+    const updated = []
+    if (!Array.isArray(flow?.nodes)) return updated
+    const move = (holder, componentName) => {
+        if (!holder || LOCAL_CHAT_MODELS.has(componentName)) return
+        const current = currentModelFor(componentName, holder.modelName)
+        if (!current || current === holder.modelName) return
+        updated.push({ from: holder.modelName, to: current })
+        holder.modelName = current
+    }
+    for (const node of flow.nodes) {
+        const data = node?.data
+        if (!data?.inputs) continue
+        if (data.category === 'Chat Models' || CURRENT_MODEL_FOR_UNLISTED[data.name]) move(data.inputs, data.name)
+        for (const key of Object.keys(data.inputs)) {
+            if (!key.endsWith('Model') || typeof data.inputs[key] !== 'string') continue
+            const config = data.inputs[key + 'Config']
+            if (config && typeof config === 'object') move(config, data.inputs[key])
+        }
+    }
+    return updated
+}
+
+const modelUpdateNote = (updated) => {
+    const seen = new Set()
+    const parts = []
+    for (const item of updated) {
+        const text = `${item.to} instead of ${item.from}`
+        if (seen.has(text)) continue
+        seen.add(text)
+        parts.push(text)
+    }
+    return parts.length ? `This template now uses ${parts.join(', and ')}, a current model. Save to keep it.` : ''
+}
+
+export const templateForUse = (flow, type, specs, credentials = []) => {
     const copy = structuredClone(flow)
     if (type === 'Harness') return { flow: copy, note: '' }
-    const result = type === 'AgentflowV2' ? agentflowWithYourKey(copy, specs, credentials) : templateWithYourKey(copy, specs, credentials)
-    return { flow: result.flow, note: templateKeyNote(result.changed) }
+    const keys = Array.isArray(credentials) ? credentials : []
+    const result =
+        type === 'AgentflowV2' ? agentflowWithYourKey(copy, specs, keys) : templateWithYourKey(copy, specs, keys, { keepLocalModels: true })
+    const updated = updateUnlistedModels(result.flow)
+    const note = [templateKeyNote(result.changed), modelUpdateNote(updated)].filter(Boolean).join(' ')
+    return { flow: result.flow, note }
 }
