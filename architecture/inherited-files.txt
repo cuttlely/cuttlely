@@ -1834,6 +1834,7 @@ packages/ui/src/ui-component/table/FlowListTable.jsx
 packages/ui/src/ui-component/table/MCPServersTable.jsx
 packages/ui/src/ui-component/table/MarketplaceTable.jsx
 packages/ui/src/ui-component/table/Table.jsx
+packages/ui/src/ui-component/table/Table.denyAll.test.js
 packages/ui/src/ui-component/table/TableStyles.jsx
 packages/ui/src/ui-component/table/ToolsListTable.jsx
 packages/ui/src/ui-component/tabs/Tab.jsx
