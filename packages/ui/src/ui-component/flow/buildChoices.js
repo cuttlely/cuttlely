@@ -62,13 +62,13 @@ export const STARTER_TEMPLATES = {
             type: 'Chatflow',
             templateName: 'Conversation Chain',
             does: 'A basic chat assistant that remembers the conversation.',
-            needs: 'An OpenAI credential.'
+            needs: 'A chat model credential (set to OpenAI; it switches to a model you have a key for).'
         },
         {
             type: 'Chatflow',
             templateName: 'Tool Agent',
             does: 'A chat assistant that can use a calculator and web search.',
-            needs: 'An OpenAI credential and a SerpAPI credential.'
+            needs: 'A chat model credential (set to OpenAI; it switches to a model you have a key for) and a SerpAPI credential.'
         }
     ],
     agentflow: [

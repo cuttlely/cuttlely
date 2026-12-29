@@ -94,3 +94,23 @@ it('Agentflows offers Start from a template', () => {
     expect(source).toContain('Start from a template')
     expect(source).toContain('/marketplaces?type=AgentflowV2')
 })
+
+it.each([
+    ['chatflow', true],
+    ['harness', true],
+    ['agentflow', false],
+    ['etl', false]
+])('puts the %s examples up front when the page shows the hero (%s)', (kind, hero) => {
+    render(
+        <ThemeProvider theme={createTheme()}>
+            <MemoryRouter>
+                <WhichFlow pinned kind={kind} hero={hero} />
+            </MemoryRouter>
+        </ThemeProvider>
+    )
+    const starters = screen.getByTestId('starter-templates')
+    const chooser = screen.getByText('What are you building?')
+    const before = Boolean(starters.compareDocumentPosition(chooser) & Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(before).toBe(hero)
+    expect(screen.getAllByTestId('starter-templates')).toHaveLength(1)
+})

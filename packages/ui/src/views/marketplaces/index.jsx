@@ -387,7 +387,9 @@ const Marketplace = () => {
             )
         if (template) {
             if (!hasPermission(target.permission)) {
-                goToCanvas(template)
+                // Replace the ?use= entry so Back leaves the preview instead of reopening it.
+                const titled = { ...template, name: template.name || template.templateName }
+                navigate(templateAddress(template), { replace: true, state: titled })
                 return
             }
             try {

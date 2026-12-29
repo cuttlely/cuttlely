@@ -40,25 +40,33 @@ const Sidebar = ({ drawerOpen, drawerToggle, window }) => {
                 </Box>
             </Box>
             {enabled ? (
-                <Box sx={{ overflowY: 'auto' }}>
+                <Box
+                    sx={{
+                        overflowY: 'auto',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        [theme.breakpoints.up('md')]: { height: `calc(100vh - ${headerHeight}px)` }
+                    }}
+                >
                     <WorkspaceNavigation onNavigate={matchUpMd ? undefined : drawerToggle} />
                     <CloudMenuList />
                 </Box>
             ) : (
                 <>
                     <BrowserView>
-                        <PerfectScrollbar
-                            component='div'
-                            style={{
+                        <Box
+                            sx={{
                                 height: !matchUpMd ? 'calc(100vh - 56px)' : `calc(100vh - ${headerHeight}px)`,
                                 display: 'flex',
                                 flexDirection: 'column'
                             }}
                         >
-                            <MenuList />
+                            <PerfectScrollbar component='div' style={{ flex: 1, minHeight: 0 }}>
+                                <MenuList />
+                                <CloudMenuList />
+                            </PerfectScrollbar>
                             <HelpLinks onNavigate={matchUpMd ? undefined : drawerToggle} />
-                            <CloudMenuList />
-                        </PerfectScrollbar>
+                        </Box>
                     </BrowserView>
                     <MobileView>
                         <Box sx={{ px: 2 }}>

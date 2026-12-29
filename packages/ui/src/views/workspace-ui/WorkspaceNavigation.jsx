@@ -65,102 +65,104 @@ export default function WorkspaceNavigation({ onNavigate }) {
           )
         : []
     return (
-        <Box component='nav' aria-label='Workspace' sx={{ p: 1.5 }}>
-            <List disablePadding>
-                {[home, ...navigation.areas].map((area) => {
-                    const isActive = active?.slug === area.slug
-                    return (
-                        <ListItemButton
-                            key={area.slug}
-                            component={Link}
-                            to={area.path}
-                            selected={isActive}
-                            title={introductions[area.slug]}
-                            aria-current={isActive ? 'location' : undefined}
-                            onClick={onNavigate}
-                            sx={(theme) => ({
-                                ...focus,
-                                borderRadius: 2,
-                                borderInlineStart: '3px solid',
-                                borderColor: isActive ? area.accent : 'transparent',
-                                '&.Mui-selected': { bgcolor: alpha(area.accent, theme.palette.mode === 'dark' ? 0.23 : 0.09) },
-                                mb: 0.4,
-                                py: 0.8,
-                                minHeight: 46,
-                                px: 1.35
-                            })}
-                        >
-                            <ListItemIcon sx={(theme) => ({ minWidth: 34, color: accentText(theme, area.accent) })}>
-                                <BrandIcon area={area} size={20} />
-                            </ListItemIcon>
-                            <ListItemText
-                                primary={area.title}
-                                primaryTypographyProps={{ fontWeight: isActive ? 700 : 550 }}
-                                secondary={areaSubtitles[area.slug]}
-                                secondaryTypographyProps={{ sx: { color: mutedText, fontSize: 12 } }}
-                            />
-                            <Typography variant='caption' sx={{ color: mutedText, fontSize: 12 }}>
-                                {area.action}
-                            </Typography>
-                        </ListItemButton>
-                    )
-                })}
-            </List>
-            {groups.length > 0 && (
-                <Stack aria-label={`${selected.title} features`} sx={{ borderTop: 1, borderColor: 'divider', my: 1.25 }}>
-                    {groups.map(({ title, items }) => (
-                        <Box key={title}>
-                            <Typography
-                                component='h2'
-                                sx={{
-                                    px: 1.6,
-                                    mt: 1.75,
-                                    mb: 0.5,
-                                    color: mutedText,
-                                    fontSize: 11,
-                                    fontWeight: 650,
-                                    letterSpacing: '0.07em',
-                                    textTransform: 'uppercase'
-                                }}
+        <Box component='nav' aria-label='Workspace' sx={{ p: 1.5, display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0 }}>
+            <Box sx={{ flexGrow: 1, minHeight: 0, overflowY: 'auto' }}>
+                <List disablePadding>
+                    {[home, ...navigation.areas].map((area) => {
+                        const isActive = active?.slug === area.slug
+                        return (
+                            <ListItemButton
+                                key={area.slug}
+                                component={Link}
+                                to={area.path}
+                                selected={isActive}
+                                title={introductions[area.slug]}
+                                aria-current={isActive ? 'location' : undefined}
+                                onClick={onNavigate}
+                                sx={(theme) => ({
+                                    ...focus,
+                                    borderRadius: 2,
+                                    borderInlineStart: '3px solid',
+                                    borderColor: isActive ? area.accent : 'transparent',
+                                    '&.Mui-selected': { bgcolor: alpha(area.accent, theme.palette.mode === 'dark' ? 0.23 : 0.09) },
+                                    mb: 0.4,
+                                    py: 0.8,
+                                    minHeight: 46,
+                                    px: 1.35
+                                })}
                             >
-                                {title}
-                            </Typography>
-                            {items.map((tool) => {
-                                const Icon = toolIcon(tool)
-                                return (
-                                    <ListItemButton
-                                        key={tool.id}
-                                        component={Link}
-                                        to={tool.url}
-                                        onClick={onNavigate}
-                                        selected={pathname === tool.url}
-                                        aria-current={pathname === tool.url ? 'page' : undefined}
-                                        sx={{ ...focus, borderRadius: 1.5, px: 1.6, py: 0.4, minHeight: 36 }}
-                                    >
-                                        <ListItemIcon sx={{ minWidth: 29, color: mutedText }}>
-                                            <Icon size={17} aria-hidden='true' />
-                                        </ListItemIcon>
-                                        <ListItemText
-                                            primary={tool.title}
-                                            secondaryTypographyProps={{ sx: { color: mutedText } }}
-                                            secondary={tool.isBeta ? 'Experimental BETA' : undefined}
-                                        />
-                                    </ListItemButton>
-                                )
-                            })}
-                        </Box>
-                    ))}
-                </Stack>
-            )}
-            <Button
-                component={Link}
-                to='/workspace/settings'
-                onClick={onNavigate}
-                startIcon={<IconSettings size={19} />}
-                sx={{ ...focus, mt: 0.5, px: 1.75 }}
-            >
-                Settings
-            </Button>
+                                <ListItemIcon sx={(theme) => ({ minWidth: 34, color: accentText(theme, area.accent) })}>
+                                    <BrandIcon area={area} size={20} />
+                                </ListItemIcon>
+                                <ListItemText
+                                    primary={area.title}
+                                    primaryTypographyProps={{ fontWeight: isActive ? 700 : 550 }}
+                                    secondary={areaSubtitles[area.slug]}
+                                    secondaryTypographyProps={{ sx: { color: mutedText, fontSize: 12 } }}
+                                />
+                                <Typography variant='caption' sx={{ color: mutedText, fontSize: 12 }}>
+                                    {area.action}
+                                </Typography>
+                            </ListItemButton>
+                        )
+                    })}
+                </List>
+                {groups.length > 0 && (
+                    <Stack aria-label={`${selected.title} features`} sx={{ borderTop: 1, borderColor: 'divider', my: 1.25 }}>
+                        {groups.map(({ title, items }) => (
+                            <Box key={title}>
+                                <Typography
+                                    component='h2'
+                                    sx={{
+                                        px: 1.6,
+                                        mt: 1.75,
+                                        mb: 0.5,
+                                        color: mutedText,
+                                        fontSize: 11,
+                                        fontWeight: 650,
+                                        letterSpacing: '0.07em',
+                                        textTransform: 'uppercase'
+                                    }}
+                                >
+                                    {title}
+                                </Typography>
+                                {items.map((tool) => {
+                                    const Icon = toolIcon(tool)
+                                    return (
+                                        <ListItemButton
+                                            key={tool.id}
+                                            component={Link}
+                                            to={tool.url}
+                                            onClick={onNavigate}
+                                            selected={pathname === tool.url}
+                                            aria-current={pathname === tool.url ? 'page' : undefined}
+                                            sx={{ ...focus, borderRadius: 1.5, px: 1.6, py: 0.4, minHeight: 36 }}
+                                        >
+                                            <ListItemIcon sx={{ minWidth: 29, color: mutedText }}>
+                                                <Icon size={17} aria-hidden='true' />
+                                            </ListItemIcon>
+                                            <ListItemText
+                                                primary={tool.title}
+                                                secondaryTypographyProps={{ sx: { color: mutedText } }}
+                                                secondary={tool.isBeta ? 'Experimental BETA' : undefined}
+                                            />
+                                        </ListItemButton>
+                                    )
+                                })}
+                            </Box>
+                        ))}
+                    </Stack>
+                )}
+                <Button
+                    component={Link}
+                    to='/workspace/settings'
+                    onClick={onNavigate}
+                    startIcon={<IconSettings size={19} />}
+                    sx={{ ...focus, mt: 0.5, px: 1.75 }}
+                >
+                    Settings
+                </Button>
+            </Box>
             <HelpLinks onNavigate={onNavigate} />
         </Box>
     )
@@ -170,11 +172,21 @@ WorkspaceNavigation.propTypes = { onNavigate: PropTypes.func }
 
 export function HelpLinks({ onNavigate }) {
     return (
-        <Box component='nav' aria-label='Help' sx={{ p: 1.5, borderTop: 1, borderColor: 'divider' }}>
+        <Box
+            component='nav'
+            aria-label='Help'
+            sx={{
+                p: 1.5,
+                borderTop: 1,
+                borderColor: 'divider',
+                flexShrink: 0,
+                bgcolor: 'background.default'
+            }}
+        >
             <Typography component='h2' variant='caption' sx={{ color: 'text.secondary', px: 1.5 }}>
                 Help
             </Typography>
-            <List disablePadding>
+            <List disablePadding sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
                 {help.map(({ title, url }) => (
                     <ListItemButton
                         key={title}
