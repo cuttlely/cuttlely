@@ -239,13 +239,24 @@ export const templateWithYourKey = (flow, specs, credentials = [], { keepLocalMo
     return { flow, changed }
 }
 
+const joinChanges = (parts) => (parts.length < 3 ? parts.join(' and ') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`)
+
 // One line for the person after a template changed.
 export const templateKeyNote = (changed = []) => {
-    const swap = changed.find((item) => item.from !== item.to)
-    if (swap) {
-        const model = swap.modelName ? ` (${swap.modelName})` : ''
-        const key = swap.keyPicked ? 'with your key' : 'pick your key on the card'
-        return `This template now uses ${swap.to}${model} instead of ${swap.from}, ${key}. Save to keep it.`
+    const swaps = changed.filter((item) => item.from !== item.to)
+    if (swaps.length) {
+        const groups = new Map()
+        for (const swap of swaps) {
+            const model = swap.modelName ? ` (${swap.modelName})` : ''
+            const key = swap.keyPicked ? 'with your key' : 'pick your key on the card'
+            const target = `${swap.to}${model}`
+            const id = `${target}, ${key}`
+            if (!groups.has(id)) groups.set(id, { target, key, from: new Set() })
+            groups.get(id).from.add(swap.from)
+        }
+        const parts = [...groups.values()].map(({ target, key, from }) => `${target} instead of ${joinChanges([...from])}, ${key}`)
+
+        return `This template now uses ${joinChanges(parts)}. Save to keep it.`
     }
     return changed.length ? 'Your key is filled in on the chat model card. Save to keep it.' : ''
 }
@@ -346,7 +357,9 @@ const modelUpdateNote = (updated) => {
         seen.add(text)
         parts.push(text)
     }
-    return parts.length ? `This template now uses ${parts.join(', and ')}, a current model. Save to keep it.` : ''
+    return parts.length
+        ? `This template now uses ${joinChanges(parts)}, ${parts.length === 1 ? 'a current model' : 'all current models'}. Save to keep it.`
+        : ''
 }
 
 export const templateForUse = (flow, type, specs, credentials = []) => {

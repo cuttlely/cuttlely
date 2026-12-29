@@ -975,7 +975,10 @@ const Canvas = () => {
             if (!reactFlowInstance || !nodeData) return
             const existing = reactFlowInstance.getNodes()
             const newNodeId = getUniqueNodeId(nodeData, existing)
-            const placed = placeNewNode(nodeData, newNodeId, position, existing, { isHarness: isHarnessCanvas })
+            const placed = placeNewNode(nodeData, newNodeId, position, existing, {
+                isHarness: isHarnessCanvas,
+                look: sidePanelOn ? 'panel' : 'classic'
+            })
             const newNode = {
                 id: newNodeId,
                 position: placed.position,
@@ -1010,7 +1013,7 @@ const Canvas = () => {
             }
         },
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [reactFlowInstance, isHarnessCanvas]
+        [reactFlowInstance, isHarnessCanvas, sidePanelOn]
     )
 
     const onPlaceNode = useCallback(

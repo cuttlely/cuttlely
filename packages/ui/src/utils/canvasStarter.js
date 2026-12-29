@@ -1,11 +1,39 @@
 import { initNode } from '@/utils/nodePlacement'
 import { withNewNodeDefaults } from './newNodeDefaults'
 import { estimateNodeSize, freeSpot } from './tidyHarnessLayout'
+import { compactCardHeight } from './buildWithAI'
+
+// Agentflow cards show a title, model badges and tool rows; their settings live in a dialog in both looks.
+export function newNodeSize(data, { look = 'classic', isAgentflow = false } = {}) {
+    if (isAgentflow) {
+        const inputs = data.inputs || {}
+        const models = ['llmModel', 'agentModel', 'conditionAgentModel'].filter((key) => inputs[key] && inputs[key + 'Config']).length
+        const ordinaryTools = ['llmTools', 'agentTools', 'agentKnowledgeVSEmbeddings'].filter((key) => inputs[key]?.length).length
+        const builtInTools = ['agentToolsBuiltInOpenAI', 'agentToolsBuiltInGemini', 'agentToolsBuiltInAnthropic'].filter((key) => {
+            let tools = inputs[key]
+            if (typeof tools === 'string') {
+                try {
+                    tools = JSON.parse(tools)
+                } catch {
+                    return false
+                }
+            }
+            return Array.isArray(tools) && tools.length > 0
+        }).length
+        const toolRows = ordinaryTools + builtInTools
+        const selectedTool = inputs.selectedTool || inputs.toolAgentflowSelectedTool ? 1 : 0
+        return {
+            width: 260,
+            height: Math.max(80 + models * 32 + (toolRows + selectedTool) * 28, (data.outputAnchors?.length || 0) * 20 + 60)
+        }
+    }
+    return look === 'panel' ? { width: 260, height: compactCardHeight(data) } : estimateNodeSize(data)
+}
 
 // Initialise the private catalog object before measuring the card that will be drawn.
-export function placeNewNode(nodeData, newNodeId, position, existing, { isHarness } = {}) {
+export function placeNewNode(nodeData, newNodeId, position, existing, { isHarness, look = 'classic' } = {}) {
     const data = withNewNodeDefaults(initNode(nodeData, newNodeId), isHarness)
-    return { data, position: freeSpot(position, estimateNodeSize(data), existing) }
+    return { data, position: freeSpot(position, newNodeSize(data, { look }), existing) }
 }
 
 export function starterSteps(kind, nodes = [], edges = [], saved = false) {

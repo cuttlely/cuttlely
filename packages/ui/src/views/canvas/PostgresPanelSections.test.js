@@ -19,6 +19,7 @@ jest.mock(
         ({ inputParam, disabled }) =>
             require('react').createElement('input', {
                 'data-testid': inputParam.name,
+                'aria-label': inputParam.label,
                 disabled,
                 'data-option-text': inputParam.optionText?.({ name: 'query', label: 'QUERY', description: 'RAW' }).description
             })
@@ -113,5 +114,16 @@ test('the panel uses the mode detail and plain tool text', () => {
     render(view(node))
     expect(screen.getByTestId('analyst-mode').textContent).toContain(modeDetail('sandbox', node.data))
     expect(screen.getByTestId('mcpActions').getAttribute('data-option-text')).toBe(actionText('sandbox')({ name: 'query' }).description)
+    expect(JSON.stringify(node)).toBe(before)
+})
+
+test('Advanced displays Block all tables without changing the saved field', () => {
+    const field = { name: 'analystDenyAll', type: 'boolean', label: 'Block all relations', additionalParams: true }
+    const node = nodeFor({}, { inputParams: [field] })
+    const before = JSON.stringify(node)
+    render(view(node))
+    fireEvent.click(within(screen.getByRole('region', { name: 'Advanced' })).getByRole('button', { name: /Advanced/ }))
+    expect(screen.getByLabelText('Block all tables')).toBeTruthy()
+    expect(screen.queryByLabelText('Block all relations')).toBeNull()
     expect(JSON.stringify(node)).toBe(before)
 })

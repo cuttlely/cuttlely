@@ -12,7 +12,7 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 -   Self-serve enterprise renewal evaluation runner, synthetic PostgreSQL fixtures and guide with reference contract checks and traceable dashboard evidence.
 -   Capability maturity reference with CI coverage, preview live-check limits and operational practices, linked from Enterprise, Platform, releases and the docs index.
--   Clearer navigation groups, area descriptions, Help links and next steps for empty pages; separate setup-code instructions; visible starter examples, direct template links and model defaults that use available credentials; Cancel and close controls for tool and evaluation dialogs (#890, #891, #896, #898).
+-   Clearer navigation groups, area descriptions, Help links and next steps for empty pages; separate setup-code instructions; visible starter examples, direct template links and model defaults that use available credentials for OpenAI, Anthropic, xAI, Google Gemini, Mistral, Groq, DeepSeek or OpenRouter; Cancel and close controls for tool and evaluation dialogs (#890, #891, #896, #898).
 
 ### Changed
 
@@ -22,6 +22,7 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Fixed
 
+-   ETL search suggestions find matching nodes; Postgres says **Block all tables** in settings; free drops stay in place for compact and Agentflow cards; Query Lab explains saved tables with the current action names; dashboard Back and **+ New dashboard** stay in the app after autosave; starter cards state the supported model providers and template notes list every model or provider change.
 -   Add searchable node suggestions, clearer Postgres settings in both card looks, dismissible canvas starter guides with working examples, readable Query Lab setup guidance and open-space node placement (#886, #889). New harness Postgres cards in Studio and `project init --catalog` now start with team SQL datasets off; the switch stays disabled until a saved connection and selected tables exist. Existing saved settings stay unchanged.
 -   Vertex AI chat nodes with Region left blank use the global endpoint for newer Claude models, including custom model names. Older regional Claude models keep the provider default, and explicit Region selections take precedence.
 -   Version History GitHub copying offers explicit review and comparison of proven version-file clashes, with final queued outcomes and overwrite acknowledgement before copying resumes (#774). Foreign files remain protected. The duplicate-message fix (#772) first ships in this release.

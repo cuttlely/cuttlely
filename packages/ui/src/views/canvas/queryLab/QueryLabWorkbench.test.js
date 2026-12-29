@@ -933,7 +933,7 @@ describe('QueryLabModeSwitch & QueryLabWorkbench UI', () => {
             )
         })
         await flush()
-        expect(container.querySelector('[data-testid="ql-inherited-explain"]').textContent).toMatch(/Inherited means/)
+        expect(container.querySelector('[data-testid="ql-inherited-explain"]').textContent).toContain('“Using saved tables” means')
         expect(byTestId(container, 'ql-checked-tables-explain')).toBeNull()
         const buttons = [...container.querySelectorAll('[data-testid="ql-sync-preview"] button')].map((button) => button.textContent)
         expect(buttons.indexOf('Review changes')).toBeGreaterThan(-1)

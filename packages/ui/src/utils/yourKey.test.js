@@ -619,3 +619,45 @@ describe('template copies switch only to fully configured chat models', () => {
         }
     })
 })
+
+describe('template change note lists', () => {
+    const handoff = () =>
+        JSON.parse(fs.readFileSync(path.join(__dirname, '../../../server/marketplaces/agentflowsv2/Agents Handoff.json'), 'utf8'))
+    const catalog = () =>
+        JSON.parse(fs.readFileSync(path.join(__dirname, '../../../cli/lib/project/components.json'), 'utf8')).map(({ data }) => ({
+            ...data,
+            inputs: data.inputParams
+        }))
+
+    it('lists every updated model once with plural wording', () => {
+        const { note } = templateForUse(handoff(), 'AgentflowV2', catalog(), [])
+        expect(note).toBe(
+            'This template now uses gemini-2.5-flash instead of gemini-2.0-flash, claude-haiku-4-5 instead of claude-3-7-sonnet-latest and llama-3.3-70b-versatile instead of llama-3.2-3b-preview, all current models. Save to keep it.'
+        )
+    })
+
+    it('names every provider changed in Agents Handoff with one saved OpenAI key', () => {
+        const { note } = templateForUse(handoff(), 'AgentflowV2', catalog(), [openAI])
+        expect(note).toBe(
+            'This template now uses OpenAI (gpt-4.1-mini) instead of Google Gemini, Anthropic Claude and Groq, with your key. Save to keep it.'
+        )
+        expect(note.match(/Save to keep it\./g)).toHaveLength(1)
+    })
+
+    it('joins provider changes and model updates with one save reminder', () => {
+        const flow = {
+            nodes: [
+                { id: 'a', data: { inputs: { agentModel: 'chatAnthropic', agentModelConfig: { modelName: 'claude-3-7-sonnet-latest' } } } },
+                {
+                    id: 'b',
+                    data: { name: 'chatOpenAI', category: 'Chat Models', credential: 'existing', inputs: { modelName: 'gpt-3.5-turbo' } }
+                }
+            ],
+            edges: []
+        }
+        const { note } = templateForUse(flow, 'AgentflowV2', specs, [openAI])
+        expect(note).toContain('instead of ChatAnthropic, with your key.')
+        expect(note).toContain('gpt-4.1-mini instead of gpt-3.5-turbo, a current model.')
+        expect(note.match(/Save to keep it\./g)).toHaveLength(1)
+    })
+})

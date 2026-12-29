@@ -4,6 +4,7 @@ import {
     CANVAS_STARTER_EVENT,
     isStarterDismissed,
     placeNewNode,
+    newNodeSize,
     setStarterDismissed,
     starterSteps
 } from './canvasStarter'
@@ -31,7 +32,7 @@ const intersects = (a, b) =>
 
 it('sizes the initialised card, not the catalog entry', () => {
     const origin = { x: 147, y: 93 }
-    const first = placeNewNode(catalogEntry(), 'pg_0', origin, [], { isHarness: true })
+    const first = placeNewNode(catalogEntry(), 'pg_0', origin, [], { isHarness: true, look: 'classic' })
     expect(first.position).toBe(origin)
     expect(first.data.inputParams).toHaveLength(4)
     expect(first.data.inputAnchors).toHaveLength(1)
@@ -46,7 +47,7 @@ it('sizes the initialised card, not the catalog entry', () => {
         { id: 'right', position: { x: origin.x + size.width + 24, y: origin.y - 10000 }, width: 10000, height: 20000 },
         { id: 'left', position: { x: origin.x - size.width - 10024, y: origin.y - 10000 }, width: 10000, height: 20000 }
     ]
-    const second = placeNewNode(catalogEntry(), 'pg_1', origin, obstacles, { isHarness: true })
+    const second = placeNewNode(catalogEntry(), 'pg_1', origin, obstacles, { isHarness: true, look: 'classic' })
     const candidate = { position: second.position, size: estimateNodeSize(second.data) }
     expect(intersects(candidate, { position: first.position, size })).toBe(false)
     expect(estimateNodeSize(catalogEntry()).height).toBeLessThan(size.height)
@@ -162,4 +163,45 @@ describe('starter guide preferences', () => {
             write.mockRestore()
         }
     })
+})
+
+it('keeps free compact drops above another card, while classic cards still avoid tall overlaps', () => {
+    const origin = { x: 100, y: 100 }
+    const existing = [{ id: 'below', position: { x: 100, y: 450 }, width: 260, height: 200 }]
+    const panel = placeNewNode(catalogEntry(), 'pg-panel', origin, existing, { look: 'panel' })
+    expect(panel.position).toBe(origin)
+    const classic = placeNewNode(catalogEntry(), 'pg-classic', origin, existing, { look: 'classic' })
+    expect(classic.position).not.toEqual(origin)
+    const another = placeNewNode(
+        catalogEntry(),
+        'pg-next',
+        origin,
+        [{ id: 'first', ...panel, ...newNodeSize(panel.data, { look: 'panel' }) }],
+        { look: 'panel' }
+    )
+    expect(another.position).not.toEqual(origin)
+})
+
+it.each(['panel', 'classic'])('Agentflow drops use the small summary card in the %s look', (look) => {
+    const data = {
+        name: 'agentAgentflow',
+        inputParams: [{ name: 'instructions', type: 'string', rows: 8 }],
+        inputs: { agentModel: 'chatOpenAI', agentModelConfig: { modelName: 'gpt-4.1-mini' } },
+        outputAnchors: [{ id: 'next' }]
+    }
+    const origin = { x: 100, y: 100 }
+    const existing = [{ id: 'below', position: { x: 100, y: 350 }, width: 260, height: 140 }]
+    const size = newNodeSize(data, { look, isAgentflow: true })
+    expect(freeSpot(origin, size, existing)).toBe(origin)
+    expect(freeSpot({ x: 100, y: 320 }, size, existing)).not.toEqual({ x: 100, y: 320 })
+})
+
+it('Agentflow sizing ignores empty built-in tool lists and allows space for visible badge rows', () => {
+    const data = { inputs: { agentToolsBuiltInOpenAI: '[]', agentToolsBuiltInGemini: 'invalid', agentToolsBuiltInAnthropic: [] } }
+    expect(newNodeSize(data, { isAgentflow: true }).height).toBe(80)
+    const configured = {
+        ...data,
+        inputs: { ...data.inputs, agentToolsBuiltInOpenAI: '["web_search_preview"]', agentTools: [{ agentSelectedTool: 'calculator' }] }
+    }
+    expect(newNodeSize(configured, { isAgentflow: true }).height).toBe(136)
 })

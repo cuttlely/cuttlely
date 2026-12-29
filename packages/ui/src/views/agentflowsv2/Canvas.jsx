@@ -28,6 +28,7 @@ import ConnectionLine from './ConnectionLine'
 import StickyNote from './StickyNote'
 import CanvasHeader from '@/views/canvas/CanvasHeader'
 import CanvasStarterChecklist from '@/views/canvas/CanvasStarterChecklist'
+import { newNodeSize } from '@/utils/canvasStarter'
 import { freeSpot, layoutSize } from '@/utils/tidyHarnessLayout'
 import { useAuth } from '@/hooks/useAuth'
 import { untrustFlow } from '@/utils/importVerify'
@@ -839,7 +840,13 @@ const AgentflowCanvas = () => {
                     y: position.y - parentNode.position.y
                 }
             } else {
-                newNode.position = freeSpot(position, layoutSize({ data }), nodes)
+                newNode.position = freeSpot(
+                    position,
+                    newNode.type === 'agentFlow'
+                        ? newNodeSize(data, { look: newLook ? 'panel' : 'classic', isAgentflow: true })
+                        : layoutSize({ data }),
+                    nodes
+                )
             }
 
             setSelectedNode(newNode)
@@ -864,7 +871,7 @@ const AgentflowCanvas = () => {
         },
 
         // eslint-disable-next-line
-        [reactFlowInstance]
+        [reactFlowInstance, newLook]
     )
 
     const syncNodes = () => {
