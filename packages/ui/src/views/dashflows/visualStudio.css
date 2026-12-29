@@ -1496,3 +1496,74 @@
     height: 28px;
     color: var(--df-ink);
 }
+
+.vs-layouts {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    margin: 16px 0 24px;
+}
+.vs .vs-layout {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 16px;
+    text-align: left;
+    white-space: normal;
+    color: var(--df-ink);
+    background: var(--vs-chrome);
+    border: 1px solid var(--df-accent);
+    border-radius: 12px;
+}
+.vs-layout svg {
+    width: 96px;
+    height: 72px;
+    fill: var(--df-accent);
+}
+.vs-layout small {
+    color: var(--df-ink);
+}
+.vs-fill {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    margin: 12px;
+    border: 2px solid var(--df-accent);
+    border-radius: 12px;
+    background: var(--vs-chrome);
+    color: var(--df-ink);
+}
+.vs-fill select {
+    min-width: 0;
+    max-width: 100%;
+    color: var(--df-ink);
+    background: var(--vs-chrome);
+}
+.vs-fill button {
+    cursor: pointer;
+    padding: 8px 12px;
+    color: var(--df-ink);
+    background: var(--vs-chrome);
+    border: 1px solid var(--df-accent);
+    border-radius: 8px;
+}
+.vs .vs-fill .vs-primary {
+    background: var(--df-accent);
+    color: var(--vs-chrome);
+}
+.vs-fill span {
+    flex: 1 1 240px;
+}
+@media (max-width: 900px) {
+    .vs-layouts {
+        grid-template-columns: 1fr;
+    }
+}
+@media (max-width: 760px) {
+    .vs-fill > * {
+        flex-basis: 100%;
+    }
+}

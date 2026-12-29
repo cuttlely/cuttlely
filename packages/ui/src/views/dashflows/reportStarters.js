@@ -145,3 +145,97 @@ export async function canvasProposal(client, body, starter, options, progress) {
     }
     if (!options.signal.aborted) return client.post('/dashflows/proposal', body, options)
 }
+
+const M = { width: 360, height: 448 }
+const T = { width: 752, height: 420 }
+export const layoutStarters = [
+    {
+        id: 'executive',
+        name: 'Executive KPI overview',
+        does: 'Three headline numbers, a trend over time and a ranking of what drives them.',
+        needs: 'One dataset with at least one number column and one date column.',
+        slots: [
+            { kind: 'metric', label: 'Headline number 1', question: 'Show the total for the main measure.', x: 0, y: 0, ...M },
+            { kind: 'metric', label: 'Headline number 2', question: 'Show the count of records.', x: 392, y: 0, ...M },
+            { kind: 'metric', label: 'Headline number 3', question: 'Show the average of the main measure.', x: 784, y: 0, ...M },
+            { kind: 'trend', label: 'Trend over time', question: 'Show the main measure by month.', x: 0, y: 480, ...M },
+            { kind: 'bar', label: 'Top contributors', question: 'Show the main measure by category, largest first.', x: 392, y: 480, ...M }
+        ]
+    },
+    {
+        id: 'sales',
+        name: 'Sales and revenue breakdown',
+        does: 'Total revenue, its split by segment, a ranking by region and the rows behind them.',
+        needs: 'One dataset with an amount column and at least one category column such as region or product.',
+        slots: [
+            { kind: 'metric', label: 'Total revenue', question: 'Show total revenue.', x: 0, y: 0, ...M },
+            { kind: 'donut', label: 'Share by segment', question: 'Show revenue split by segment.', x: 392, y: 0, ...M },
+            { kind: 'bar', label: 'Revenue by region', question: 'Show revenue by region, largest first.', x: 784, y: 0, ...M },
+            {
+                kind: 'table',
+                label: 'Largest deals',
+                question: 'List the 20 largest records with name, date and amount.',
+                x: 0,
+                y: 480,
+                ...T
+            }
+        ]
+    },
+    {
+        id: 'operations',
+        name: 'Operations table and trends',
+        does: 'Two trends, one open-items count and a working list you can sort.',
+        needs: 'One dataset with a date column and a status or owner column.',
+        slots: [
+            { kind: 'trend', label: 'Volume over time', question: 'Show the number of records by week.', x: 0, y: 0, ...M },
+            { kind: 'trend', label: 'Second trend', question: 'Show the main measure by week.', x: 392, y: 0, ...M },
+            { kind: 'metric', label: 'Open items', question: 'Show the count of open records.', x: 784, y: 0, ...M },
+            { kind: 'table', label: 'Working list', question: 'List open records with owner, status and date.', x: 0, y: 480, ...T }
+        ]
+    }
+]
+export const starterSlots = (starter, page, uuid = () => crypto.randomUUID()) =>
+    starter.slots.map((s) => ({ ...s, id: uuid(), page, starter: starter.id }))
+
+const FILE_SPECS = {
+    executive: [
+        ['SUM', null],
+        ['COUNT', null],
+        ['MEDIAN', null],
+        ['SUM', 'date'],
+        ['SUM', 'text']
+    ],
+    sales: [['SUM', null], ['SUM', 'text'], ['SUM', 'text2'], null],
+    operations: [['COUNT', 'date'], ['SUM', 'date'], ['COUNT', null], null]
+}
+
+// File dashboards use their existing editable chart specs and two-column grid.
+export function layoutSpecs(starter, columns) {
+    const numeric = columns.find((c) => c.type === 'numeric')
+    const text = columns.filter((c) => c.type === 'text')
+    const date = columns.find((c) => c.type === 'date')
+    const groups = { date, text: text[0], text2: text[1] || text[0] }
+    const seen = new Set()
+    const specs = []
+    for (const [i, entry] of (FILE_SPECS[starter?.id] || []).entries()) {
+        if (!entry) continue
+        const [op, type] = entry
+        if (type && !groups[type]) continue
+        const measure = op === 'COUNT' || !numeric ? '*' : numeric.name
+        const operation = measure === '*' ? 'COUNT' : op
+        const kind = starter.slots[i].kind
+        const spec = {
+            operation,
+            measure,
+            group: type ? groups[type].name : null,
+            chart: kind === 'donut' && !['SUM', 'COUNT'].includes(operation) ? 'bar' : kind
+        }
+        const key = JSON.stringify(spec)
+        if (!seen.has(key)) {
+            seen.add(key)
+            specs.push(spec)
+        }
+        if (specs.length === 10) break
+    }
+    return specs
+}

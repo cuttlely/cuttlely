@@ -1,5 +1,5 @@
 import { cardPosition } from './business'
-import { placeWithoutOverlap } from './queryPalette'
+import { placeWithoutOverlap, normalizeCatalogItem, columnRole, supportedKindsForColumns } from './queryPalette'
 
 // Transient chart choices reserve the same space as the finished cards.
 export function occupied(items, slots, page) {
@@ -31,3 +31,21 @@ export function removePendingSlot(slots, id) {
 export function nextSlot(slots, page) {
     return slots.find((slot) => slot.page === page) || null
 }
+
+// Only tested datasets that run without additional input can fill a template.
+export const fillCandidates = (queries) =>
+    (queries || []).map(normalizeCatalogItem).filter((q) => q.key && q.ready && (q.status === 'pending' || q.status === 'ready'))
+
+const fits = (query, kind) => {
+    const roles = query.columns.map(columnRole)
+    return (
+        supportedKindsForColumns(query.columns).includes(kind) &&
+        (kind !== 'trend' || roles.includes('time')) &&
+        (!['bar', 'donut'].includes(kind) || roles.includes('text'))
+    )
+}
+export const bestFit = (candidates, slots) =>
+    candidates.reduce((best, q) => {
+        const n = slots.filter((s) => fits(q, s.kind)).length
+        return !best || n > best.n ? { q, n } : best
+    }, null)?.q || null

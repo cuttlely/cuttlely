@@ -37,7 +37,7 @@ import { arrange, cardPosition, cardFootprint, themes, views, cardTypeValue, app
 import { DASHFLOW_QUERY_TIMEOUT_MS } from './requestLimits'
 import MeetingBrief from './MeetingBrief'
 import CanvasStart from './CanvasStart'
-import { canvasProposal, previewHelp } from './reportStarters'
+import { canvasProposal, previewHelp, layoutStarters, starterSlots } from './reportStarters'
 import { humanColumns, fieldLabel, isSafeDashboardLinkUrl } from './presentation'
 import { applyGlobalFilter, countGlobalTableMatches, detectGlobalFacets, hasActiveGlobalFilter } from './globalFilter'
 import { rowsToCsv } from './csvExport'
@@ -67,7 +67,10 @@ import {
     inferCard,
     placeWithoutOverlap,
     suggestDrilldown,
-    supportedKindsForColumns
+    supportedKindsForColumns,
+    dedupeQueries,
+    normalizeCatalogItem,
+    titleDifferentiatorMap
 } from './queryPalette'
 import StudioShare from './StudioShare'
 import {
@@ -85,7 +88,7 @@ import {
     snap,
     VIEWER_MIN_READABLE_ZOOM
 } from './studio'
-import { occupied, addPendingSlot, removePendingSlot, nextSlot } from './pendingSlots'
+import { occupied, addPendingSlot, removePendingSlot, nextSlot, fillCandidates, bestFit } from './pendingSlots'
 import './visualStudio.css'
 
 function Tile({ data }) {
@@ -233,6 +236,9 @@ export default function VisualStudio(props) {
     const pendingSlotsRef = useRef(pendingSlots)
     pendingSlotsRef.current = pendingSlots
     const [activeSlotId, setActiveSlotId] = useState(null)
+    const [layoutId, setLayoutId] = useState(null)
+    const [fillKey, setFillKey] = useState('')
+    const initialLayout = useRef(new URLSearchParams(window.location.search).get('layout'))
     const [replaceSlot, setReplaceSlot] = useState(null)
     const [question, setQuestion] = useState(intent || '')
     const [starter, setStarter] = useState(null)
@@ -289,6 +295,37 @@ export default function VisualStudio(props) {
     const [page, go] = useState(pageOf(draft.cards[0] || {}))
     const pageSlots = pendingSlots.filter((s) => s.page === page)
     const slot = replaceSlot || pageSlots.find((s) => s.id === activeSlotId) || null
+    const fillSlots = pageSlots.filter((s) => s.starter)
+    const fillDue = Boolean(layoutId && fillSlots.length && draft.harness && paletteAllowed)
+    const fillQueries = paletteQueries[draft.harness]
+    const candidates = useMemo(() => fillCandidates(fillQueries), [fillQueries])
+    const fillChoice = candidates.find((q) => q.key === fillKey) || bestFit(candidates, fillSlots)
+    const fillTitles = useMemo(() => titleDifferentiatorMap(candidates), [candidates])
+    useEffect(() => {
+        if (!pendingSlots.some((s) => s.starter)) setLayoutId(null)
+    }, [pendingSlots])
+    useEffect(() => {
+        if (!fillDue || fillQueries !== undefined) return
+        const h = draft.harness
+        const controller = new AbortController()
+        client
+            .get('/dashflows/sources/' + encodeURIComponent(h) + '/queries', { signal: controller.signal })
+            .then(({ data }) => {
+                if (!controller.signal.aborted)
+                    setPaletteQueries((prev) =>
+                        prev[h]
+                            ? prev
+                            : {
+                                  ...prev,
+                                  [h]: dedupeQueries((data?.queries || []).map(normalizeCatalogItem)).items
+                              }
+                    )
+            })
+            .catch(() => {
+                if (!controller.signal.aborted) setPaletteQueries((prev) => (prev[h] ? prev : { ...prev, [h]: [] }))
+            })
+        return () => controller.abort()
+    }, [fillDue, fillQueries, draft.harness, client])
     const [preferences, configure] = useState(null)
     const [status, notify] = useState('')
     const [recovery, recover] = useState(null)
@@ -371,7 +408,8 @@ export default function VisualStudio(props) {
     )
     const source = sources.find((s) => s.name === draft.harness)
     const title = source?.label || source?.name || draft.harness || 'Choose data'
-    const startFile = onFile && !record && !draft.cards.length && !draft.blocks?.length && !dirty ? () => onFile(question) : undefined
+    const canFile = onFile && !record && !draft.cards.length && !draft.blocks?.length && !dirty
+    const startFile = canFile ? () => (layoutId ? onFile(question, layoutId) : onFile(question)) : undefined
     const advanced = url(record?.id) + '?advanced=1'
     const blocked = !!busy || !!phase || dirty
     const noRoom =
@@ -432,6 +470,23 @@ export default function VisualStudio(props) {
             document.removeEventListener('mousedown', onDown)
         }
     }, [pagesMenuOpen])
+    // Consume a direct template link once, after the new dashboard is available.
+    useEffect(() => {
+        const template = layoutStarters.find((s) => s.id === initialLayout.current)
+        if (!template || !editing || record || dirty || draft.cards.length || draft.blocks?.length || (!sources.length && !canFile)) return
+        initialLayout.current = null
+        startLayout(template)
+    })
+    function startLayout(template) {
+        if (busy || !editing || items.length || pageSlots.length) return
+        if (!sources.length) return canFile ? onFile(question, template.id) : undefined
+        const made = starterSlots(template, page)
+        storeSlots([...pendingSlotsRef.current, ...made])
+        setLayoutId(template.id)
+        activate(made[0])
+        if (!source) open('source')
+        fit()
+    }
     function reset() {
         setReplaceSlot(null)
         select([])
@@ -551,7 +606,7 @@ export default function VisualStudio(props) {
         if (!busy) focusSlot(next)
     }
     function prepareSlot(next) {
-        ask(next.replace ? '' : question || next.question || '')
+        ask(next.replace ? '' : next.starter ? next.question : question || next.question || '')
         fail('')
         recover(null)
         notify('')
@@ -727,6 +782,81 @@ export default function VisualStudio(props) {
             const reason = e.response || e.code ? previewHelp(e) : explain(e)
             fail(preferred ? 'The team query is saved. ' + reason : reason)
             if (authorSql && !preferred && !prepared && !context?.prepare && [400, 422].includes(e.response?.status)) recover(true)
+        } finally {
+            if (request.current === controller) setBusy('')
+        }
+    }
+    async function fillTemplate() {
+        const chosen = fillChoice,
+            todo = fillSlots
+        if (busy || !chosen || !todo.length) return
+        const controller = new AbortController()
+        request.current = controller
+        const options = { signal: controller.signal, timeout: DASHFLOW_QUERY_TIMEOUT_MS }
+        let local = draftRef.current
+        const made = [],
+            done = [],
+            previews = {}
+        let stopped = ''
+        fail('')
+        notify('')
+        recover(null)
+        setRetryable(false)
+        try {
+            for (const [i, s] of todo.entries()) {
+                setBusy('Filling box ' + (i + 1) + ' of ' + todo.length)
+                try {
+                    const response = await canvasProposal(
+                        client,
+                        questionRequest(local, s.question, s, page, chosen.key),
+                        null,
+                        options,
+                        setBusy
+                    )
+                    if (controller.signal.aborted) return
+                    const { data } = response
+                    if (data.clarification || data.definition?.cards?.[0]?.source !== chosen.key) continue
+                    const next = addVerified(local, data, s, page)
+                    const { size: _size, ...card } = next.definition.cards.at(-1)
+                    const fitted = { ...card, width: s.width, height: s.height }
+                    local = { ...local, cards: [...local.cards, fitted] }
+                    made.push(fitted)
+                    done.push(s.id)
+                    Object.assign(previews, next.samples)
+                } catch (e) {
+                    if (controller.signal.aborted) return
+                    if ((e.response || e.code) && ![400, 422].includes(e.response?.status)) {
+                        stopped = previewHelp(e)
+                        break
+                    }
+                }
+            }
+            const left = todo.length - made.length
+            const summary =
+                'Filled ' +
+                made.length +
+                ' of ' +
+                todo.length +
+                ' boxes.' +
+                (left ? ' ' + left + (left === 1 ? ' box needs' : ' boxes need') + ' your input.' : '') +
+                (stopped ? ' ' + stopped : '')
+            if (!made.length) return fail(summary)
+            const latest = draftRef.current
+            const name = layoutStarters.find((x) => x.id === todo[0].starter)?.name
+            update({
+                ...latest,
+                ...(name && !latest.cards.length && latest.title === 'Untitled dashboard' ? { title: name } : {}),
+                cards: [...latest.cards, ...made]
+            })
+            setSamples((prev) => ({ ...prev, ...previews }))
+            storeSlots(pendingSlotsRef.current.filter((s) => !done.includes(s.id)))
+            if (done.includes(activeSlotId)) {
+                const next = todo.find((s) => !done.includes(s.id))
+                if (next) focusSlot(next)
+                else setActiveSlotId(null)
+            }
+            notify(summary)
+            fit()
         } finally {
             if (request.current === controller) setBusy('')
         }
@@ -1221,6 +1351,7 @@ export default function VisualStudio(props) {
             {!items.length && !pageSlots.length && !replaceSlot && !busy && !reply.turn && editing && (
                 <CanvasStart
                     noSources={!sources.length}
+                    onLayout={sources.length || canFile ? startLayout : undefined}
                     onFile={startFile}
                     onDatabase={startFile && onDatabase ? () => onDatabase(draft.harness) : undefined}
                     onReview={(review) => {
@@ -1282,9 +1413,13 @@ export default function VisualStudio(props) {
                             maxLength={120}
                             disabled={!!busy}
                             value={draft.title}
-                            onChange={(e) => update({ ...draftRef.current, title: e.target.value })}
+                            onChange={(e) => {
+                                const latest = draftRef.current
+                                update({ ...latest, title: e.target.value })
+                            }}
                             onBlur={() => {
-                                if (!draftRef.current.title.trim()) update({ ...draftRef.current, title: 'Untitled dashboard' })
+                                const latest = draftRef.current
+                                if (!latest.title.trim()) update({ ...latest, title: 'Untitled dashboard' })
                             }}
                         />
                     ) : (
@@ -1495,7 +1630,8 @@ export default function VisualStudio(props) {
                                     type='button'
                                     disabled={!!busy || !items.length}
                                     onClick={() => {
-                                        update({ ...draftRef.current, cards: arrange(draftRef.current.cards, page) })
+                                        const latest = draftRef.current
+                                        update({ ...latest, cards: arrange(latest.cards, page) })
                                         fit()
                                     }}
                                 >
@@ -1616,7 +1752,8 @@ export default function VisualStudio(props) {
                                           harnesses: sources,
                                           locked: draft.cards.length > 0,
                                           onChangeHarness: (nextHarness) => {
-                                              if (draftRef.current.cards.length === 0) update({ ...draftRef.current, harness: nextHarness })
+                                              const latest = draftRef.current
+                                              if (latest.cards.length === 0) update({ ...latest, harness: nextHarness })
                                           },
                                           onPlace: (query, queryPreview, paramOverrides) =>
                                               placeQuery(query, queryPreview, null, paramOverrides),
@@ -1675,6 +1812,56 @@ export default function VisualStudio(props) {
                                 >
                                     ×
                                 </button>
+                            )}
+                        </div>
+                    )}
+                    {fillDue && (
+                        <div
+                            className='vs-fill'
+                            role={fillChoice ? 'group' : 'status'}
+                            aria-label={fillChoice ? 'Fill this dashboard' : undefined}
+                            data-testid='vs-fill'
+                        >
+                            {fillChoice ? (
+                                <>
+                                    <select
+                                        aria-label='Dataset'
+                                        value={fillChoice.key}
+                                        disabled={!!busy}
+                                        onChange={(e) => setFillKey(e.target.value)}
+                                    >
+                                        {candidates.map((q) => (
+                                            <option key={q.key} value={q.key}>
+                                                {q.title}
+                                                {fillTitles.get(q.key) ? ' · ' + fillTitles.get(q.key) : ''}
+                                            </option>
+                                        ))}
+                                    </select>
+                                    <button type='button' className='vs-primary' disabled={!!busy} onClick={fillTemplate}>
+                                        Fill this dashboard
+                                    </button>
+                                    <span>
+                                        Fills the {fillSlots.length} {fillSlots.length === 1 ? 'empty box' : 'empty boxes'} from this
+                                        dataset. You can still fill or change any box yourself.
+                                    </span>
+                                </>
+                            ) : fillQueries === undefined ? (
+                                'Looking for ready datasets…'
+                            ) : (
+                                <span>
+                                    No ready dataset in this source yet. Fill a box by typing a question below
+                                    {startFile ? (
+                                        <>
+                                            , or{' '}
+                                            <button type='button' disabled={!!busy} onClick={startFile}>
+                                                use sample data
+                                            </button>
+                                            .
+                                        </>
+                                    ) : (
+                                        '.'
+                                    )}
+                                </span>
                             )}
                         </div>
                     )}
@@ -1924,7 +2111,8 @@ export default function VisualStudio(props) {
                                         disabled={!!busy || !!draft.cards.length}
                                         aria-pressed={s.name === draft.harness}
                                         onClick={() => {
-                                            update({ ...draftRef.current, harness: s.name })
+                                            const latest = draftRef.current
+                                            update({ ...latest, harness: s.name })
                                             open('')
                                             prompt.current?.focus()
                                         }}
@@ -1969,7 +2157,13 @@ export default function VisualStudio(props) {
                                         )}
                                     </>
                                 )}
-                                <a href='/dashflows?advanced=1'>Use a spreadsheet or import</a>
+                                {startFile ? (
+                                    <button type='button' onClick={startFile}>
+                                        Use a spreadsheet or sample data
+                                    </button>
+                                ) : (
+                                    <a href='/dashflows?advanced=1'>Use a spreadsheet or import</a>
+                                )}
                             </>
                         )}
                         {panel === 'settings' && (
@@ -2003,14 +2197,20 @@ export default function VisualStudio(props) {
                                         aria-label='Accent color'
                                         type='color'
                                         value={draft.accent}
-                                        onChange={(e) => update({ ...draftRef.current, accent: e.target.value })}
+                                        onChange={(e) => {
+                                            const latest = draftRef.current
+                                            update({ ...latest, accent: e.target.value })
+                                        }}
                                     />
                                 )}
                                 <label>
                                     Meeting brief style
                                     <select
                                         value={draft.briefStyle || 'dark'}
-                                        onChange={(e) => update({ ...draftRef.current, briefStyle: e.target.value })}
+                                        onChange={(e) => {
+                                            const latest = draftRef.current
+                                            update({ ...latest, briefStyle: e.target.value })
+                                        }}
                                     >
                                         <option value='dark'>Dark</option>
                                         <option value='light'>Light</option>
@@ -2027,8 +2227,9 @@ export default function VisualStudio(props) {
                                                 type='button'
                                                 aria-label={'Remove link ' + item.label}
                                                 onClick={() => {
-                                                    const nextLinks = (draftRef.current.links || []).filter((_, i) => i !== idx)
-                                                    update({ ...draftRef.current, links: nextLinks.length ? nextLinks : undefined })
+                                                    const latest = draftRef.current
+                                                    const nextLinks = (latest.links || []).filter((_, i) => i !== idx)
+                                                    update({ ...latest, links: nextLinks.length ? nextLinks : undefined })
                                                 }}
                                             >
                                                 ×
@@ -2074,11 +2275,12 @@ export default function VisualStudio(props) {
                                                     if (!label) return setLinkError('Enter a link label.')
                                                     if (!isSafeDashboardLinkUrl(linkUrl))
                                                         return setLinkError('Use a /dashboards/... path or an https:// URL.')
+                                                    const latest = draftRef.current
                                                     const nextLinks = [
-                                                        ...(draftRef.current.links || []),
+                                                        ...(latest.links || []),
                                                         { label, url: linkUrl, ...(description ? { description } : {}) }
                                                     ]
-                                                    update({ ...draftRef.current, links: nextLinks })
+                                                    update({ ...latest, links: nextLinks })
                                                     setNewLinkLabel('')
                                                     setNewLinkUrl('')
                                                     setNewLinkDesc('')

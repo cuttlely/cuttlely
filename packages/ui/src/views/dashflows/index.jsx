@@ -1423,6 +1423,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
     const fileDialog = !id && editable && fileOpen && (
         <FileDashboard
             initial={fileOpen.question}
+            layout={fileOpen.layout}
             key={JSON.stringify([workspaceId, user])}
             harnesses={harnesses}
             client={client}
@@ -1449,7 +1450,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
             <>
                 <VisualStudio
                     onDatabase={canPrepare && (owner || harnesses.length) ? (name) => setDatabase({ name }) : undefined}
-                    onFile={!id && !drafts.backup ? (question) => setFileOpen({ question }) : undefined}
+                    onFile={!id && !drafts.backup ? (question, layout) => setFileOpen({ question, layout }) : undefined}
                     client={client}
                     initial={record}
                     definition={definition}

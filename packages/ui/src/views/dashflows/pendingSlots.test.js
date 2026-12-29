@@ -39,3 +39,41 @@ it('nextSlot stays on the page and occupied excludes other pages', () => {
     expect(occupied(items, b.slots, 'First')).toEqual([...items, a.slot])
     expect(b.slot).toMatchObject({ x: 0, y: 0 })
 })
+
+const { fillCandidates, bestFit } = require('./pendingSlots')
+const { layoutStarters } = require('./reportStarters')
+const { normalizeCatalogItem } = require('./queryPalette')
+const numberQuery = { key: 'number', name: 'Number', columns: [{ name: 'amount', type: 'numeric' }] }
+const completeQuery = {
+    key: 'complete',
+    name: 'Complete',
+    columns: [
+        { name: 'amount', type: 'numeric' },
+        { name: 'date', type: 'date' },
+        { name: 'region', type: 'text' }
+    ]
+}
+
+it('fillCandidates keeps datasets that can run without input', () => {
+    const queries = [
+        numberQuery,
+        normalizeCatalogItem({ ...completeQuery, status: 'ready' }),
+        { ...numberQuery, key: 'input', params: [{ name: 'start', required: true }] },
+        { ...numberQuery, key: 'no_columns', columns: [] },
+        ...['needs_params', 'no_columns', 'unavailable', 'failed'].map((status) => ({ ...numberQuery, key: status, status })),
+        { ...numberQuery, key: '' },
+        { ...numberQuery, key: 'not-ready', ready: false }
+    ]
+    expect(fillCandidates(queries).map((q) => q.key)).toEqual(['number', 'complete'])
+    expect(fillCandidates()).toEqual([])
+})
+
+it('bestFit prefers the dataset that serves the most boxes', () => {
+    const slots = layoutStarters[0].slots
+    const candidates = fillCandidates([numberQuery, completeQuery])
+    expect(bestFit(candidates, slots).key).toBe('complete')
+    expect(bestFit([...candidates].reverse(), slots).key).toBe('complete')
+    const tied = fillCandidates([numberQuery, { ...numberQuery, key: 'other' }])
+    expect(bestFit(tied, slots)).toBe(tied[0])
+    expect(bestFit([], slots)).toBeNull()
+})

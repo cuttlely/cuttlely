@@ -93,3 +93,75 @@ it('uses verified sales templates only for explicit, unedited starters and respe
     await run()
     expect(client.post).toHaveBeenCalledTimes(4)
 })
+
+// Dashboard templates work with arbitrary tested datasets and uploaded files.
+const { layoutStarters, starterSlots, layoutSpecs } = require('./reportStarters')
+const { chartLabels } = require('./GuidedCard')
+const apart = (a, b) => a.x >= b.x + b.width + 32 || a.x + a.width + 32 <= b.x || a.y >= b.y + b.height + 32 || a.y + a.height + 32 <= b.y
+
+it('layout starters never overlap and stay within one page', () => {
+    expect(layoutStarters.map((s) => s.name)).toEqual([
+        'Executive KPI overview',
+        'Sales and revenue breakdown',
+        'Operations table and trends'
+    ])
+    expect(new Set(layoutStarters.map((s) => s.id)).size).toBe(layoutStarters.length)
+    for (const starter of layoutStarters) {
+        for (const key of ['name', 'does', 'needs']) expect(starter[key]).toBeTruthy()
+        expect(starter.slots.length).toBeLessThanOrEqual(12)
+        for (const [i, slot] of starter.slots.entries()) {
+            expect(chartLabels[slot.kind]).toBeTruthy()
+            expect(slot.x + slot.width).toBeLessThanOrEqual(1144)
+            for (const other of starter.slots.slice(i + 1)) expect(apart(slot, other)).toBe(true)
+        }
+    }
+})
+
+it('starterSlots marks every box with its template', () => {
+    let id = 0
+    for (const starter of layoutStarters) {
+        const slots = starterSlots(starter, 'Second page', () => 'box-' + ++id)
+        expect(new Set(slots.map((s) => s.id)).size).toBe(starter.slots.length)
+        expect(slots.map(({ id, page, starter: template, ...s }) => s)).toEqual(starter.slots)
+        expect(slots.every((s) => s.page === 'Second page' && s.starter === starter.id)).toBe(true)
+    }
+})
+
+it('layoutSpecs binds a starter to file columns', () => {
+    const columns = [
+        { name: 'Date', type: 'date' },
+        { name: 'Region', type: 'text' },
+        { name: 'Sales', type: 'numeric' }
+    ]
+    expect(layoutSpecs(layoutStarters[0], columns)).toEqual([
+        { operation: 'SUM', measure: 'Sales', group: null, chart: 'metric' },
+        { operation: 'COUNT', measure: '*', group: null, chart: 'metric' },
+        { operation: 'MEDIAN', measure: 'Sales', group: null, chart: 'metric' },
+        { operation: 'SUM', measure: 'Sales', group: 'Date', chart: 'trend' },
+        { operation: 'SUM', measure: 'Sales', group: 'Region', chart: 'bar' }
+    ])
+    for (const starter of layoutStarters) {
+        const specs = layoutSpecs(starter, columns)
+        // Every non-table slot has a corresponding file specification.
+        expect(specs).toHaveLength(starter.slots.filter((s) => s.kind !== 'table').length)
+        expect(specs.length).toBeLessThanOrEqual(10)
+        expect(specs.some((s) => s.chart === 'table')).toBe(false)
+        expect(
+            layoutSpecs(
+                starter,
+                columns.filter((c) => c.type !== 'numeric')
+            ).every((s) => s.operation === 'COUNT' && s.measure === '*')
+        ).toBe(true)
+        expect(
+            layoutSpecs(
+                starter,
+                columns.filter((c) => c.type !== 'date')
+            ).some((s) => s.chart === 'trend')
+        ).toBe(false)
+    }
+    const sales = layoutStarters.find((s) => s.id === 'sales')
+    expect(layoutSpecs(sales, [...columns, { name: 'Product', type: 'text' }]).at(-1).group).toBe('Product')
+    const countOnly = layoutSpecs(layoutStarters[0], [])
+    expect(countOnly).toEqual([{ operation: 'COUNT', measure: '*', group: null, chart: 'metric' }])
+    expect(layoutSpecs(undefined, columns)).toEqual([])
+})
