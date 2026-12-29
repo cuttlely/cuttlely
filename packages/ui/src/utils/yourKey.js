@@ -384,6 +384,12 @@ export const templateForUse = (flow, type, specs, credentials = []) => {
     const result =
         type === 'AgentflowV2' ? agentflowWithYourKey(copy, specs, keys) : templateWithYourKey(copy, specs, keys, { keepLocalModels: true })
     const updated = updateUnlistedModels(result.flow)
-    const note = [templateKeyNote(result.changed), modelUpdateNote(updated)].filter(Boolean).join(' ')
+    const keyNote = templateKeyNote(result.changed)
+    const updateNote = modelUpdateNote(updated)
+    // Say "Save to keep it." once when both notes apply.
+    const note =
+        keyNote && updateNote
+            ? `${keyNote.replace(/ Save to keep it\.$/, '')} ${updateNote}`
+            : [keyNote, updateNote].filter(Boolean).join(' ')
     return { flow: result.flow, note }
 }

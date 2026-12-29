@@ -466,10 +466,27 @@ describe('template copies with your key', () => {
 
 describe('template copies switch only to fully configured chat models', () => {
     const root = path.join(__dirname, '../../../..')
-    const manifest = JSON.parse(fs.readFileSync(path.join(root, 'packages/components/dist/nodes-manifest.json'), 'utf8'))
-    const catalog = Object.values(manifest.nodes)
-        .map((entry) => entry.node?.descriptor)
-        .filter((descriptor) => descriptor?.category === 'Chat Models')
+    // The checked-in component catalog. Its entries carry inputParams, so map each one to the shape
+    // getNodesByCategory returns at runtime: inputs as a list, with the credential kept separately.
+    const shipped = JSON.parse(fs.readFileSync(path.join(root, 'packages/cli/lib/project/components.json'), 'utf8'))
+    const catalog = shipped
+        .map((entry) => entry.data)
+        .filter((data) => data?.category === 'Chat Models')
+        .map((data) => {
+            const params = Array.isArray(data.inputParams) ? data.inputParams : []
+            const credential = params.find((param) => param?.type === 'credential')
+            return {
+                name: data.name,
+                label: data.label,
+                category: data.category,
+                version: data.version,
+                type: data.type,
+                baseClasses: data.baseClasses,
+                badge: data.badge,
+                inputs: params.filter((param) => param?.type !== 'credential'),
+                ...(credential ? { credential } : {})
+            }
+        })
     const labelOf = new Map(catalog.map((descriptor) => [descriptor.label, descriptor.name]))
 
     const modelRows = (flow) => {
