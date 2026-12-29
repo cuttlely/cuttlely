@@ -100,7 +100,7 @@ This patch requires no database migration or new grants. On a harness dashboard,
 
 ## Upgrading to 2.1.4
 
-In 2.1.4, new Postgres (MCP) nodes on harnesses started with **Allow team SQL datasets in Dashflows** enabled. Review the selected tables and views under **What it can see** before publishing. Existing grants and workspace permissions stay in place. The PostgreSQL editor shows the switch on older harness nodes. See [SQL dataset setup](./how-to/dashflows.md#reusable-sql-datasets).
+In 2.1.4, **Allow team SQL datasets in Dashflows** started on for newly placed Postgres (MCP) nodes on a harness. At publication, team SQL authors could use the approved tables and views with a readable saved credential. For a connection intended only for the harness, turn the switch off before publishing. Upgrading alone grants no additional access on existing nodes.
 
 ## Upgrading to 2.1.0
 
