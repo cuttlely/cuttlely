@@ -18,7 +18,8 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { ThemeProvider, createTheme } from '@mui/material/styles'
 
 import AddNodes from './AddNodes'
-import catalog from '../../../../cli/lib/project/components.json'
+import fs from 'fs'
+import path from 'path'
 import { searchNodes } from '@/utils/nodeSearch'
 import { visibleInPalette } from '@/utils/nodePalette'
 
@@ -174,7 +175,9 @@ describe('Add Nodes search field', () => {
 test('every ETL empty-search suggestion finds palette nodes in the shipped catalog', async () => {
     jest.useFakeTimers()
     try {
-        const nodes = catalog.map((entry) => entry.data)
+        const nodes = JSON.parse(fs.readFileSync(path.join(__dirname, '../../../../cli/lib/project/components.json'), 'utf8')).map(
+            (entry) => entry.data
+        )
         const categories = new Set(['ETL', 'Document Loaders', 'Text Splitters', 'Embeddings', 'Vector Stores'])
         const palette = nodes.filter((node) => categories.has(node.category) && node.name !== 'vectorStoreToDocument')
         await openPanel({ isEtlCanvas: true, nodesData: nodes })
