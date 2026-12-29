@@ -395,15 +395,15 @@
     overflow-wrap: anywhere;
 }
 
-.df-dialog.MuiPaper-root {
+.df-dialog[data-df-theme].MuiPaper-root {
     background: var(--df-surface);
     background-image: none;
     color: var(--df-ink);
     border: 1px solid var(--df-edge);
 }
-.df-dialog :is(.MuiDialogTitle-root, summary, legend, h3, p, label) {
+.df-dialog[data-df-theme] :is(.MuiDialogTitle-root, summary, legend, h3, p, label) {
     color: var(--df-ink);
 }
-.df-dialog :is(.MuiFormHelperText-root, .df-dialog-sub) {
+.df-dialog[data-df-theme] :is(.MuiFormHelperText-root, .df-dialog-sub) {
     color: var(--df-muted);
 }

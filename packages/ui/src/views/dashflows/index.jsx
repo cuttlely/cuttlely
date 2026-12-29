@@ -1086,7 +1086,11 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
         Object.assign(
             placement,
             position
-                ? keepOrMove(existing, position, footprint)
+                ? keepOrMove(
+                      existing,
+                      { x: Math.max(0, Math.min(5000, position.x)), y: Math.max(0, Math.min(5000, position.y)) },
+                      footprint
+                  )
                 : cardPosition(
                       existing.map((c) => ({ ...c, ...cardFootprint(c) })),
                       footprint

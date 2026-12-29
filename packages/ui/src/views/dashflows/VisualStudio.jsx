@@ -160,19 +160,40 @@ const sameBinding = (a, b) =>
     a &&
     ['source', 'hash', 'params', 'aggregateSql', 'lookup', 'rowsPath', 'comparison', 'selectionCountPath'].every((k) => isEqual(a[k], b[k]))
 
-function AppLink({ to, onClick, children, ...rest }) {
-    const inRouter = Router.useInRouterContext()
-    return inRouter ? (
-        <Router.Link to={to} onClick={onClick} {...rest}>
+function RouterAppLink({ to, onClick, reloadWhenPathnameDiffersFrom, children, ...rest }) {
+    const { pathname } = Router.useLocation()
+    const reloadDocument = Boolean(reloadWhenPathnameDiffersFrom && pathname !== reloadWhenPathnameDiffersFrom)
+    return (
+        <Router.Link to={to} onClick={onClick} reloadDocument={reloadDocument} {...rest}>
             {children}
         </Router.Link>
+    )
+}
+RouterAppLink.propTypes = {
+    to: PropTypes.string.isRequired,
+    onClick: PropTypes.func,
+    reloadWhenPathnameDiffersFrom: PropTypes.string,
+    children: PropTypes.node
+}
+
+function AppLink({ to, onClick, reloadWhenPathnameDiffersFrom, children, ...rest }) {
+    const inRouter = Router.useInRouterContext()
+    return inRouter ? (
+        <RouterAppLink to={to} onClick={onClick} reloadWhenPathnameDiffersFrom={reloadWhenPathnameDiffersFrom} {...rest}>
+            {children}
+        </RouterAppLink>
     ) : (
         <a href={to} {...rest}>
             {children}
         </a>
     )
 }
-AppLink.propTypes = { to: PropTypes.string.isRequired, onClick: PropTypes.func, children: PropTypes.node }
+AppLink.propTypes = {
+    to: PropTypes.string.isRequired,
+    onClick: PropTypes.func,
+    reloadWhenPathnameDiffersFrom: PropTypes.string,
+    children: PropTypes.node
+}
 
 export default function VisualStudio(props) {
     const {
@@ -597,16 +618,16 @@ export default function VisualStudio(props) {
         pendingSlotsRef.current = list
         setPendingSlots(list)
     }
-    function focusSlot(next) {
+    function focusSlot(next, options = {}) {
         setReplaceSlot(null)
         setActiveSlotId(next.id)
-        prepareSlot(next)
+        prepareSlot(next, options)
     }
     function activate(next) {
         if (!busy) focusSlot(next)
     }
-    function prepareSlot(next) {
-        ask(next.replace ? '' : next.starter ? next.question : question || next.question || '')
+    function prepareSlot(next, { replacePrompt = false } = {}) {
+        ask(next.replace ? '' : replacePrompt ? next.question || '' : question || next.question || '')
         fail('')
         recover(null)
         notify('')
@@ -626,7 +647,7 @@ export default function VisualStudio(props) {
         storeSlots(remaining)
         if (activeSlotId === id) {
             const next = nextSlot(remaining, page)
-            if (next) focusSlot(next)
+            if (next) focusSlot(next, { replacePrompt: true })
             else setActiveSlotId(null)
         }
     }
@@ -762,7 +783,7 @@ export default function VisualStudio(props) {
                 const remaining = removePendingSlot(pendingSlotsRef.current, filled)
                 storeSlots(remaining)
                 const next = nextSlot(remaining, page)
-                if (next) focusSlot(next)
+                if (next) focusSlot(next, { replacePrompt: true })
                 else setActiveSlotId(null)
             }
             const missing = [...new Set([...omitted, ...(data.review?.uncovered || []), ...(data.unavailable || [])])]
@@ -852,7 +873,7 @@ export default function VisualStudio(props) {
             storeSlots(pendingSlotsRef.current.filter((s) => !done.includes(s.id)))
             if (done.includes(activeSlotId)) {
                 const next = todo.find((s) => !done.includes(s.id))
-                if (next) focusSlot(next)
+                if (next) focusSlot(next, { replacePrompt: true })
                 else setActiveSlotId(null)
             }
             notify(summary)
@@ -1991,9 +2012,10 @@ export default function VisualStudio(props) {
                                         aria-label='Remove chart choice'
                                         disabled={!!busy}
                                         onClick={() => {
-                                            if (replaceSlot) setReplaceSlot(null)
-                                            else removeSlot(slot.id)
-                                            ask(question)
+                                            if (replaceSlot) {
+                                                setReplaceSlot(null)
+                                                ask(question)
+                                            } else removeSlot(slot.id)
                                             prompt.current?.focus()
                                         }}
                                     >
@@ -2086,7 +2108,7 @@ export default function VisualStudio(props) {
                         {panel === 'recent' && (
                             <>
                                 {record && (
-                                    <AppLink to='/dashflows' onClick={confirmExit}>
+                                    <AppLink to='/dashflows' reloadWhenPathnameDiffersFrom={url(record.id)} onClick={confirmExit}>
                                         + New dashboard
                                     </AppLink>
                                 )}
