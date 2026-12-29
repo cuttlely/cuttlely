@@ -9,10 +9,14 @@ export const claimOwnerSql = (memberPid) => (Number.isSafeInteger(memberPid) ? '
 export const eligibleOwnerSql = (memberPid) =>
     Number.isSafeInteger(memberPid) ? 'AND (coordinator_pid IS NULL OR coordinator_pid = ' + memberPid + ')' : ''
 
-export const claimQueuedJobSql = (memberPid) => `UPDATE jobs SET status = 'running', updated_at = ?
-    ${claimOwnerSql(memberPid)}
-    WHERE id = (SELECT id FROM jobs WHERE status = 'queued' ${eligibleOwnerSql(memberPid)} ORDER BY created_at LIMIT 1)
+const claimSql = (assignment, eligible) => `UPDATE jobs SET status = 'running', updated_at = ?
+    ${assignment}
+    WHERE id = (SELECT id FROM jobs WHERE status = 'queued' ${eligible} ORDER BY created_at LIMIT 1)
       AND status = 'queued' RETURNING id, payload, cancel_requested`
+
+export const claimQueuedJobSql = (memberPid) => claimSql(claimOwnerSql(memberPid), eligibleOwnerSql(memberPid))
+export const localInlineOwner = "json_extract(payload, '$.inlineCoordinatorPid')"
+export const claimLocalJobSql = claimSql('', `AND (${localInlineOwner} IS NULL OR ${localInlineOwner} = ?)`)
 
 export const QUEUE_SCHEMA = `CREATE TABLE IF NOT EXISTS turns (
             session_key TEXT PRIMARY KEY,

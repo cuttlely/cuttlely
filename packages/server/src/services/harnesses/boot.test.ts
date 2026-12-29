@@ -573,6 +573,7 @@ describe('listener Hermes warm-up scheduling', () => {
         const interval = jest.fn(setInterval)
         const health = jest.fn()
         const resumeEtlRuns = jest.fn()
+        const startGithubSync = jest.fn()
         let ready: (() => void) | undefined
         vm.runInNewContext(ts.transpileModule(startup, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, {
             harnessesService: { startHarnessRuntime: jest.fn(), warmHarnesses },
@@ -585,13 +586,15 @@ describe('listener Hermes warm-up scheduling', () => {
             startHarnessSchedulerIfReady: jest.fn(),
             startDashflowScheduler: jest.fn(),
             serverApp: {},
-            flowVersionsService: { startGithubSync: jest.fn() },
+            flowVersionsService: { startGithubSync },
             process: { env: {} },
             fetch: health,
             setInterval: interval
         })
         expect(resumeEtlRuns).toHaveBeenCalledTimes(deferred ? 0 : 1)
+        expect(startGithubSync).toHaveBeenCalledTimes(deferred ? 0 : 1)
         ready?.()
+        expect(startGithubSync).toHaveBeenCalledTimes(1)
         expect(resumeEtlRuns).toHaveBeenCalledTimes(1)
         expect(warmHarnesses).toHaveBeenCalledTimes(bundled ? 1 : 0)
         expect(interval).toHaveBeenCalledTimes(bundled ? 1 : 0)

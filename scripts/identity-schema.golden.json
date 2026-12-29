@@ -7762,6 +7762,12 @@
                     "type": "uuid",
                     "nullable": true,
                     "default": null
+                },
+                {
+                    "name": "coordinatorPid",
+                    "type": "integer",
+                    "nullable": true,
+                    "default": null
                 }
             ],
             "foreignKeys": [

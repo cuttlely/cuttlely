@@ -1,14 +1,21 @@
 import { assertJobsAllowed, assertStorageReady, jobsStopped, trackStorageJob } from './side-store-maintenance.mjs'
+import { existsSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { assertHarnessCaller, serializableCaller, serializableNestedFlowCaller } from './caller.mjs'
 import { HarnessError } from './errors.mjs'
 import { validateRunMode } from './run-mode.mjs'
-import { database, immediate, lockTtlMs, turnBusyError } from './lock.mjs'
+import { database, immediate, lockTtlMs, queueDbPath, turnBusyError } from './lock.mjs'
 import { promptImages } from './images.mjs'
 import { sessionKey } from './session.mjs'
-import { acceptedUsageJob, claimQueuedJobSql, openUsageRun } from './side-store-schema.mjs'
+import { acceptedUsageJob, claimLocalJobSql, localInlineOwner, openUsageRun } from './side-store-schema.mjs'
 import { liveMembers } from './side-store-identity.mjs'
-import { harnessUsesPostgres, listenForQueueWork, notifyQueueWorkers, openHarnessPostgres } from './side-store-postgres.mjs'
+import {
+    harnessUsesPostgres,
+    listenForQueueWork,
+    localQueueMember,
+    notifyQueueWorkers,
+    openHarnessPostgres
+} from './side-store-postgres.mjs'
 import { accountReturnedBackgroundRun, finishHarnessRun, getRun, newRunId, queuedHistoryIdSql, settleLostQueueRun } from './history.mjs'
 import { getHarness } from './store.mjs'
 import availability from './availability.cjs'
@@ -151,20 +158,53 @@ function failExpiredWorker(db, id, cutoff, now) {
     if (expired) failLostJob(db, id, expired.payload, now)
 }
 
+// Local side stores keep ownership in the payload so existing SQLite files and verified
+// migration snapshots retain their layout. Never hold a SQLite writer across a network wait.
+async function reconcileLocalJobs(member, key) {
+    if (!existsSync(queueDbPath())) return false
+    const db = database()
+    const active = `status IN ('queued','running') AND ${localInlineOwner} IS NOT NULL`
+    const candidates = db
+        .prepare(`SELECT id, ${localInlineOwner} AS pid FROM jobs WHERE ${active}${key ? ' AND session_key = ?' : ''}`)
+        .all(...(key ? [key] : []))
+    if (!candidates.length) return false
+    const live = new Set((await member.members()).map(({ pid }) => pid))
+    member.signal.throwIfAborted()
+    if (localQueueMember() !== member || database() !== db) return false
+    return immediate((tx) => {
+        const current = tx.prepare(`SELECT payload FROM jobs WHERE id = ? AND ${active} AND ${localInlineOwner} = ?`)
+        let changed = false
+        for (const { id, pid } of candidates) {
+            if (live.has(pid)) continue
+            const row = current.get(id, pid)
+            if (!row) continue
+            failLostJob(tx, id, row.payload, Date.now())
+            changed = true
+        }
+        return changed
+    })
+}
+
 // Take the queue writer lock before reading membership. A concurrent finish or claim must
 // be visible before we decide which receipts and history rows belong to a lost worker.
-export function reconcileAbandonedJobs() {
+function reconcilePostgresJobs(db, key) {
+    const rows = db
+        .prepare(
+            `SELECT id, payload FROM jobs WHERE status IN ('queued','running')
+             AND coordinator_pid IS NOT NULL AND coordinator_pid NOT IN (${liveMembers})${key ? ' AND session_key = ?' : ''}`
+        )
+        .all(...(key ? [key] : []))
+    for (const row of rows) failLostJob(db, row.id, row.payload, Date.now())
+}
+
+export async function reconcileAbandonedJobs() {
+    const local = localQueueMember()
+    if (local) return reconcileLocalJobs(local)
     const db = openHarnessPostgres('queue', { existingOnly: true })
     if (!db) return
     db.exec('BEGIN IMMEDIATE')
     try {
-        const rows = db
-            .prepare(
-                `SELECT id, payload FROM jobs WHERE status IN ('queued','running')
-            AND coordinator_pid IS NOT NULL AND coordinator_pid NOT IN (${liveMembers})`
-            )
-            .all()
-        for (const row of rows) failLostJob(db, row.id, row.payload, Date.now())
+        reconcilePostgresJobs(db)
         db.exec('COMMIT')
     } catch (error) {
         db.exec('ROLLBACK')
@@ -261,10 +301,13 @@ export function enqueueHarnessJob(args) {
     // A synchronous waiter has no precreated history row. Reserve its id before dispatch
     // so another process can settle that exact row without opting into background result retention.
     if (!admitted.runId) admitted.syncHistoryId = newRunId()
-    const payload = JSON.stringify(admitted)
     // Inline requests depend on this process's local context, even while waiting for a slot.
     // External requests stay unowned until a worker claims them.
-    const inlineOwner = queueMode() === 'inline' && database().memberPid
+    const inline = queueMode() === 'inline'
+    const inlineOwner = inline && database().memberPid
+    const localOwner = inline && localQueueMember()?.pid
+    if (localOwner) admitted.inlineCoordinatorPid = localOwner
+    const payload = JSON.stringify(admitted)
     const insert = `INSERT INTO jobs (id, session_key, status, payload, cancel_requested, created_at, updated_at${
         inlineOwner ? ', coordinator_pid' : ''
     })
@@ -284,6 +327,13 @@ export function enqueueHarnessJob(args) {
         // A real conflict may be an expired lease or a lost worker. Recheck and repair it under one transaction.
         immediate((db) => {
             db.prepare('DELETE FROM turns WHERE session_key = ? AND expires_at <= ?').run(key, now)
+            // PostgreSQL can retain a disconnected member's lock past replacement startup.
+            if (db.memberPid) {
+                reconcilePostgresJobs(db, key)
+                db.prepare(
+                    `DELETE FROM turns WHERE session_key = ? AND substring(owner from '^pg:([0-9]+):')::int NOT IN (${liveMembers})`
+                ).run(key)
+            }
             reapStaleRunning(db, key, now)
             const held = db.prepare('SELECT 1 AS ok FROM turns WHERE session_key = ?').get(key)
             const active = db.prepare(`SELECT 1 AS ok FROM jobs WHERE session_key = ? AND status IN ('queued', 'running')`).get(key)
@@ -302,7 +352,10 @@ export function claimJob(idlePoll = false) {
     // The statement claims the first queued job and returns that same row to exactly one worker.
     const db = database()
     const now = Date.now()
-    const row = db.dialect === 'postgres' ? db.claimQueuedJob(now, idlePoll) : db.prepare(claimQueuedJobSql()).get(now)
+    const row =
+        db.dialect === 'postgres'
+            ? db.claimQueuedJob(now, idlePoll)
+            : db.prepare(claimLocalJobSql).get(now, localQueueMember()?.pid ?? null)
     if (!row) return null
     return { id: row.id, payload: JSON.parse(row.payload), cancelRequested: row.cancel_requested === 1 }
 }
@@ -883,9 +936,14 @@ export async function runQueuedHarness(args) {
     try {
         job = enqueueHarnessJob(args)
     } catch (error) {
-        // A crashed process can leave a queued row. Claiming it here lets that chat accept a later turn.
-        if (error?.code === 'busy') kickInline()
-        throw error
+        if (error?.code !== 'busy') throw error
+        const local = localQueueMember()
+        if (local && (await reconcileLocalJobs(local, sessionKey(args.name, args.chatId)))) {
+            job = enqueueHarnessJob(args)
+        } else {
+            kickInline()
+            throw error
+        }
     }
     if (queueHooks.afterEnqueue) await queueHooks.afterEnqueue(job)
     localRuns.set(job.id, { args, disconnect: args.signal && jobDisconnect(job.id) })

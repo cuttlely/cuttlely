@@ -35,6 +35,10 @@ export function configureHarnessPostgres(options, member) {
         { once: true }
     )
 }
+// A PostgreSQL application can retain its local queue until the operator upgrades it.
+export function localQueueMember() {
+    return config ? undefined : membership
+}
 export function harnessUsesPostgres() {
     return Boolean(config)
 }

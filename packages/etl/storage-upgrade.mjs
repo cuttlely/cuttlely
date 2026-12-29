@@ -371,7 +371,7 @@ export async function startStorageUpgrade({
             if (!state.pilot) await registerSideSchema(execute, 'cuttlely_dashflows')
         } else {
             selectEtlBackend(null)
-            configureHarnessPostgres(null)
+            configureHarnessPostgres(null, { pid: memberPid, signal: lifetime.signal, members: () => pooled.query(liveMembers) })
             selectEtlUploads(null)
             selectPredictionFiles(predictionFiles || null)
             selectFiles?.(null)
@@ -1046,7 +1046,7 @@ export async function startStorageUpgrade({
         maintenance(progressing(state.phase))
         if (!progressing(state.phase)) {
             await activate()
-            if (state.phase === 'postgres') reconcileAbandonedJobs()
+            await reconcileAbandonedJobs()
             resumeJobs()
         }
         scheduleHeartbeat()

@@ -61,7 +61,7 @@ export function databaseConnectionLost(error: unknown): boolean {
     )
         return true
     if (
-        /^(Connection terminated( unexpectedly| due to connection timeout)?|timeout exceeded when trying to connect|Client has encountered a connection error and is not queryable|The reserved PostgreSQL session ended\.)$/i.test(
+        /^(Connection terminated( unexpectedly| due to connection timeout)?|timeout expired|timeout exceeded when trying to connect|Client has encountered a connection error and is not queryable|The reserved PostgreSQL session ended\.)$/i.test(
             e.message || ''
         )
     )

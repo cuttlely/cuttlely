@@ -475,7 +475,8 @@ describe('identity postgres schema', () => {
                     'AddDashUploadColumns1801800000001',
                     'AddFlowGenerations1801900000000',
                     'AddCliFlowRequest1802000000000',
-                    'AddQueryLabContracts1802100000000'
+                    'AddQueryLabContracts1802100000000',
+                    'ExecutionOwner1802200000000'
                 ]
             )
             assert.equal((await dataSource.runMigrations()).length, 0)

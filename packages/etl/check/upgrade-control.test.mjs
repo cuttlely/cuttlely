@@ -1087,6 +1087,65 @@ test('operator stops live work before retiring orphaned jobs and locks, and can 
     }
 })
 
+test('a replacement with local side stores fails only abandoned inline requests', { skip: skipReason }, async (t) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'local-queue-'))
+    const prior = { CUTTLELY_DATA_DIR: process.env.CUTTLELY_DATA_DIR, CUTTLELY_HARNESS_QUEUE: process.env.CUTTLELY_HARNESS_QUEUE }
+    const source = await createTestSource()
+    let owner, replacement
+    t.after(async () => {
+        await replacement?.close()
+        await owner?.close()
+        closeQueueDb()
+        configureHarnessPostgres(null)
+        pauseStorage(false)
+        gate.open()
+        await source.cleanup()
+        for (const [key, value] of Object.entries(prior)) {
+            if (value === undefined) delete process.env[key]
+            else process.env[key] = value
+        }
+        fs.rmSync(root, { recursive: true, force: true })
+    })
+    process.env.CUTTLELY_DATA_DIR = root
+    const { enqueueHarnessJob, claimJob, runQueuedHarness, queueHooks, finishJob, readJob } = await import('../../harness/queue.mjs')
+    const { beginHarnessRun, getRun } = await import('../../harness/history.mjs')
+    const options = { source, config: source.connection, enabled: true }
+    owner = await startStorageUpgrade(options)
+    const args = { name: 'fixture', chatId: 'waiting', mode: 'router', input: 'test' }
+    process.env.CUTTLELY_HARNESS_QUEUE = 'inline'
+    const runId = 'run_' + randomUUID()
+    beginHarnessRun({ ...args, id: runId })
+    const waiting = enqueueHarnessJob({ ...args, runId })
+    const retry = { ...args, chatId: 'delayed', flowOptions: { harnessCaller: { via: 'session' } } }
+    const delayed = enqueueHarnessJob(retry)
+    process.env.CUTTLELY_HARNESS_QUEUE = 'external'
+    const external = enqueueHarnessJob({ ...args, chatId: 'external' })
+    process.env.CUTTLELY_HARNESS_QUEUE = 'inline'
+    replacement = await startStorageUpgrade(options)
+    const status = () => database().prepare('SELECT status FROM jobs WHERE id=?').get(waiting.id).status
+    assert.equal(status(), 'queued')
+    assert.equal(claimJob().id, external.id)
+    assert.equal(claimJob(), null)
+    await assert.rejects(runQueuedHarness(retry), { code: 'busy' })
+    await owner.close()
+    owner = undefined
+    // A late disconnect must also be handled on the next request, without another restart.
+    queueHooks.afterEnqueue = ({ id }) => finishJob(id, { status: 'succeeded', result: { fresh: true } })
+    try {
+        assert.deepEqual(await runQueuedHarness(retry), { fresh: true })
+    } finally {
+        queueHooks.afterEnqueue = null
+    }
+    assert.equal(readJob(delayed.id).errorCode, 'worker_lost')
+    assert.equal(status(), 'queued')
+    await replacement.close()
+    replacement = await startStorageUpgrade(options)
+    assert.equal(status(), 'failed')
+    assert.equal(getRun(args.name, runId).error.code, 'worker_lost')
+    const fresh = enqueueHarnessJob(args)
+    assert.equal(claimJob().id, fresh.id)
+})
+
 test('loss during upgrade and rollback leaves only a fresh member able to resume the durable phase', { skip: skipReason }, async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'transition-loss-'))
     const prior = { CUTTLELY_DATA_DIR: process.env.CUTTLELY_DATA_DIR, CUTTLELY_ETL_DIR: process.env.CUTTLELY_ETL_DIR }
@@ -1323,6 +1382,15 @@ test('loss during upgrade and rollback leaves only a fresh member able to resume
                     )
                     const next = enqueueHarnessJob({ ...args, chatId: 'waiting' })
                     assert.equal(claimJob().id, next.id)
+                    const retry = { ...args, chatId: 'peer' }
+                    assert.throws(() => enqueueHarnessJob(retry), { code: 'busy' })
+                    await peer.execute("SELECT pg_advisory_unlock_shared(hashtextextended('cuttlely-side-store-instances',516))")
+                    const replacement = enqueueHarnessJob(retry)
+                    assert.equal(claimJob().id, replacement.id)
+                    assert.deepEqual(
+                        await source.query("SELECT id,status,error_code FROM cuttlely_harness_queue.jobs WHERE id='waiting'"),
+                        [failed('waiting')]
+                    )
                     await peer.execute("UPDATE cuttlely_harness_queue.jobs SET status='succeeded' WHERE status IN ('running','queued')")
                     assert.equal(agentTurn('fixture', 'old'), null)
                     assert.equal(agentTurn('fixture', 'live').turnId, 'two')

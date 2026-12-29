@@ -111,13 +111,17 @@ function exercise(queueWorker) {
         const sockets = new Set()
         let offline = false
         const proxy = net.createServer((client) => {
+            if (offline === 'silent') {
+                // Accept the connection but never answer the PostgreSQL startup packet.
+                sockets.add(client)
+                client.on('error', () => client.destroy())
+                client.on('close', () => sockets.delete(client))
+                return client.resume()
+            }
             if (offline) return client.destroy()
             const upstream = net.connect(db.connection.port, db.connection.host)
             client.setNoDelay(true)
             upstream.setNoDelay(true)
-            upstream.once('connect', () => {
-                client.upstreamPort = upstream.localPort
-            })
             for (const socket of [client, upstream]) {
                 sockets.add(socket)
                 socket.on('error', () => socket.destroy())
@@ -204,6 +208,14 @@ function exercise(queueWorker) {
         fs.writeFileSync(
             writer,
             `
+            // Tag only the external worker. A service container can translate both TCP endpoints.
+            if (process.argv[1]?.endsWith('/harness/worker.mjs') && require('node:worker_threads').isMainThread) {
+                const { Client } = require(${JSON.stringify(serverRequire.resolve('pg'))})
+                const startup = Client.prototype.getStartupConf
+                Client.prototype.getStartupConf = function () {
+                    return { ...startup.call(this), application_name: 'recovery-test-worker' }
+                }
+            }
             if (process.argv[2] === 'start' && require('node:worker_threads').isMainThread) {
                 process.once('SIGWINCH', async () => {
                     const db = require(${JSON.stringify(path.join(root, 'packages/server/dist/DataSource.js'))}).getDataSource()
@@ -520,9 +532,12 @@ function exercise(queueWorker) {
         const backend = await loss()
         // The new direct process stays on the starting page while PostgreSQL is offline.
         await until(() => output.includes('Restarting Cuttlely after coordinator loss'), 'direct backoff')
-        offline = true
+        offline = 'silent'
         for (const socket of sockets) socket.destroy()
-        await until(() => output.includes('Coordinator recovery probe'), 'direct recovery probe')
+        await until(() => {
+            assert.equal(child.exitCode, null, 'a silent connection must not stop recovery')
+            return output.includes('Coordinator recovery probe')
+        }, 'direct recovery probe')
         assert.ok((await health()).every(([status]) => status === 503))
         offline = false
         await ready()
@@ -536,31 +551,12 @@ function exercise(queueWorker) {
         await until(() => /worker (\d+) node pool/.test(output), 'external worker ready')
         const web = serverPid()
         const [first, second] = await holders()
-        // Identify the worker by its logged PID and the proxy's client socket owner.
-        const worker = Number(output.match(/worker (\d+) node pool/)?.[1])
-        assert.ok(worker)
-        const inodes = new Set(
-            fs.readdirSync('/proc/' + worker + '/fd').map((fd) => {
-                try {
-                    return fs.readlinkSync('/proc/' + worker + '/fd/' + fd)
-                } catch {
-                    return ''
-                }
-            })
+        const workers = await admin.query(
+            "SELECT pid FROM pg_stat_activity WHERE pid=ANY($1) AND application_name='recovery-test-worker'",
+            [[first, second]]
         )
-        const ports = new Set(
-            fs
-                .readFileSync('/proc/net/tcp', 'utf8')
-                .trim()
-                .split('\n')
-                .map((line) => line.trim().split(/\s+/))
-                .filter((fields) => inodes.has('socket:[' + fields[9] + ']'))
-                .map((fields) => parseInt(fields[1].split(':')[1], 16))
-        )
-        const workerPorts = [...sockets].filter((s) => ports.has(s.remotePort)).map((s) => s.upstreamPort)
-        const workerBackend = (
-            await admin.query('SELECT pid FROM pg_stat_activity WHERE pid=ANY($1) AND client_port=ANY($2)', [[first, second], workerPorts])
-        ).rows[0].pid
+        assert.equal(workers.rowCount, 1, 'exactly one membership must belong to the external worker')
+        const workerBackend = workers.rows[0].pid
         const webBackend = first === workerBackend ? second : first
         const nested = randomUUID()
         const activeWeb = randomUUID()

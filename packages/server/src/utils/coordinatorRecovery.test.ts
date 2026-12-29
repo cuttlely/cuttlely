@@ -51,6 +51,20 @@ it('only the replacement waits and retries with a capped backoff and bounded pro
     expect(JSON.stringify(options.log.warn.mock.calls)).not.toContain('sensitive')
 })
 
+it('retries when the PostgreSQL driver times out before receiving a connection response', async () => {
+    const { Client } = require('pg')
+    const { Socket } = require('net')
+    const socket = new Socket()
+    socket.connect = () => socket
+    const client = new Client({ stream: socket, connectionTimeoutMillis: 20 })
+    const options = setup()
+    options.probe.mockImplementationOnce(() => client.connect())
+    await waitForRecovery(options)
+    expect(socket.destroyed).toBe(true)
+    expect(options.probe).toHaveBeenCalledTimes(2)
+    expect(options.wait.mock.calls.flat()).toEqual([2000, 1000])
+})
+
 it('stops before startup on an authentication refusal without logging connection details', async () => {
     const options = setup()
     options.probe.mockRejectedValueOnce(Object.assign(new Error('sensitive detail'), { code: '28P01' }))
