@@ -217,7 +217,7 @@ function storeManagedWorkspaces(entry, changes) {
         throw new HarnessError('file_limit', 'The team has reached its managed workspace storage limit.')
 }
 
-function writeMessages(harnessName, chatId, messages, selections, scope, recall, pins = [], managedWorkspaces, prepared) {
+function writeMessages(harnessName, chatId, messages, selections, scope, recall, pins, managedWorkspaces, prepared) {
     const key = sessionKey(harnessName, chatId)
     const entry = connection(harnessName, { create: true, scope, prepared })
     const now = new Date().toISOString()
@@ -249,6 +249,8 @@ function writeMessages(harnessName, chatId, messages, selections, scope, recall,
             const prior = parsePins(entry.memoryGet.get(privateKey)?.pins)
             entry.memoryPut.run(privateKey, '', JSON.stringify(mergePins(prior, pins)), now)
         }
+        // Keep the summary and pins under the same writer lock and membership check as the turn.
+        if (pins) refreshMemory(entry, key, pins, now)
         entry.db.exec('COMMIT')
     } catch (error) {
         entry.db.exec('ROLLBACK')
@@ -361,12 +363,10 @@ export function readMemory(harnessName, chatId, { scope } = {}) {
     return { summary: row.summary || '', pins: parsePins(row.pins) }
 }
 
-function refreshMemory(harnessName, chatId, pins, scope) {
-    const key = sessionKey(harnessName, chatId)
-    const entry = connection(harnessName, { create: true, scope })
+function refreshMemory(entry, key, pins, now) {
     const { summary } = recentContext(entry, key)
     const prior = parsePins(entry.memoryGet.get(key)?.pins)
-    entry.memoryPut.run(key, summary, JSON.stringify(mergePins(prior, pins)), new Date().toISOString())
+    entry.memoryPut.run(key, summary, JSON.stringify(mergePins(prior, pins)), now)
 }
 
 export function memoryBlock(memory) {
@@ -450,7 +450,7 @@ export function appendTurn(
     { scope, recall, managedWorkspaces, prepared } = {}
 ) {
     const incoming = [...pinsFromText(question), ...pinsFromText(answer), ...pins]
-    const key = writeMessages(
+    return writeMessages(
         harnessName,
         chatId,
         [
@@ -464,8 +464,6 @@ export function appendTurn(
         managedWorkspaces,
         prepared
     )
-    refreshMemory(harnessName, chatId, incoming, scope)
-    return key
 }
 
 // Full user prompts for this harness, newest first. The run list stores only a short preview.

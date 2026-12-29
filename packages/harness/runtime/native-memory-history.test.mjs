@@ -260,6 +260,21 @@ test(
                 .sort(),
             expected
         )
+
+        // Reject only the shared memory update. A failed append must not publish a partial turn.
+        await pg.query(`ALTER TABLE ${schema}.memory ADD CONSTRAINT reject_shared CHECK (position(':' in session_key) = 0) NOT VALID`)
+        assert.throws(
+            () => appendTurn(name, chat, 'Rejected question', 'Rejected answer', [], undefined, { recall: open(person).receipt }),
+            {
+                code: '23514'
+            }
+        )
+        assert.deepEqual(
+            owned()
+                .map((r) => r.answer)
+                .sort(),
+            expected
+        )
     }
 )
 
