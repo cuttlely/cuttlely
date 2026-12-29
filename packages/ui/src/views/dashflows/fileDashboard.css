@@ -322,3 +322,47 @@
         display: none;
     }
 }
+
+@media (max-height: 860px) {
+    .df-file.MuiPaper-root {
+        margin: 10px;
+        max-height: calc(100% - 20px);
+    }
+    .df-file .MuiDialogTitle-root {
+        padding: 14px 20px 10px;
+        font-size: clamp(20px, 2.4vw, 26px);
+    }
+    .df-file .MuiDialogContent-root {
+        padding: 0 20px 8px;
+    }
+    .df-file .MuiDialogActions-root {
+        padding: 10px 20px;
+    }
+    .df-file h3 {
+        margin: 10px 0 6px;
+        font-size: 14px;
+    }
+    .df-file-table {
+        max-height: min(145px, 16vh);
+    }
+    .df-file th,
+    .df-file td {
+        padding: 5px 10px;
+    }
+    .df-file th select {
+        margin-top: 4px;
+        padding: 4px 6px;
+    }
+    .df-file-fields {
+        gap: 10px;
+    }
+    .df-file select,
+    .df-file input:not([type='checkbox']),
+    .df-file textarea {
+        padding: 7px 8px;
+    }
+    .df-file-assist {
+        margin-top: 10px;
+        gap: 8px;
+    }
+}

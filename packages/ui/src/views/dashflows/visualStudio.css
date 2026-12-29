@@ -1494,7 +1494,21 @@
     right: 8px;
     width: 28px;
     height: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border-radius: 8px;
+    border: 1px solid var(--df-edge);
+    background: var(--vs-surface, var(--vs-chrome));
     color: var(--df-ink);
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+}
+.vs-placeholder-remove:hover:enabled {
+    border-color: var(--df-accent);
+    background: color-mix(in srgb, var(--df-accent) 16%, var(--vs-surface, var(--vs-chrome)));
 }
 
 .vs-layouts {
