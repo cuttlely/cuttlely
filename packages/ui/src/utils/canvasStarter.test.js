@@ -2,14 +2,15 @@
 import {
     canvasStarterKey,
     CANVAS_STARTER_EVENT,
+    fixedNodeSize,
     isStarterDismissed,
+    placeCanvasNode,
     placeMeasuredDrops,
     placeNewNode,
-    newNodeSize,
     setStarterDismissed,
     starterSteps
 } from './canvasStarter'
-import { estimateNodeSize, freeSpot } from './tidyHarnessLayout'
+import { freeSpot } from './tidyHarnessLayout'
 
 const catalogEntry = () => ({
     name: 'postgreSQLMCP',
@@ -31,31 +32,20 @@ const intersects = (a, b) =>
     a.position.y < b.position.y + b.size.height &&
     a.position.y + a.size.height > b.position.y
 
-it('sizes the initialised card, not the catalog entry', () => {
+it('initializes harness inputs before measuring a new card', () => {
     const origin = { x: 147, y: 93 }
-    const first = placeNewNode(catalogEntry(), 'pg_0', origin, [], { isHarness: true, look: 'classic' })
-    expect(first.position).toBe(origin)
-    expect(first.data.inputParams).toHaveLength(4)
-    expect(first.data.inputAnchors).toHaveLength(1)
-    expect(first.data.inputs.mcpActions).toBe('["query"]')
-    expect(first.data.inputs.allowDashflowDatasets).toBe(false)
-    expect(first.data.id).toBe('pg_0')
-    expect(first.data.name).toBe('postgreSQLMCP')
-    const size = estimateNodeSize(first.data)
-    // Side columns leave room above the short catalog estimate, inside the actual tall card.
-    const obstacles = [
-        { id: 'pg_0', ...first },
-        { id: 'right', position: { x: origin.x + size.width + 24, y: origin.y - 10000 }, width: 10000, height: 20000 },
-        { id: 'left', position: { x: origin.x - size.width - 10024, y: origin.y - 10000 }, width: 10000, height: 20000 }
-    ]
-    const second = placeNewNode(catalogEntry(), 'pg_1', origin, obstacles, { isHarness: true, look: 'classic' })
-    const candidate = { position: second.position, size: estimateNodeSize(second.data) }
-    expect(intersects(candidate, { position: first.position, size })).toBe(false)
-    expect(estimateNodeSize(catalogEntry()).height).toBeLessThan(size.height)
-    const oldPosition = freeSpot(origin, estimateNodeSize(catalogEntry()), obstacles)
-    expect(intersects({ position: oldPosition, size }, { position: first.position, size })).toBe(true)
-    expect(second.data.inputs.allowDashflowDatasets).toBe(false)
-    expect(second.data.inputAnchors[0].id).toBe('pg_1-input-attached-Tool')
+    const pendingPositions = new WeakSet()
+    const { data, position, style } = placeNewNode(catalogEntry(), 'pg_0', origin, [], { isHarness: true, pendingPositions })
+    expect(position).toBe(origin)
+    expect(pendingPositions.has(position)).toBe(true)
+    expect(style).toEqual({ visibility: 'hidden' })
+    expect(data.inputParams).toHaveLength(4)
+    expect(data.inputAnchors).toHaveLength(1)
+    expect(data.inputAnchors[0].id).toBe('pg_0-input-attached-Tool')
+    expect(data.inputs.mcpActions).toBe('["query"]')
+    expect(data.inputs.allowDashflowDatasets).toBe(false)
+    expect(data.id).toBe('pg_0')
+    expect(data.name).toBe('postgreSQLMCP')
 })
 
 describe('starter guide steps', () => {
@@ -166,21 +156,31 @@ describe('starter guide preferences', () => {
     })
 })
 
-it('keeps free compact drops above another card, while classic cards still avoid tall overlaps', () => {
+it.each([
+    ['Classic Calculator', { name: 'calculator', type: 'Calculator', baseClasses: ['Tool'], inputs: [] }, { width: 300, height: 164 }, 320],
+    ['compact Postgres (MCP)', catalogEntry(), { width: 260, height: 138 }, 190]
+])('keeps a free %s drop based on its rendered card dimensions', (_label, entry, size, distance) => {
     const origin = { x: 100, y: 100 }
-    const existing = [{ id: 'below', position: { x: 100, y: 450 }, width: 260, height: 200 }]
-    const panel = placeNewNode(catalogEntry(), 'pg-panel', origin, existing, { look: 'panel' })
-    expect(panel.position).toBe(origin)
-    const classic = placeNewNode(catalogEntry(), 'pg-classic', origin, existing, { look: 'classic' })
-    expect(classic.position).not.toEqual(origin)
-    const another = placeNewNode(
-        catalogEntry(),
-        'pg-next',
-        origin,
-        [{ id: 'first', ...panel, ...newNodeSize(panel.data, { look: 'panel' }) }],
-        { look: 'panel' }
-    )
-    expect(another.position).not.toEqual(origin)
+    const pendingPositions = new WeakSet()
+    const below = { id: 'below', position: { x: origin.x, y: origin.y + distance }, width: 260, height: 200 }
+    const drop = placeNewNode(entry, 'new', origin, [below], { pendingPositions })
+    const [settled] = placeMeasuredDrops([{ id: 'new', ...drop, ...size }, below], pendingPositions)
+
+    expect(settled.position).toEqual(origin)
+    expect(settled.style).toBeUndefined()
+})
+
+it('settles simultaneous drops against fixed cards and earlier measured drops', () => {
+    const origin = { x: 100, y: 100 }
+    const pending = new WeakSet()
+    const first = { id: 'first', ...placeCanvasNode({}, origin, [], pending), width: 260, height: 140 }
+    const second = { id: 'second', ...placeCanvasNode({}, { ...origin }, [first], pending), width: 260, height: 140 }
+    const note = { id: 'note', ...placeCanvasNode({ type: 'StickyNote' }, { ...origin }, [first, second], pending), width: 300, height: 42 }
+    const [placedFirst, placedSecond] = placeMeasuredDrops([first, second, note], pending)
+
+    expect(note.position).toEqual(origin)
+    expect(freeSpot(placedFirst.position, placedFirst, [note])).toBe(placedFirst.position)
+    expect(freeSpot(placedSecond.position, placedSecond, [note, placedFirst])).toBe(placedSecond.position)
 })
 
 it.each([
@@ -209,13 +209,12 @@ it.each([
 it.each([{ name: 'stickyNote' }, { type: 'StickyNote' }, { type: 'StickyNote', name: 'stickyNote' }])(
     'sizes empty classic sticky notes at their drawn size: %j',
     (data) => {
-        expect(newNodeSize(data)).toEqual({ width: 300, height: 42 })
-        expect(newNodeSize(data, { look: 'panel' })).toEqual({ width: 300, height: 42 })
+        expect(fixedNodeSize(data)).toEqual({ width: 300, height: 42 })
     }
 )
 
-it.each(['classic', 'panel'])('uses the drawn size of an empty Agentflow sticky note in the %s look', (look) => {
-    const size = newNodeSize({ type: 'StickyNote', name: 'stickyNoteAgentflow' }, { look })
+it('uses the drawn size of an empty Agentflow sticky note', () => {
+    const size = fixedNodeSize({ type: 'StickyNote', name: 'stickyNoteAgentflow' })
     const existing = { id: 'right', position: { x: 315, y: 120 }, width: 260, height: 80 }
     const left = { x: 100, y: 120 }
     const above = { x: 315, y: 30 }
@@ -228,7 +227,7 @@ it.each(['classic', 'panel'])('uses the drawn size of an empty Agentflow sticky 
     expect(intersects({ position, size: drawnSize }, { position: existing.position, size: { width: 260, height: 80 } })).toBe(false)
 })
 
-it.each(['classic', 'panel'])('moves a classic sticky note dropped to the left of an overlapping card in the %s look', (look) => {
+it('moves a Chatflow sticky note dropped to the left of an overlapping card', () => {
     const origin = { x: 100, y: 100 }
     const existing = { id: 'right', position: { x: 350, y: 100 }, width: 300, height: 200 }
     const note = {
@@ -241,15 +240,15 @@ it.each(['classic', 'panel'])('moves a classic sticky note dropped to the left o
     const obstacle = { position: existing.position, size: { width: existing.width, height: existing.height } }
     expect(intersects({ position: origin, size: drawnSize }, obstacle)).toBe(true)
 
-    const placed = placeNewNode(note, 'note_0', origin, [existing], { look })
+    const placed = placeNewNode(note, 'note_0', origin, [existing], { pendingPositions: new WeakSet() })
     expect(placed.position).not.toEqual(origin)
     expect(intersects({ position: placed.position, size: drawnSize }, obstacle)).toBe(false)
 })
 
 it('sizes Iteration cards for the shapes they are drawn in', () => {
-    expect(newNodeSize({ type: 'Iteration', name: 'iterationAgentflow' })).toEqual({ width: 300, height: 250 })
+    expect(fixedNodeSize({ type: 'Iteration', name: 'iterationAgentflow' })).toEqual({ width: 300, height: 250 })
     const origin = { x: 100, y: 100 }
     const existing = [{ id: 'below', position: { x: 100, y: 420 }, width: 260, height: 140 }]
-    expect(freeSpot(origin, newNodeSize({ type: 'StickyNote' }), existing)).toBe(origin)
-    expect(freeSpot(origin, newNodeSize({ type: 'Iteration' }, { isAgentflow: true }), existing)).toBe(origin)
+    expect(freeSpot(origin, fixedNodeSize({ type: 'StickyNote' }), existing)).toBe(origin)
+    expect(freeSpot(origin, fixedNodeSize({ type: 'Iteration' }), existing)).toBe(origin)
 })

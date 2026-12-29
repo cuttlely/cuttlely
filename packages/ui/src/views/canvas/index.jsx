@@ -25,7 +25,7 @@ import StickyNote from './StickyNote'
 import TidyLayoutButton from './TidyLayoutButton'
 import CanvasHeader from './CanvasHeader'
 import CanvasStarterChecklist from './CanvasStarterChecklist'
-import { placeNewNode } from '@/utils/canvasStarter'
+import { placeMeasuredDrops, placeNewNode } from '@/utils/canvasStarter'
 import { detachManagedPostgresNode, isHarnessSpecialistNode, parseQueryLabSettings, queryLabVisible } from './queryLab/model'
 import { queryLabMissingReason, queryLabRequestedFromSearch } from './queryLab/copy'
 import UnsavedSelectionDialog from './queryLab/UnsavedSelectionDialog'
@@ -262,6 +262,7 @@ const Canvas = () => {
     // ==============================|| ReactFlow ||============================== //
 
     const [nodes, setNodes, onNodesChange] = useNodesState()
+    const pendingDropPositions = useRef(new WeakSet())
     const [edges, setEdges, onEdgesChange] = useEdgesState()
     const queryLabSpecialistCount = useMemo(() => (Array.isArray(nodes) ? nodes.filter(isHarnessSpecialistNode).length : 0), [nodes])
     bindCanvasState(setNodes, setEdges)
@@ -270,12 +271,21 @@ const Canvas = () => {
     const deleteSelectionRef = useRef(deleteSelection)
     deleteSelectionRef.current = deleteSelection
     const deleteQueue = useMemo(() => createCanvasDeleteQueue((batch) => deleteSelectionRef.current?.(batch)), [])
+    const applyNodesChange = useCallback(
+        (changes) => {
+            onNodesChange(changes)
+            if (changes.some((change) => change.type === 'dimensions')) {
+                setNodes((current) => placeMeasuredDrops(current, pendingDropPositions.current))
+            }
+        },
+        [onNodesChange, setNodes]
+    )
     const handleNodesChange = useCallback(
         (changes) => {
-            if (applyingDelete?.current) onNodesChange(changes)
-            else deleteQueue.nodes(changes, onNodesChange)
+            if (applyingDelete?.current) applyNodesChange(changes)
+            else deleteQueue.nodes(changes, applyNodesChange)
         },
-        [applyingDelete, deleteQueue, onNodesChange]
+        [applyingDelete, deleteQueue, applyNodesChange]
     )
     const handleEdgesChange = useCallback(
         (changes) => {
@@ -977,13 +987,12 @@ const Canvas = () => {
             const newNodeId = getUniqueNodeId(nodeData, existing)
             const placed = placeNewNode(nodeData, newNodeId, position, existing, {
                 isHarness: isHarnessCanvas,
-                look: sidePanelOn ? 'panel' : 'classic'
+                pendingPositions: pendingDropPositions.current
             })
             const newNode = {
                 id: newNodeId,
-                position: placed.position,
-                type: nodeData.type !== 'StickyNote' ? 'customNode' : 'stickyNote',
-                data: placed.data
+                ...placed,
+                type: nodeData.type !== 'StickyNote' ? 'customNode' : 'stickyNote'
             }
 
             setSelectedNode(newNode)
@@ -1013,7 +1022,7 @@ const Canvas = () => {
             }
         },
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [reactFlowInstance, isHarnessCanvas, sidePanelOn]
+        [reactFlowInstance, isHarnessCanvas]
     )
 
     const onPlaceNode = useCallback(

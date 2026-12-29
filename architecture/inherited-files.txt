@@ -1788,6 +1788,7 @@ packages/ui/src/ui-component/extended/Leads.jsx
 packages/ui/src/ui-component/extended/Logo.jsx
 packages/ui/src/ui-component/extended/McpServer.jsx
 packages/ui/src/ui-component/extended/OverrideConfig.jsx
+packages/ui/src/ui-component/extended/OverrideConfig.test.js
 packages/ui/src/ui-component/extended/PostProcessing.jsx
 packages/ui/src/ui-component/extended/RateLimit.jsx
 packages/ui/src/ui-component/extended/ScheduleStatusBadge.jsx
@@ -1884,6 +1885,7 @@ packages/ui/src/views/agentflowsv2/AgentFlowEdge.jsx
 packages/ui/src/views/agentflowsv2/AgentFlowNode.jsx
 packages/ui/src/views/agentflowsv2/Canvas.jsx
 packages/ui/src/views/agentflowsv2/ConfigInput.jsx
+packages/ui/src/views/agentflowsv2/ConfigInput.test.js
 packages/ui/src/views/agentflowsv2/ConnectionLine.jsx
 packages/ui/src/views/agentflowsv2/EditNodeDialog.jsx
 packages/ui/src/views/agentflowsv2/IterationNode.jsx

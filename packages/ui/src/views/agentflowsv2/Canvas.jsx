@@ -28,8 +28,7 @@ import ConnectionLine from './ConnectionLine'
 import StickyNote from './StickyNote'
 import CanvasHeader from '@/views/canvas/CanvasHeader'
 import CanvasStarterChecklist from '@/views/canvas/CanvasStarterChecklist'
-import { newNodeSize, placeMeasuredDrops } from '@/utils/canvasStarter'
-import { freeSpot } from '@/utils/tidyHarnessLayout'
+import { placeCanvasNode, placeMeasuredDrops } from '@/utils/canvasStarter'
 import { useAuth } from '@/hooks/useAuth'
 import { untrustFlow } from '@/utils/importVerify'
 import CanvasLoadGuard, {
@@ -849,12 +848,8 @@ const AgentflowCanvas = () => {
                     x: position.x - parentNode.position.x,
                     y: position.y - parentNode.position.y
                 }
-            } else if (newNode.type === 'agentFlow') {
-                pendingDropPositions.current.add(position)
-                // Keep a newly measured card hidden until its final position is known.
-                newNode.style = { visibility: 'hidden' }
             } else {
-                newNode.position = freeSpot(position, newNodeSize(data), nodes)
+                Object.assign(newNode, placeCanvasNode(data, position, nodes, pendingDropPositions.current))
             }
 
             setSelectedNode(newNode)

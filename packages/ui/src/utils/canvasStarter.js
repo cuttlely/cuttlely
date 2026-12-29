@@ -1,9 +1,8 @@
 import { initNode } from '@/utils/nodePlacement'
 import { withNewNodeDefaults } from './newNodeDefaults'
-import { estimateNodeSize, freeSpot, layoutSize } from './tidyHarnessLayout'
-import { compactCardHeight } from './buildWithAI'
+import { freeSpot, layoutSize } from './tidyHarnessLayout'
 
-export function newNodeSize(data, { look = 'classic' } = {}) {
+export function fixedNodeSize(data) {
     // An empty Agentflow note uses the textarea's intrinsic width plus card padding.
     if (data?.name === 'stickyNoteAgentflow') {
         return { width: 230, height: 62 }
@@ -14,10 +13,25 @@ export function newNodeSize(data, { look = 'classic' } = {}) {
     if (data?.type === 'Iteration' || data?.name === 'iterationAgentflow') {
         return { width: 300, height: 250 }
     }
-    return look === 'panel' ? { width: 260, height: compactCardHeight(data) } : estimateNodeSize(data)
 }
 
-// A standard Agentflow card sizes to its content. Settle each drop once its first measurement arrives.
+export function placeCanvasNode(data, position, existing, pendingPositions) {
+    const size = fixedNodeSize(data)
+    if (size) {
+        return {
+            position: freeSpot(
+                position,
+                size,
+                existing.filter((node) => !pendingPositions.has(node.position))
+            )
+        }
+    }
+    pendingPositions.add(position)
+    // Let React Flow measure the card before showing it at its final position.
+    return { position, style: { visibility: 'hidden' } }
+}
+
+// Standard cards size to their content. Settle each drop once its first measurement arrives.
 export function placeMeasuredDrops(nodes, pendingPositions) {
     const isPending = (node) => pendingPositions.has(node.position)
     const isMeasuredDrop = (node) => isPending(node) && node.width > 0 && node.height > 0
@@ -37,9 +51,9 @@ export function placeMeasuredDrops(nodes, pendingPositions) {
 }
 
 // Initialise the private catalog object before measuring the card that will be drawn.
-export function placeNewNode(nodeData, newNodeId, position, existing, { isHarness, look = 'classic' } = {}) {
+export function placeNewNode(nodeData, newNodeId, position, existing, { isHarness, pendingPositions }) {
     const data = withNewNodeDefaults(initNode(nodeData, newNodeId), isHarness)
-    return { data, position: freeSpot(position, newNodeSize(data, { look }), existing) }
+    return { data, ...placeCanvasNode(data, position, existing, pendingPositions) }
 }
 
 export function starterSteps(kind, nodes = [], edges = [], saved = false) {

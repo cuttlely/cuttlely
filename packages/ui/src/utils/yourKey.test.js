@@ -644,7 +644,10 @@ describe('template change note lists', () => {
         expect(note.match(/Save to keep it\./g)).toHaveLength(1)
     })
 
-    it('joins provider changes and model updates with one save reminder', () => {
+    it.each([
+        ['with your key', [openAI]],
+        ['with a key you pick on the card', [openAI, { ...openAI, id: 'another-openai-key' }]]
+    ])('joins provider changes and model updates in one note (%s)', (keyText, keys) => {
         const flow = {
             nodes: [
                 { id: 'a', data: { inputs: { agentModel: 'chatAnthropic', agentModelConfig: { modelName: 'claude-3-7-sonnet-latest' } } } },
@@ -655,9 +658,9 @@ describe('template change note lists', () => {
             ],
             edges: []
         }
-        const { note } = templateForUse(flow, 'AgentflowV2', specs, [openAI])
+        const { note } = templateForUse(flow, 'AgentflowV2', specs, keys)
         expect(note).toBe(
-            'This template now uses ChatOpenAI (gpt-4.1-mini) instead of ChatAnthropic (claude-3-7-sonnet-latest) (with your key) and gpt-4.1-mini instead of gpt-3.5-turbo. Save to keep it.'
+            `This template now uses ChatOpenAI (gpt-4.1-mini) ${keyText} instead of ChatAnthropic (claude-3-7-sonnet-latest) and gpt-4.1-mini instead of gpt-3.5-turbo. Save to keep it.`
         )
         expect(note.match(/This template now uses/g)).toHaveLength(1)
         expect(note.match(/Save to keep it\./g)).toHaveLength(1)
@@ -677,7 +680,7 @@ describe('template change note lists', () => {
             { id: 'key-gemini', credentialName: 'googleGenerativeAI' }
         ])
         expect(note).toBe(
-            'This template now uses Google Gemini (gemini-2.5-flash) instead of Anthropic Claude (claude-sonnet-4-0) (with your key), gemini-2.5-flash instead of gemini-2.5-flash-preview-05-20 and gemini-2.5-flash instead of gemini-2.0-flash-lite. Save to keep it.'
+            'This template now uses Google Gemini (gemini-2.5-flash) with your key instead of Anthropic Claude (claude-sonnet-4-0), gemini-2.5-flash instead of gemini-2.5-flash-preview-05-20 and gemini-2.5-flash instead of gemini-2.0-flash-lite. Save to keep it.'
         )
     })
 })
