@@ -1,11 +1,76 @@
+/** @jest-environment <rootDir>/src/__mocks__/jsdomCanvasEnvironment.js */
+import { render, screen } from '@testing-library/react'
+import NavGroup from './NavGroup'
 import dashboard from '@/menu-items/dashboard'
 import { isGroupActive, isItemActive, menuConfigAllowed, menuItemAllowed } from './activeRoute'
+
+let mockPermissions = []
+let mockConfig = {}
+let mockDisplay = true
+jest.mock('react-redux', () => ({ useSelector: (select) => select({ auth: { permissions: mockPermissions, isGlobal: false } }) }))
+jest.mock('@/hooks/useAuth', () => ({
+    useAuth: () => ({
+        hasDisplay: () => mockDisplay,
+        hasPermission: (keys) => keys.split(',').some((key) => mockPermissions.includes(key))
+    })
+}))
+jest.mock('@/store/context/ConfigContext', () => ({ useConfig: () => ({ config: mockConfig }) }))
+jest.mock('./NavItem', () => {
+    const PropTypes = require('prop-types')
+    function NavItem({ item }) {
+        return <li>{item.title}</li>
+    }
+    NavItem.propTypes = { item: PropTypes.object }
+    return NavItem
+})
+jest.mock('./NavCollapse', () => () => null)
+jest.mock('./AdminSection', () => () => null)
 
 const items = (group) => (group.children || []).flatMap((child) => (child.children ? items(child) : [child]))
 const allItems = items(dashboard).filter((item) => item.type === 'item' && item.url)
 const activeOn = (pathname) => allItems.filter((item) => isItemActive(item, pathname)).map((item) => item.id)
 const groups = (group) => (group.children || []).flatMap((child) => (child.children ? [child, ...groups(child)] : []))
 const admin = groups(dashboard).find((group) => group.type === 'collapse')
+
+describe('Sidebar group headings', () => {
+    beforeEach(() => {
+        mockPermissions = ['tools:view']
+        mockConfig = {}
+        mockDisplay = true
+    })
+
+    it.each(['permissions', 'config', 'display'])('omits Build when all its items are hidden by %s', (reason) => {
+        if (reason !== 'permissions') mockPermissions.push('chatflows:view')
+        if (reason === 'display') mockDisplay = false
+        const primary = dashboard.children.find((group) => group.id === 'primary')
+        const chatflows = primary.children.find((item) => item.id === 'chatflows')
+        const item = {
+            ...dashboard,
+            children: dashboard.children.map((group) =>
+                group.id === 'primary'
+                    ? {
+                          ...group,
+                          children: [
+                              { ...chatflows, ...(reason === 'config' ? { configFlag: 'DASH_FLOWS' } : {}), display: reason === 'display' }
+                          ]
+                      }
+                    : group
+            )
+        }
+        render(<NavGroup item={item} />)
+        expect(screen.queryByText('Build')).toBeNull()
+        expect(screen.getByText('Connect & secure')).toBeTruthy()
+        expect(screen.getByText('Tools')).toBeTruthy()
+    })
+
+    it('shows Build when at least one item is visible', () => {
+        mockPermissions = ['chatflows:view']
+        render(<NavGroup item={dashboard} />)
+        expect(screen.getByText('Build')).toBeTruthy()
+        expect(screen.getByText('Chatflows')).toBeTruthy()
+        expect(screen.queryByText('Connect & secure')).toBeNull()
+    })
+})
 
 describe('Sidebar active item', () => {
     it('groups the sidebar into four sections, then Admin', () => {

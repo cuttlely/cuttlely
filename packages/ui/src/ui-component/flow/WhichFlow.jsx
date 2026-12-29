@@ -39,7 +39,7 @@ const WhichFlow = ({ pinned = false, hero = false, kind }) => {
                 <TemplateAccess>
                     <Box data-testid='starter-templates' sx={hero ? { mb: 2 } : { mt: 2 }}>
                         <Typography variant='subtitle1' sx={{ fontWeight: 600 }}>
-                            Or start from a working example
+                            {hero ? 'Start from a working example' : 'Or start from a working example'}
                         </Typography>
                         <Typography variant='body2' sx={{ mt: 0.5, mb: 1.5 }}>
                             Each one opens as your own copy. Nothing is saved until you save it.

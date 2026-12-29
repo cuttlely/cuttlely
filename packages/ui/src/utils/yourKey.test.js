@@ -214,6 +214,89 @@ describe('template copies with your key', () => {
         expect(changed).toHaveLength(2)
     })
 
+    it.each([
+        ['chatOpenAI', 'agentToolsBuiltInOpenAI', 'web_search_preview'],
+        ['chatAnthropic', 'agentToolsBuiltInAnthropic', 'web_search_20250305'],
+        ['chatGoogleGenerativeAI', 'agentToolsBuiltInGemini', 'googleSearch']
+    ])('keeps an Agent model using %s built-in tools', (model, toolsKey, tool) => {
+        const models = [...catalog, spec('chatGoogleGenerativeAI', 'Google', 'googleApi')]
+        for (const tools of [[tool], JSON.stringify([tool])]) {
+            const flow = {
+                nodes: [
+                    {
+                        data: {
+                            name: 'agentAgentflow',
+                            inputs: { agentModel: model, agentModelConfig: { agentModel: model, temperature: 0.2 }, [toolsKey]: tools }
+                        }
+                    }
+                ],
+                edges: []
+            }
+            const before = structuredClone(flow)
+            expect(agentflowWithYourKey(flow, models, [xai])).toEqual({ flow: before, changed: [] })
+        }
+    })
+
+    it.each([[[]], ['[]'], [undefined], ['']])('still swaps an Agent model with an empty built-in list (%j)', (tools) => {
+        const flow = {
+            nodes: [
+                {
+                    data: {
+                        name: 'agentAgentflow',
+                        inputs: {
+                            agentModel: 'chatOpenAI',
+                            agentModelConfig: { agentModel: 'chatOpenAI' },
+                            agentToolsBuiltInOpenAI: tools,
+                            agentToolsBuiltInAnthropic: ['web_search_20250305']
+                        }
+                    }
+                }
+            ],
+            edges: []
+        }
+        const { changed } = agentflowWithYourKey(flow, catalog, [xai])
+        expect(flow.nodes[0].data.inputs.agentModel).toBe('chatXAI')
+        expect(flow.nodes[0].data.inputs.agentModelConfig).toMatchObject({ agentModel: 'chatXAI', FLOWISE_CREDENTIAL_ID: xai.id })
+        expect(changed).toHaveLength(1)
+    })
+
+    it('still swaps other model inputs when an Agent uses built-in tools', () => {
+        const flow = {
+            nodes: [
+                {
+                    data: {
+                        name: 'agentAgentflow',
+                        inputs: {
+                            agentModel: 'chatOpenAI',
+                            agentToolsBuiltInOpenAI: ['web_search_preview'],
+                            llmModel: 'chatOpenAI',
+                            conditionAgentModel: 'chatOpenAI'
+                        }
+                    }
+                },
+                { data: { inputs: { agentModel: 'chatOpenAI' } } }
+            ],
+            edges: []
+        }
+        const { changed } = agentflowWithYourKey(flow, catalog, [xai])
+        expect(flow.nodes[0].data.inputs.agentModel).toBe('chatOpenAI')
+        expect(flow.nodes[0].data.inputs.llmModel).toBe('chatXAI')
+        expect(flow.nodes[0].data.inputs.conditionAgentModel).toBe('chatXAI')
+        expect(flow.nodes[1].data.inputs.agentModel).toBe('chatXAI')
+        expect(changed).toHaveLength(3)
+    })
+
+    it('fills a matching key on an Agent using built-in tools', () => {
+        const flow = {
+            nodes: [{ data: { inputs: { agentModel: 'chatOpenAI', agentToolsBuiltInOpenAI: ['web_search_preview'] } } }],
+            edges: []
+        }
+        const { changed } = agentflowWithYourKey(flow, catalog, [openAI])
+        expect(flow.nodes[0].data.inputs.agentModel).toBe('chatOpenAI')
+        expect(flow.nodes[0].data.inputs.agentModelConfig).toEqual({ FLOWISE_CREDENTIAL_ID: openAI.id })
+        expect(changed).toHaveLength(1)
+    })
+
     it('Agentflow copies keep a supported model, fill one key, and leave several keys for selection', () => {
         const input = {
             nodes: [{ data: { inputs: { llmModel: 'chatOpenAI', llmModelConfig: { llmModel: 'chatOpenAI', temperature: 0.3 } } } }],

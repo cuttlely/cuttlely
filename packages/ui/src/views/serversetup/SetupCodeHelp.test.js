@@ -2,7 +2,17 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { createTheme, ThemeProvider } from '@mui/material/styles'
 import SetupCodeHelp from './SetupCodeHelp'
+import ServerSetupPage from './index'
+import serverSetupApi from '@/api/serverSetup'
+import { MemoryRouter } from 'react-router-dom'
 import { t } from '@/i18n'
+
+jest.mock('@/api/serverSetup', () => ({ hint: jest.fn(), begin: jest.fn() }))
+jest.mock('@/api/account.api', () => ({}))
+jest.mock('@/store', () => ({ store: { dispatch: jest.fn() } }))
+jest.mock('@/views/serversettings/AuthKitWizard', () => () => null)
+jest.mock('@/ui-component/extended/Logo', () => () => null)
+jest.mock('@/ui-component/extended/Mascot', () => () => null)
 
 const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
 afterEach(() => {
@@ -33,6 +43,28 @@ it.each(['light', 'dark'])('renders one code block and copy button per method in
     expect(screen.getByTestId('setup-command-render').textContent).toBe('Setup code')
     expect(screen.getByText(t('setup.code.help.render.note'))).toBeTruthy()
     expect(screen.getByRole('status').getAttribute('aria-live')).toBe('polite')
+})
+
+it('puts the code field and Continue before the installation help and submits the entered code', async () => {
+    serverSetupApi.hint.mockResolvedValue({ data: { open: true, serviceName: 'bakery-web' } })
+    serverSetupApi.begin.mockResolvedValue({ data: { next: 'owner' } })
+    render(
+        <ThemeProvider theme={createTheme()}>
+            <MemoryRouter>
+                <ServerSetupPage />
+            </MemoryRouter>
+        </ThemeProvider>
+    )
+    const field = await screen.findByTestId('setup-code')
+    const next = screen.getByRole('button', { name: 'Continue' })
+    const help = screen.getByTestId('setup-code-help')
+    expect(field.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(next.compareDocumentPosition(help) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(help.querySelectorAll('section')).toHaveLength(3)
+    fireEvent.change(field, { target: { value: '  test-setup-code  ' } })
+    fireEvent.click(next)
+    expect(await screen.findByText('Create the owner account')).toBeTruthy()
+    expect(serverSetupApi.begin).toHaveBeenCalledWith('test-setup-code')
 })
 
 it('copies only the clicked command', async () => {

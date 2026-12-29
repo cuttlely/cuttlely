@@ -167,6 +167,23 @@ export const templateKeyNote = (changed = []) => {
     return changed.length ? 'Your key is filled in on the chat model card. Save to keep it.' : ''
 }
 
+const hasBuiltInTools = (inputs, model) => {
+    const toolsKey = {
+        chatOpenAI: 'agentToolsBuiltInOpenAI',
+        chatAnthropic: 'agentToolsBuiltInAnthropic',
+        chatGoogleGenerativeAI: 'agentToolsBuiltInGemini'
+    }[model]
+    let tools = inputs[toolsKey]
+    if (typeof tools === 'string') {
+        try {
+            tools = JSON.parse(tools)
+        } catch {
+            return false
+        }
+    }
+    return Array.isArray(tools) && tools.length > 0
+}
+
 export const agentflowWithYourKey = (flow, specs, credentials = []) => {
     const changed = []
     if (!Array.isArray(flow?.nodes) || !credentials.length) return { flow, changed }
@@ -189,6 +206,8 @@ export const agentflowWithYourKey = (flow, specs, credentials = []) => {
                 }
                 continue
             }
+            // Built-in tools need the template's provider; leave its model and config for key selection on the card.
+            if (key === 'agentModel' && hasBuiltInTools(inputs, component.name)) continue
             const pick = modelForKeys([...byName.values()], credentials)
             if (!pick) continue
             const name = pick.component.name

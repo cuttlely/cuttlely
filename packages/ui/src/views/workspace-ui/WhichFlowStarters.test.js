@@ -112,5 +112,6 @@ it.each([
     const chooser = screen.getByText('What are you building?')
     const before = Boolean(starters.compareDocumentPosition(chooser) & Node.DOCUMENT_POSITION_FOLLOWING)
     expect(before).toBe(hero)
+    expect(within(starters).getByText(hero ? 'Start from a working example' : 'Or start from a working example')).toBeTruthy()
     expect(screen.getAllByTestId('starter-templates')).toHaveLength(1)
 })
