@@ -47,7 +47,7 @@ The guided templates, wizard and SQL exercises below use the advanced editor. Fr
 
 ## Check three orders
 
-Use the [three synthetic orders](./query-lab.md#test-a-revenue-total) in a disposable reporting database. The amounts are 11, 12 and 12.
+Use the [three synthetic orders](../reference/query-lab.md#test-a-revenue-total) in a disposable reporting database. The amounts are 11, 12 and 12.
 
 1. Open a blank Dashflow and choose [Build from PostgreSQL](./dashflows.md#build-from-postgresql). Select your approved reporting connection and find `fixture.orders`.
 2. Choose **Count records → One total** and preview. Expect **3**.

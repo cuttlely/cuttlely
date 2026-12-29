@@ -6,7 +6,7 @@ Open **Build → Harness · Agent Team** in Classic or **Studio → Harness · A
 
 ## Configuring Query Lab
 
-1. On **Canvas**, connect a database node with a dedicated read-only credential to a **Harness Specialist**. For **Postgres (MCP)**, select **Run SQL queries (QUERY)** under **Tools it can use**. If the team is new, save it before opening Query Lab.
+1. On **Canvas**, connect a database node with a dedicated read-only credential to a **Harness Specialist**. For **Postgres (MCP)**, select **Run SQL queries (QUERY)** under **Tools it can use** (**Available Actions** on Classic cards). If the team is new, save it before opening Query Lab.
 2. Select **Set up Query Lab**, or open **Settings → Configuration → Advanced → Query Lab**. Turn on **Enable Query Lab** and choose **Enable without AI**. You can browse and choose tables without sending anything to a model.
 3. Close settings and select **Query Lab** beside **Canvas**. Under **Specialists** in the left panel, select the specialist wired to your database. In **Chief of Staff Harness**, choose **analyst**. Query Lab opens the connected database under **Databases**. Select **Refresh** there if you need to reload the catalog. [Choose an assistant or connect another source](../reference/query-lab.md#opt-in-requirements) for other setup options.
 
@@ -16,7 +16,7 @@ Open **Build → Harness · Agent Team** in Classic or **Studio → Harness · A
 2. Select **Review changes**, check the plan, then select **Apply changes**. The checkboxes stage edits, and Apply updates the canvas.
 3. Select **Save** to keep the changes. Switch to **Canvas** and open **Chat** to try a question about a table you selected and one about a table you left out. If the header shows a draft, select **Publish** when the scope is ready for Live. Query Lab tells you when Save updates Live directly.
 
-To deny access to every table, select **Block all tables** before reviewing changes. If no tables are checked, tick one to enable the button, then select **Block all tables** before applying anything. Review, apply and save the empty scope. An older unmanaged connection with an empty list can still read all tables its login can access.
+For ad hoc SQL in CHROMATA, save at least one table or view. To deny access to every table, select **Block all tables** before reviewing changes. If no tables are checked, tick one to enable the button, then select **Block all tables** before applying anything. Review, apply and save the empty scope. See [how an empty selection behaves](../reference/analyst.md#pick-the-tables-and-views-the-analyst-sees).
 
 Use **Reset selection** to restore the last applied table list. Use Query Lab’s **Cancel** to exit and review any unsaved edits. See [shared nodes and scope enforcement](../reference/query-lab.md#review-changes-scope-inheritance-shared-nodes-and-saving) or [exit and recovery behavior](../reference/query-lab.md#navigating-backing-out-and-cancelling).
 
@@ -75,42 +75,9 @@ These recordings use Cuttlely 2.6 and a fictional PostgreSQL sample shop. The cu
 
 [Read the steps](../reference/query-lab.md#using-mapped-scopes-with-pinned-queries-and-dashflows).
 
-## Test a revenue total
-
-Three orders came in for $11, $12 and $12. A dashboard shows $23. Both $12 orders are real. How can you catch the mistake before sharing the dashboard?
-
-| Order | Net amount | Running total |
-| ----- | ---------: | ------------: |
-| 01    |        $11 |           $11 |
-| 02    |        $12 |           $23 |
-| 03    |        $12 |       **$35** |
-
-**Try it without a database.** On the [homepage example](https://cuttlely.com/#query-lab), switch from **Unique amounts** to **Every order**. Watch which order comes back. The example uses fixed sample values.
-
-**Reproduce it in Studio.** Use a disposable PostgreSQL database with a separate read-only credential. Have the database owner create this sample view in a fresh test database and give the reader access to the schema and view. Run setup in the database administration tool. Query Lab cannot create a view.
-
-```sql
-CREATE SCHEMA fixture;
-CREATE VIEW fixture.orders (order_id, net) AS
-VALUES (1, 11::numeric), (2, 12::numeric), (3, 12::numeric);
-```
-
-1. [Enable Query Lab](#configuring-query-lab), refresh the catalog and map only `fixture.orders` to a test specialist. Review, apply and save the table selection.
-2. On **Canvas**, test and save the [pinned query](./pinned-queries.md) below, then save the harness. The query passes its execution test with a result of 23 because `DISTINCT` removes a repeated amount.
-
-```sql
-SELECT SUM(DISTINCT net) AS net FROM fixture.orders LIMIT 10
-```
-
-3. In Query Lab, turn on **Enable semantic contracts** and choose **Add metric**. Set **Metric label** to `Net revenue` and **Metric ID** to `net-revenue`. Describe the metric as the sum of net amounts across all orders. Use the connected specialist ID and PostgreSQL connection alias. Enter the schema `fixture` and relation `orders`. Use `SUM(net)` for **Expression**, `order_id` for **Grain entity keys**, and `USD` for **Unit**. Set the null policy to exclude null amounts and leave filters and joins empty. Set the **Owner ID**, then select **Validate** and **Save draft**.
-4. Enable **Check expected results** and **Show approved metric sources**. [Add the expected result](#check-the-rows-a-saved-query-returns) using the linked example and the real node and pin IDs. Save the contract draft, refresh the catalog, then review and approve the contract. Run the case and check the result for one missing and one extra row.
-5. Change the saved statement to `SELECT SUM(net) AS net FROM fixture.orders LIMIT 10`. Retest the pin, save the harness and review any changed approval evidence before rerunning the same case. The expected result is the decimal string `"35"`.
-6. [Inspect the evidence](#trace-a-metric-to-its-sources) for the corrected pin. The view uses literal values, so the source ends at `fixture.orders`. On real tables, also check refunds, missing amounts and date boundaries before trusting the metric for reporting.
-
-Keep the example in a test harness. Use synthetic rows in contracts because approved revisions retain the examples.
-
 ## Query Lab reference
 
+-   <a id="test-a-revenue-total"></a>[Test a revenue total](../reference/query-lab.md#test-a-revenue-total)
 -   <a id="opt-in-requirements"></a>[Opt-in requirements](../reference/query-lab.md#opt-in-requirements)
 -   <a id="turning-query-lab-off-and-back-on"></a>[Turning Query Lab off and back on](../reference/query-lab.md#turning-query-lab-off-and-back-on)
 -   <a id="semantic-contracts-optional"></a>[Semantic contracts (optional)](../reference/query-lab.md#semantic-contracts-optional)

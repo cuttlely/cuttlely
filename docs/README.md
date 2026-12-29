@@ -41,7 +41,7 @@ _Specialized by design. United by Cuttlely._ CUTTLELY is the Native Agentic Appl
 -   [Context and tokens](./how-to/context-and-tokens.md). How a team keeps each prompt to the job in front of it, where a run shows the tokens it used, and [usage over time](./how-to/context-and-tokens.md#usage-over-time).
 -   [Build a Grasp dashboard](./how-to/dashflows-tutorials.md). Practice with a tested sales dataset, edit the dashboard with AI, and inspect the evidence behind a chart.
 -   [Dashflows](./how-to/dashflows.md). Open sample sales data or create a chart from PostgreSQL.
--   [Analyst nodes](./how-to/analyst.md). Give a specialist an isolated store or a read-only database connection.
+-   [Analyst nodes](./how-to/analyst.md). Give a specialist read-only access to selected PostgreSQL tables and views.
 -   [Pinned queries](./how-to/pinned-queries.md). Saved SQL with typed parameters on the Postgres (MCP) node, off unless `CUTTLELY_PINNED_QUERIES` is `1` or `true`. Tested is not an approval.
 -   [Query Lab](./how-to/query-lab.md). Choose which tables a specialist can read and review the selection before saving.
 -   [Import and verify](./how-to/import-verify.md). Retest an imported flow on this server without typing sample values, then publish when the checks pass.

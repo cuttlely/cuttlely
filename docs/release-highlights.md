@@ -16,7 +16,7 @@ Find feature guides for previous releases. See the [changelog](../CHANGELOG.md) 
 
 ## New in 2.7.0
 
-[Find the missing $12 in three orders](./how-to/query-lab.md#test-a-revenue-total). Define revenue once, compare a saved query with an expected result and follow a dashboard total back to its source. Learn how to [connect Snowflake or Salesforce](./how-to/query-lab.md#connect-snowflake-or-salesforce) and [review a contract in Git](./how-to/developer-cli.md#review-a-query-lab-contract-in-git).
+[Find the missing $12 in three orders](./reference/query-lab.md#test-a-revenue-total). Define revenue once, compare a saved query with an expected result and follow a dashboard total back to its source. Learn how to [connect Snowflake or Salesforce](./how-to/query-lab.md#connect-snowflake-or-salesforce) and [review a contract in Git](./how-to/developer-cli.md#review-a-query-lab-contract-in-git).
 
 ## New in 2.6.0
 

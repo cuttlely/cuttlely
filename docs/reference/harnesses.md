@@ -332,10 +332,12 @@ Back on **Harness · Agent Team**, the harness has a card with its name, `Update
 
 In Classic, select a runnable team's card or name in List View to open its harness page, for example `/harnesses/chief-of-staff`. In New UI, open that address directly to reach **Try it**. From the harness page, select **Open canvas** to return to the canvas.
 
-1. Type a prompt under **Try it**, for example `Use the analyst database. How many tasks are open, and what are their titles?`
+1. Type a prompt under **Try it**. For the Chief of Staff template with the sample note, ask “What does the sample note say the researcher reads?” If you configured the analyst’s PostgreSQL connection, ask a question about a table you selected.
 2. Select **Run**.
 
 While it runs, the button reads **Running** and **Stop** cancels the run. Starting with 1.7.7, stopping one chat cancels only its runtime run and model connection; other chats using the same specialist keep running. The run card fills in as each step starts, and the answer box says `Waiting for the first token.` until text arrives.
+
+These screenshots show an earlier database example.
 
 ![Try it while the run is going. The Run button reads Running, a Stop button is next to it, the Run card says Harness Prime sent work to analyst with the analyst running, and the answer box says Waiting for the first token.](../images/harnesses/harness-try-it-running.png)
 
@@ -505,5 +507,5 @@ From any harness canvas, open **Settings → Test pinned queries** or **Settings
 
 ## Related
 
--   [Query Lab](../how-to/query-lab.md) — opt-in Harness Studio workbench for mapping PostgreSQL, Snowflake, Salesforce, BigQuery and Databricks sources to specialists. Live BigQuery and Databricks checks are outstanding. [Test a revenue total](../how-to/query-lab.md#test-a-revenue-total) with a saved PostgreSQL query. Optional [semantic contracts](../how-to/query-lab.md#semantic-contracts-optional) stay off until Query Lab is enabled and the harness opts in. A person approves each revision; `analystRules` remains a separate specialist instruction field.
+-   [Query Lab](../how-to/query-lab.md) — opt-in Harness Studio workbench for mapping PostgreSQL, Snowflake, Salesforce, BigQuery and Databricks sources to specialists. Live BigQuery and Databricks checks are outstanding. [Test a revenue total](./query-lab.md#test-a-revenue-total) with a saved PostgreSQL query. Optional [semantic contracts](../how-to/query-lab.md#semantic-contracts-optional) stay off until Query Lab is enabled and the harness opts in. A person approves each revision; `analystRules` remains a separate specialist instruction field.
 -   [Edit canvas JSON](../how-to/edit-canvas-json.md) — open the live harness JSON, apply it locally, then Save.

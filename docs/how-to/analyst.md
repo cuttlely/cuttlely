@@ -11,6 +11,8 @@ Open a saved [agent team](./harnesses.md)’s canvas. If you land on the team pa
 3. Under **What it can see**, pick at least one table or view under **Tables and views**. Select **Run SQL queries (QUERY)** under **Tools it can use**. New cards start with the query action selected. Saved cards keep their existing choices. See [how table selection is enforced](../reference/analyst.md#pick-the-tables-and-views-the-analyst-sees).
 4. Select **Save Harness**, then open **Chat**. Ask a question answerable from one of your selected tables. Expand the specialist’s row on the **Run** card to confirm it called the query tool.
 
+With [Classic cards](./canvas.md#switch-between-compact-and-classic-cards) on, use **Connect Credential** and **Tables and views** on the card itself, and select **Run SQL queries (QUERY)** under **Available Actions**.
+
 An empty **Database connection** can show **Sandbox**, **Not connected**, or **Read-only database** when the server supplies a reporting connection. **Sandbox** identifies a practice store. Native agent teams require a PostgreSQL reporting connection and a saved table selection to run free SQL. See the [Native runtime reference](../reference/kraken-native-runtime.md#testing-a-team-that-searches-local-documents).
 
 Use [Query Lab](./query-lab.md) to review a specialist’s table list against a live catalog. For storage defaults, guard rules and limits, see the [Analyst nodes reference](../reference/analyst.md). [Developer setup](../reference/analyst.md#developer-setup) covers building from source and starting SQLite locally.

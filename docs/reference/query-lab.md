@@ -82,6 +82,40 @@ Missing evidence can mean the source, credential, query, test stamp or revision 
 
 Use the [CLI contract review workflow](../how-to/developer-cli.md#review-a-query-lab-contract-in-git) to export a private harness draft, diff its metric definitions and synthetic cases, and apply the reviewed file. The file includes saved scope mappings for review. A separately authorized writer can remove relations from a managed draft. Use Studio for new access, scope splits and retesting. CLI apply saves a draft and leaves approval and publishing to a person.
 
+## Test a revenue total
+
+Three orders came in for $11, $12 and $12. A dashboard shows $23. Both $12 orders are real. How can you catch the mistake before sharing the dashboard?
+
+| Order | Net amount | Running total |
+| ----- | ---------: | ------------: |
+| 01    |        $11 |           $11 |
+| 02    |        $12 |           $23 |
+| 03    |        $12 |       **$35** |
+
+**Try it without a database.** On the [homepage example](https://cuttlely.com/#query-lab), switch from **Unique amounts** to **Every order**. Watch which order comes back. The example uses fixed sample values.
+
+**Reproduce it in Studio.** Use a disposable PostgreSQL database with a separate read-only credential. Have the database owner create this sample view in a fresh test database and give the reader access to the schema and view. Run setup in the database administration tool. Query Lab cannot create a view.
+
+```sql
+CREATE SCHEMA fixture;
+CREATE VIEW fixture.orders (order_id, net) AS
+VALUES (1, 11::numeric), (2, 12::numeric), (3, 12::numeric);
+```
+
+1. [Enable Query Lab](../how-to/query-lab.md#configuring-query-lab), refresh the catalog and map only `fixture.orders` to a test specialist. Review, apply and save the table selection.
+2. On **Canvas**, test and save the [pinned query](../how-to/pinned-queries.md) below, then save the harness. The query passes its execution test with a result of 23 because `DISTINCT` removes a repeated amount.
+
+```sql
+SELECT SUM(DISTINCT net) AS net FROM fixture.orders LIMIT 10
+```
+
+3. In Query Lab, turn on **Enable semantic contracts** and choose **Add metric**. Set **Metric label** to `Net revenue` and **Metric ID** to `net-revenue`. Describe the metric as the sum of net amounts across all orders. Use the connected specialist ID and PostgreSQL connection alias. Enter the schema `fixture` and relation `orders`. Use `SUM(net)` for **Expression**, `order_id` for **Grain entity keys**, and `USD` for **Unit**. Set the null policy to exclude null amounts and leave filters and joins empty. Set the **Owner ID**, then select **Validate** and **Save draft**.
+4. Enable **Check expected results** and **Show approved metric sources**. [Add the expected result](#check-the-rows-a-saved-query-returns) using the linked example and the real node and pin IDs. Save the contract draft, refresh the catalog, then review and approve the contract. Run the case and check the result for one missing and one extra row.
+5. Change the saved statement to `SELECT SUM(net) AS net FROM fixture.orders LIMIT 10`. Retest the pin, save the harness and review any changed approval evidence before rerunning the same case. The expected result is the decimal string `"35"`.
+6. [Inspect the evidence](#trace-a-metric-to-its-sources) for the corrected pin. The view uses literal values, so the source ends at `fixture.orders`. On real tables, also check refunds, missing amounts and date boundaries before trusting the metric for reporting.
+
+Keep the example in a test harness. Use synthetic rows in contracts because approved revisions retain the examples.
+
 <a id="connect-snowflake-or-salesforce"></a>
 
 ## Connect Snowflake, Salesforce, BigQuery or Databricks
