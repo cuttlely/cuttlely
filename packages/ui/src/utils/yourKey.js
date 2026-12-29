@@ -96,6 +96,74 @@ const currentModelFor = (componentName, modelName) =>
 const LOCAL_CHAT_MODELS = new Set(['chatOllama', 'chatLocalAI'])
 const runsWithoutCredential = (component) => LOCAL_CHAT_MODELS.has(component?.name)
 
+// Inputs of a catalog component, in whichever shape the nodes API returned it.
+const catalogInputs = (component) => {
+    if (Array.isArray(component?.inputs)) return component.inputs
+    if (Array.isArray(component?.inputParams)) return component.inputParams
+    return []
+}
+
+const hasValue = (value) => {
+    if (value === undefined || value === null) return false
+    if (typeof value === 'string') return value.trim() !== ''
+    if (Array.isArray(value)) return value.length > 0
+    return true
+}
+
+// The model a switched card starts on, as modelForKeys chooses it.
+const switchedModelName = (component) => {
+    const preferred = PREFERRED_CHAT_MODELS.find(([name]) => name === component?.name)
+    return preferred?.[1] || defaultModelName(component)
+}
+
+// A provider switch builds the new card from the catalog defaults plus the chosen model name. Only switch to a
+// component whose card is then fully configured: every required input that is always shown, other than the
+// credential, has a value. Hugging Face, for example, needs a model name that nothing fills in.
+export const switchLeavesCardConfigured = (component) => {
+    const values = {}
+    for (const input of catalogInputs(component)) {
+        if (input?.name) values[input.name] = input.default ?? ''
+    }
+    const chosen = switchedModelName(component)
+    if (chosen) values.modelName = chosen
+    for (const input of catalogInputs(component)) {
+        if (!input?.name || input.type === 'credential' || input.name === 'credential') continue
+        if (input.optional === true || input.hidden === true || input.show || input.hide) continue
+        if (!hasValue(values[input.name])) return false
+    }
+    return true
+}
+
+const configuredForSwitch = (components) =>
+    components.filter((component) => !isChatModel(component) || switchLeavesCardConfigured(component))
+
+// Chat models whose client has no bindTools, so a Tool Agent or an Agentflow agent with tools fails on them.
+const NO_TOOL_CALLING_CHAT_MODELS = new Set(['chatCloudflareWorkersAI', 'chatPerplexity', 'chatAlibabaTongyi', 'chatBaiduWenxin'])
+
+const candidatesForSwitch = (components, needsTools) =>
+    configuredForSwitch(components).filter((component) => !needsTools || !NO_TOOL_CALLING_CHAT_MODELS.has(component?.name))
+
+const hasItems = (value) => {
+    let list = value
+    if (typeof list === 'string') {
+        try {
+            list = JSON.parse(list)
+        } catch {
+            return false
+        }
+    }
+    return Array.isArray(list) && list.length > 0
+}
+
+// A chat model card that a Tool Agent uses, where that agent has tools connected.
+const chatflowModelNeedsTools = (flow, nodeId) =>
+    (flow.edges || []).some((edge) => {
+        if (edge?.source !== nodeId) return false
+        const agent = flow.nodes.find((item) => item?.id === edge.target)
+        if (agent?.data?.name !== 'toolAgent') return false
+        return (flow.edges || []).some((item) => item?.target === agent.id && /-input-tools-/.test(String(item.targetHandle || '')))
+    })
+
 const hasCredential = (data) => Boolean(data?.credential || data?.inputs?.[FLOWISE_CREDENTIAL_ID])
 
 const uniqueId = (name, taken) => {
@@ -143,7 +211,10 @@ export const templateWithYourKey = (flow, specs, credentials = [], { keepLocalMo
             continue
         }
         if (keepLocalModels && runsWithoutCredential(spec || data)) continue
-        const pick = modelForKeys(components, credentials)
+        const pick = modelForKeys(
+            keepLocalModels ? candidatesForSwitch(components, chatflowModelNeedsTools(flow, node.id)) : components,
+            credentials
+        )
         if (!pick) continue
         const oldId = node.id
         const newId = uniqueId(pick.component.name, taken)
@@ -243,7 +314,8 @@ export const agentflowWithYourKey = (flow, specs, credentials = []) => {
             if (runsWithoutCredential(component)) continue
             // Built-in tools need the template's provider; leave its model and config for key selection on the card.
             if (key === 'agentModel' && hasBuiltInTools(inputs, component.name)) continue
-            const pick = modelForKeys([...byName.values()], credentials)
+            const needsTools = key === 'agentModel' && hasItems(inputs.agentTools)
+            const pick = modelForKeys(candidatesForSwitch([...byName.values()], needsTools), credentials)
             if (!pick) continue
             const name = pick.component.name
             const data = normalizeNodeData(

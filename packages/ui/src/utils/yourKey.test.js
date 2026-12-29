@@ -463,3 +463,93 @@ describe('template copies with your key', () => {
         expect(note).toBe('')
     })
 })
+
+describe('template copies switch only to fully configured chat models', () => {
+    const root = path.join(__dirname, '../../../..')
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, 'packages/components/dist/nodes-manifest.json'), 'utf8'))
+    const catalog = Object.values(manifest.nodes)
+        .map((entry) => entry.node?.descriptor)
+        .filter((descriptor) => descriptor?.category === 'Chat Models')
+    const labelOf = new Map(catalog.map((descriptor) => [descriptor.label, descriptor.name]))
+
+    const modelRows = (flow) => {
+        const rows = []
+        for (const node of flow.nodes || []) {
+            const data = node.data || {}
+            const inputs = data.inputs || {}
+            if (data.category === 'Chat Models') rows.push({ component: data.name, inputs })
+            for (const key of Object.keys(inputs)) {
+                if (key.endsWith('Model') && typeof inputs[key] === 'string' && catalog.some((item) => item.name === inputs[key])) {
+                    rows.push({ component: inputs[key], inputs: inputs[key + 'Config'] || {} })
+                }
+            }
+        }
+        return rows
+    }
+    const emptyRequired = (component, inputs) => {
+        const descriptor = catalog.find((item) => item.name === component)
+        const params = Array.isArray(descriptor?.inputs) ? descriptor.inputs : descriptor?.inputParams || []
+        return params
+            .filter((param) => param?.name && param.type !== 'credential' && !param.optional && !param.hidden && !param.show && !param.hide)
+            .filter((param) => {
+                const value = inputs[param.name]
+                return value === undefined || value === null || (typeof value === 'string' && value.trim() === '')
+            })
+            .map((param) => param.name)
+    }
+
+    it('never leaves a required input empty after a switch, and never announces a switch that did not happen', () => {
+        const credentialTypes = new Map()
+        for (const descriptor of catalog) {
+            for (const name of descriptor.credential?.credentialNames || []) {
+                if (!credentialTypes.has(name)) credentialTypes.set(name, descriptor.name)
+            }
+        }
+        expect(credentialTypes.size).toBeGreaterThan(10)
+        let switches = 0
+        for (const [folder, type] of [
+            ['chatflows', 'Chatflow'],
+            ['agentflowsv2', 'AgentflowV2']
+        ]) {
+            const dir = path.join(root, 'packages/server/marketplaces', folder)
+            for (const file of fs.readdirSync(dir).filter((name) => name.endsWith('.json'))) {
+                const shipped = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'))
+                const before = modelRows(shipped).map((row) => row.component)
+                for (const credentialName of credentialTypes.keys()) {
+                    const key = { id: 'key-' + credentialName, name: credentialName, credentialName }
+                    const { flow, note } = templateForUse(structuredClone(shipped), type, catalog, [key])
+                    const after = modelRows(flow)
+                    const where = { file: folder + '/' + file, credentialName }
+                    const empty = after.flatMap((row) => emptyRequired(row.component, row.inputs).map((name) => row.component + '.' + name))
+                    expect({ ...where, empty }).toEqual({ ...where, empty: [] })
+                    const switched = JSON.stringify(before.slice().sort()) !== JSON.stringify(after.map((row) => row.component).sort())
+                    if (switched) switches += 1
+                    const claim =
+                        /^This template now uses (.+?)(?: \((.+?)\))? instead of (.+?), (?:with your key|pick your key on the card)\./.exec(
+                            note
+                        )
+                    if (claim) {
+                        const to = labelOf.get(claim[1]) || claim[1]
+                        expect({ ...where, claimed: to, present: after.some((row) => row.component === to) }).toEqual({
+                            ...where,
+                            claimed: to,
+                            present: true
+                        })
+                        expect({ ...where, switched }).toEqual({ ...where, switched: true })
+                    }
+                }
+            }
+        }
+        expect(switches).toBeGreaterThan(0)
+    })
+
+    it('does not switch a Tool Agent model to a provider that cannot call tools', () => {
+        const shipped = JSON.parse(fs.readFileSync(path.join(root, 'packages/server/marketplaces/chatflows/Tool Agent.json'), 'utf8'))
+        for (const credentialName of ['cloudflareApi', 'perplexityApi', 'AlibabaApi', 'baiduQianfanApi', 'huggingFaceApi']) {
+            const key = { id: 'key-' + credentialName, name: credentialName, credentialName }
+            const { flow, note } = templateForUse(structuredClone(shipped), 'Chatflow', catalog, [key])
+            expect(modelRows(flow).map((row) => row.component)).toEqual(['chatOpenAI'])
+            expect(note).not.toContain('instead of ChatOpenAI')
+        }
+    })
+})
