@@ -627,7 +627,8 @@ export default function VisualStudio(props) {
         if (!busy) focusSlot(next)
     }
     function prepareSlot(next, { replacePrompt = false } = {}) {
-        ask(next.replace ? '' : replacePrompt ? next.question || '' : question || next.question || '')
+        const untouchedSuggestion = Boolean(slot?.question && question === slot.question)
+        ask(next.replace ? '' : replacePrompt || !question || untouchedSuggestion ? next.question || '' : question)
         fail('')
         recover(null)
         notify('')
@@ -1421,6 +1422,7 @@ export default function VisualStudio(props) {
                         aria-label='Back to Dashflows'
                         title='Back to Dashflows'
                         to={record || published ? '/dashflows?dashboards=1' : '/workspace/grasp'}
+                        reloadWhenPathnameDiffersFrom={record ? url(record.id) : undefined}
                         onClick={confirmExit}
                     >
                         <IconArrowLeft size={19} />
