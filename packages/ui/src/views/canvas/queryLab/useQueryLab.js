@@ -59,6 +59,7 @@ export default function useQueryLab({
     const [draftBindings, setDraftBindings] = useState({})
     const [checkpointBindings, setCheckpointBindings] = useState({})
     const [appliedNeedsSave, setAppliedNeedsSave] = useState(false)
+    const [saveRevision, setSaveRevision] = useState(0)
     const [editorRevision, setEditorRevision] = useState(1)
 
     // Server catalog & relation detail caches keyed by nodeId:credentialId
@@ -611,15 +612,18 @@ export default function useQueryLab({
     )
     const lastStoredBindingsKeyRef = useRef(storedBindingsKey)
     const selfAppliedBindingsKeyRef = useRef(null)
-    const clearApplied = useCallback(() => {
+    const resetBindings = useCallback(() => {
         previewAbortRef.current?.abort()
         setDraftBindings({})
         setCheckpointBindings({})
-        setAppliedNeedsSave(false)
         setServerPlan(null)
         setSyncPreviewMeta(null)
         setPreviewError(null)
     }, [])
+    const clearApplied = useCallback(() => {
+        resetBindings()
+        setAppliedNeedsSave(false)
+    }, [resetBindings])
     useEffect(() => {
         if (lastStoredBindingsKeyRef.current === storedBindingsKey) return
         lastStoredBindingsKeyRef.current = storedBindingsKey
@@ -627,8 +631,9 @@ export default function useQueryLab({
             selfAppliedBindingsKeyRef.current = null
             return
         }
-        clearApplied()
-    }, [storedBindingsKey, clearApplied])
+        // Rebase selections after Canvas edits without acknowledging a save of prior applies.
+        resetBindings()
+    }, [storedBindingsKey, resetBindings])
 
     const localPlan = useMemo(
         () => buildLocalScopePlan(nodes, edges, draftBindings, `rev-${editorRevision}`),
@@ -794,15 +799,16 @@ export default function useQueryLab({
 
     const markSaved = useCallback(() => {
         setAppliedNeedsSave(false)
+        setSaveRevision((revision) => revision + 1)
     }, [])
 
     // A successful shared Canvas/header save persists applied mappings too; clear the unsaved-mapping warning.
     const wasDirtyRef = useRef(isDirty)
     useEffect(() => {
         // Clear on the dirty -> clean transition itself; the save acknowledgement can land while the queue is still busy.
-        if (wasDirtyRef.current && !isDirty) setAppliedNeedsSave(false)
+        if (wasDirtyRef.current && !isDirty) markSaved()
         wasDirtyRef.current = isDirty
-    }, [isDirty])
+    }, [isDirty, markSaved])
 
     return {
         postgresNodes,
@@ -846,6 +852,7 @@ export default function useQueryLab({
         runPreviewSync,
         hasPendingSelectionEdits,
         appliedNeedsSave,
+        saveRevision,
         discardSelectionEdits,
         clearApplied,
         markAppliedCheckpoint,

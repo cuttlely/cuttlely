@@ -99,11 +99,10 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
     })
 
     useEffect(() => {
-        if (!ql.appliedNeedsSave) {
-            rollbackRef.current = null
-            rollbackCanvasRef.current = null
-        }
-    }, [ql.appliedNeedsSave])
+        // Only a save acknowledgement ends rollback history; binding resets are Canvas edits.
+        rollbackRef.current = null
+        rollbackCanvasRef.current = null
+    }, [ql.saveRevision])
 
     const handleApplyPlan = (plan) => {
         const updated = applyLocalScopePlan(nodes, edges, plan, ql.draftBindings)
@@ -448,6 +447,7 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
                 {/* Right assistant drawer (docked on lg+, collapsible Drawer on narrower viewports) */}
                 {catalogOnly ? null : !isNarrow ? (
                     <SuggestionAssistant
+                        primaryKey={nextStep.key}
                         specialist={ql.activeSpecialist}
                         postgresNode={ql.activePostgresNode}
                         llmConfig={queryLabSettings?.workspaceModel ? { workspace: true } : queryLabSettings?.llm || null}
@@ -484,6 +484,7 @@ const QueryLabWorkbench = forwardRef(function QueryLabWorkbench(
                                 </IconButton>
                             </Box>
                             <SuggestionAssistant
+                                primaryKey={nextStep.key}
                                 specialist={ql.activeSpecialist}
                                 postgresNode={ql.activePostgresNode}
                                 llmConfig={queryLabSettings?.workspaceModel ? { workspace: true } : queryLabSettings?.llm || null}

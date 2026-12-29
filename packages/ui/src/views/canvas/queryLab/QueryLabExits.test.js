@@ -537,6 +537,52 @@ describe('Query Lab narrow suggestion drawer and pending selection edits (issue 
         expect(imperative.onExit).toHaveBeenCalledTimes(1)
     })
 
+    test.each([false, true])('adding a specialist preserves rollback until Save (saved: %s)', async (saved) => {
+        const { initialNodes, props, onApplyGraphUpdate, onRestoreClean, onExit } = await beginApplied()
+        expect(JSON.parse(props.nodes[0].data.inputs.pinnedQueries)[0].testedStamp).toBeUndefined()
+        props.visible = false
+        renderWorkbench(props)
+        await flush()
+        const specialist = {
+            id: 'sp_2',
+            position: { x: 300, y: 200 },
+            data: { id: 'sp_2', name: 'harnessSpecialist', inputs: { specialistName: 'ZZ-TEST-new-specialist' } }
+        }
+        props.nodes = [...props.nodes, specialist]
+        props.editorRevision += 1
+        renderWorkbench(props)
+        await flush()
+        props.visible = true
+        renderWorkbench(props)
+        await flush()
+        expect(byId('ql-applied-needs-save')).not.toBeNull()
+        expect(props.isDirty).toBe(true)
+        if (saved) {
+            props.isDirty = false
+            renderWorkbench(props)
+            await flush()
+        }
+        const appliedNodes = props.nodes
+        await click(byId('ql-cancel'))
+        if (saved) {
+            expect(byId('ql-cancel-dialog')).toBeNull()
+            expect(props.nodes).toEqual(appliedNodes)
+            expect(props.isDirty).toBe(false)
+            expect(onApplyGraphUpdate).toHaveBeenCalledTimes(1)
+        } else {
+            expect(byId('ql-cancel-dialog').textContent).toContain('Your other Canvas edits are kept.')
+            expect(onExit).not.toHaveBeenCalled()
+            await confirmExit()
+            expect(props.nodes).toEqual([...initialNodes, specialist])
+            expect(props.edges).toEqual(edges)
+            expect(props.isDirty).toBe(true)
+            expect(onApplyGraphUpdate).toHaveBeenCalledTimes(2)
+            expect(byId('ql-applied-needs-save')).toBeNull()
+        }
+        expect(onRestoreClean).not.toHaveBeenCalled()
+        expect(onExit).toHaveBeenCalledTimes(1)
+    })
+
     describe.each([
         ['Apply changes', false],
         ['the leave dialog apply', true]

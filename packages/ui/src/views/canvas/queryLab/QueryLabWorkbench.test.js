@@ -461,6 +461,10 @@ describe('QueryLabModeSwitch & QueryLabWorkbench UI', () => {
         const { nodes, edges } = makeNodesAndEdges()
         const onApplyGraphUpdate = jest.fn()
         const onSaveHarness = jest.fn(() => Promise.resolve())
+        const expectPrimary = (id) => {
+            expect(container.querySelectorAll('.MuiButton-contained')).toHaveLength(1)
+            expect(byTestId(container, id).classList.contains('MuiButton-contained')).toBe(true)
+        }
 
         act(() => {
             root.render(
@@ -490,6 +494,7 @@ describe('QueryLabModeSwitch & QueryLabWorkbench UI', () => {
         expect(container.textContent).toContain('ZZ-TEST-summary-metrics')
         expect(container.textContent).toContain('"analytics"."mv_monthly_summary"')
         expect(container.textContent).toContain('Stored view')
+        expectPrimary('ql-suggest-question-btn')
 
         // Click materialized view row to inspect columns
         const mvRow = byTestId(container, 'ql-relation-row-"analytics"."mv_monthly_summary"')
@@ -508,6 +513,7 @@ describe('QueryLabModeSwitch & QueryLabWorkbench UI', () => {
         await flush()
         expect(queryLabApi.requestSuggestions).toHaveBeenCalled()
         expect(onApplyGraphUpdate).not.toHaveBeenCalled()
+        expectPrimary('ql-apply-proposals-review-btn')
 
         const selectSuggested = container.querySelector('[data-testid="ql-select-suggested-btn"]')
         act(() => {
@@ -518,9 +524,11 @@ describe('QueryLabModeSwitch & QueryLabWorkbench UI', () => {
             reviewBtn.click()
         })
         const confirmLocal = container.querySelector('[data-testid="ql-confirm-apply-proposals"]')
+        expectPrimary('ql-confirm-apply-proposals')
         act(() => {
             confirmLocal.click()
         })
+        expectPrimary('ql-preview-sync')
 
         // Apply stays disabled until Preview sync returns an authoritative server plan
         const applyBtn = container.querySelector('[data-testid="ql-apply-mapping-changes"]')
@@ -535,11 +543,13 @@ describe('QueryLabModeSwitch & QueryLabWorkbench UI', () => {
         await flush()
         expect(queryLabApi.previewSync).toHaveBeenCalledTimes(1)
         expect(applyBtn.disabled).toBe(false)
+        expectPrimary('ql-apply-mapping-changes')
         act(() => {
             applyBtn.click()
         })
         expect(onApplyGraphUpdate).toHaveBeenCalledTimes(1)
         expect(container.querySelector('[data-testid="ql-applied-needs-save"]')).not.toBeNull()
+        expectPrimary('ql-save-harness')
         expect(byTestId(container, 'ql-workbench-status').textContent).toMatch(/Save the harness/)
         expect(byTestId(container, 'ql-workbench-status').textContent).toMatch(/Live uses the saved tables/)
         expect(byTestId(container, 'ql-workbench-status').textContent).toMatch(/eligible PostgreSQL source after team-dataset approval/)
@@ -766,6 +776,43 @@ describe('QueryLabModeSwitch & QueryLabWorkbench UI', () => {
         expect(container.querySelectorAll('.MuiButton-contained')).toHaveLength(0)
         act(() => byTestId(container, 'ql-relation-checkbox-"analytics"."fact_orders"').querySelector('input').click())
         expectPrimary('ql-preview-sync')
+        act(() => byTestId(container, 'ql-preview-sync').click())
+        await flush()
+        await flush()
+        expectPrimary('ql-apply-mapping-changes')
+        act(() => byTestId(container, 'ql-apply-mapping-changes').click())
+        expect(onApplyGraphUpdate).toHaveBeenCalledTimes(1)
+        expectPrimary('ql-save-harness')
+    })
+
+    test('shows at most one contained action with the assistant visible and a typed question', async () => {
+        const onApplyGraphUpdate = jest.fn()
+        await renderWorkbench({
+            onApplyGraphUpdate,
+            queryLabSettings: {
+                version: 1,
+                enabled: true,
+                revision: 1,
+                llm: { provider: 'chatOpenAI', model: 'gpt-4o-mini', credentialId: 'c1', temperature: 0 }
+            }
+        })
+        expect(byTestId(container, 'ql-suggestion-assistant')).not.toBeNull()
+        const question = byTestId(container, 'ql-assistant-question')
+        act(() => {
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(question, 'What are monthly sales?')
+            question.dispatchEvent(new Event('input', { bubbles: true }))
+        })
+        const suggest = byTestId(container, 'ql-suggest-question-btn')
+        expect(suggest.disabled).toBe(false)
+        const expectPrimary = (id) => {
+            expect(container.querySelectorAll('.MuiButton-contained')).toHaveLength(1)
+            expect(byTestId(container, id).classList.contains('MuiButton-contained')).toBe(true)
+            expect(suggest.disabled).toBe(false)
+        }
+        expectPrimary('ql-suggest-question-btn')
+        act(() => byTestId(container, 'ql-relation-checkbox-"analytics"."fact_orders"').querySelector('input').click())
+        expectPrimary('ql-preview-sync')
+        expect(suggest.classList.contains('MuiButton-outlined')).toBe(true)
         act(() => byTestId(container, 'ql-preview-sync').click())
         await flush()
         await flush()
