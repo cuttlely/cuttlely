@@ -112,6 +112,7 @@ export const STEPS = [
             path.join(ROOT, 'scripts', 'dataset-row-metadata.test.cjs'),
             path.join(ROOT, 'scripts', 'start-local-admin.test.mjs'),
             path.join(ROOT, 'scripts', 'start-restart-loop.test.mjs'),
+            path.join(ROOT, 'scripts', 'coordinator-recovery.test.mjs'),
             path.join(ROOT, 'scripts', 'etl-delete-vectors.test.mjs'),
             path.join(ROOT, 'scripts', 'box-nested-etl.test.mjs'),
             path.join(ROOT, 'scripts', 'langflow-import.test.mjs'),

@@ -8,8 +8,17 @@ import { startApplyWhenIdle } from '../settings/applyWhenIdle'
 import { StartOutcome, finishStart } from '../settings/safeboot'
 import { logUnsupportedFlowiseUpgrade } from '../startup/flowiseUpgradeGuard'
 import { BaseCommand, startState } from './base'
+import { coordinatorRecovery, retryRecoveryStart } from '../utils/coordinatorRecovery'
+import { setCoordinatorFailureListener, storageProgress } from '../utils/appStoreSource'
 
 export default class Start extends BaseCommand {
+    private closing?: Promise<void>
+    private recovery = coordinatorRecovery({
+        log: logger,
+        busy: () => Boolean(storageProgress().activity),
+        shutdown: () => (this.closing ??= Server.shutdown(5000))
+    })
+
     async run(): Promise<void> {
         logger.info('Starting Cuttlely...')
         if (startState.ignored) logger.warn('⚙️ [server]: Server settings file ignored (CUTTLELY_IGNORE_ADMIN_SETTINGS is on).')
@@ -20,14 +29,17 @@ export default class Start extends BaseCommand {
         // A start that cannot get ready with changed settings must not run half-started, and its settings must never
         // become the last good copy. It exits before listening so the start script tries again and safe boot counts it.
         Server.setInitFailureHandler(async () => {
-            if (startState.ignored || !startState.dir) return
             let outcome: StartOutcome = 'stay'
             try {
-                outcome = finishStart(startState.dir, false)
+                if (!startState.ignored && startState.dir) outcome = finishStart(startState.dir, false)
             } catch {
                 /* keep today's behavior when the settings folder can't be read */
             }
-            if (outcome !== 'stop') return
+            if (outcome !== 'stop') {
+                const app = Server.getInstance()
+                if (app && retryRecoveryStart(app.initError, !app.AppDataSource.isInitialized)) throw app.initError
+                return
+            }
             logger.error(
                 '⚙️ [server]: Server settings: Cuttlely could not get ready with the saved settings, so it stops instead of running half-started. After two starts like this, safe boot puts back the last settings that worked.'
             )
@@ -35,6 +47,7 @@ export default class Start extends BaseCommand {
             process.exit(SETTINGS_FAILED_EXIT_CODE)
         })
         await Server.start()
+        setCoordinatorFailureListener(this.recovery.failed)
         const ready = !Server.getInstance()?.initError
         if (!startState.ignored && startState.dir && ready) {
             try {
@@ -57,6 +70,11 @@ export default class Start extends BaseCommand {
     }
 
     async catch(error: Error) {
+        if (retryRecoveryStart(error, Server.getInstance()?.AppDataSource.isInitialized === false)) {
+            logger.warn('Database unavailable during coordinator recovery. Retrying startup.')
+            await this.recovery.retryStart()
+            return this.failExit()
+        }
         if (!logUnsupportedFlowiseUpgrade(error, logger) && error.stack) logger.error(error.stack)
         await new Promise((resolve) => {
             setTimeout(resolve, 1000)
@@ -65,9 +83,10 @@ export default class Start extends BaseCommand {
     }
 
     async stopProcess() {
+        this.recovery.cancel()
         try {
             logger.info(`Shutting down Cuttlely...`)
-            await Server.shutdown()
+            await (this.closing ??= Server.shutdown())
         } catch (error) {
             logger.error('There was an error shutting down Cuttlely...', error)
             await this.failExit()

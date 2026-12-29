@@ -5,28 +5,32 @@ import { QueueManager } from '../queue/QueueManager'
 import { BaseCommand } from './base'
 import { getDataSource } from '../DataSource'
 import { applicationFileStorage } from '../utils'
-import { registerAppStoreSource, closeSideStores } from '../utils/appStoreSource'
+import { registerAppStoreSource, closeSideStores, setCoordinatorFailureListener, storageCoordinatorFailure } from '../utils/appStoreSource'
 import { registerAppCredentialSource } from '../utils/credentialSource'
 import { logUnsupportedFlowiseUpgrade, runSupportedMigrations } from '../startup/flowiseUpgradeGuard'
 import { Telemetry } from '../utils/telemetry'
 import { NodesPool } from '../NodesPool'
 import { CachePool } from '../CachePool'
-import { QueueEvents, QueueEventsListener } from 'bullmq'
+import { Worker as QueueWorker, QueueEvents, QueueEventsListener } from 'bullmq'
 import { AbortControllerPool } from '../AbortControllerPool'
 import { UsageCacheManager } from '../UsageCacheManager'
 import { ossIdentity } from '../identity/ossPlatform'
 import { registerCuttlelyTraces, shutdownCuttlelyTraces } from '../metrics/tracing'
 import { installHttpLocalhostReader } from '../settings/httpLocalhost'
 import { verifyInstallationKey } from '../settings/keyGuard'
+import { coordinatorRecovery, retryRecoveryStart } from '../utils/coordinatorRecovery'
 
 interface CustomListener extends QueueEventsListener {
     abort: (args: { id: string }, id: string) => void
 }
 
 export default class Worker extends BaseCommand {
-    predictionWorkerId: string
-    upsertionWorkerId: string
-    scheduleWorkerId: string
+    private consumers: QueueWorker[] = []
+    private closing?: Promise<void>
+    private recovery = coordinatorRecovery({
+        log: logger,
+        shutdown: () => this.close()
+    })
 
     async run(): Promise<void> {
         logger.info('Starting Cuttlely Worker...')
@@ -36,6 +40,13 @@ export default class Worker extends BaseCommand {
         const { appDataSource, telemetry, componentNodes, cachePool, abortControllerPool, usageCacheManager, identityManager } =
             await this.prepareData()
 
+        setCoordinatorFailureListener((failure) => {
+            abortControllerPool.pauseForStorage(true)
+            // Stop fetching from all queues immediately, even if the database stays offline.
+            for (const consumer of this.consumers) void consumer.pause(true).catch(() => consumer.close(true))
+            void this.recovery.failed(failure)
+        })
+        if (storageCoordinatorFailure()) return
         const queueManager = QueueManager.getInstance()
         queueManager.setupAllQueues({
             componentNodes,
@@ -50,8 +61,8 @@ export default class Worker extends BaseCommand {
         /** Prediction */
         const predictionQueue = queueManager.getQueue('prediction')
         const predictionWorker = predictionQueue.createWorker()
-        this.predictionWorkerId = predictionWorker.id
-        logger.info(`Prediction Worker ${this.predictionWorkerId} created`)
+        this.consumers.push(predictionWorker)
+        logger.info(`Prediction Worker ${predictionWorker.id} created`)
 
         const predictionQueueName = predictionQueue.getQueueName()
         const queueEvents = new QueueEvents(predictionQueueName, { connection: queueManager.getConnection() })
@@ -63,14 +74,14 @@ export default class Worker extends BaseCommand {
         /** Upsertion */
         const upsertionQueue = queueManager.getQueue('upsert')
         const upsertionWorker = upsertionQueue.createWorker()
-        this.upsertionWorkerId = upsertionWorker.id
-        logger.info(`Upsertion Worker ${this.upsertionWorkerId} created`)
+        this.consumers.push(upsertionWorker)
+        logger.info(`Upsertion Worker ${upsertionWorker.id} created`)
 
         /** Schedule */
         const scheduleQueue = queueManager.getQueue('schedule')
         const scheduleWorker = scheduleQueue.createWorker()
-        this.scheduleWorkerId = scheduleWorker.id
-        logger.info(`Schedule Worker ${this.scheduleWorkerId} created`)
+        this.consumers.push(scheduleWorker)
+        logger.info(`Schedule Worker ${scheduleWorker.id} created`)
 
         // Keep the process running
         process.stdin.resume()
@@ -118,6 +129,11 @@ export default class Worker extends BaseCommand {
     }
 
     async catch(error: Error) {
+        if (retryRecoveryStart(error, !getDataSource().isInitialized)) {
+            logger.warn('Worker database unavailable during coordinator recovery. Retrying startup.')
+            await this.recovery.retryStart()
+            return this.failExit()
+        }
         if (!logUnsupportedFlowiseUpgrade(error, logger) && error.stack) logger.error(error.stack)
         await new Promise((resolve) => {
             setTimeout(resolve, 1000)
@@ -125,27 +141,24 @@ export default class Worker extends BaseCommand {
         await this.failExit()
     }
 
-    async stopProcess() {
-        try {
-            const queueManager = QueueManager.getInstance()
-            const predictionWorker = queueManager.getQueue('prediction').getWorker()
-            logger.info(`Shutting down Cuttlely Prediction Worker ${this.predictionWorkerId}...`)
-            await predictionWorker.close()
+    private close() {
+        return (this.closing ??= this.closeWorkers())
+    }
 
-            const upsertWorker = queueManager.getQueue('upsert').getWorker()
-            logger.info(`Shutting down Cuttlely Upsertion Worker ${this.upsertionWorkerId}...`)
-            await upsertWorker.close()
-
-            const scheduleWorker = queueManager.getQueue('schedule').getWorker()
-            logger.info(`Shutting down Cuttlely Schedule Worker ${this.scheduleWorkerId}...`)
-            await scheduleWorker.close()
-        } catch (error) {
-            logger.error('There was an error shutting down Cuttlely Worker...', error)
-            await this.failExit()
-        }
-
+    private async closeWorkers() {
+        await Promise.all(this.consumers.map((worker) => worker.close()))
         await closeSideStores()
         await shutdownCuttlelyTraces()
+    }
+
+    async stopProcess() {
+        this.recovery.cancel()
+        try {
+            await this.close()
+        } catch (error) {
+            logger.error('There was an error shutting down Cuttlely Worker...', error)
+            return this.failExit()
+        }
         await this.gracefullyExit()
     }
 }

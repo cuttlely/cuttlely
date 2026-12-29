@@ -65,6 +65,7 @@ export async function startStorageUpgrade({
     blobTarget = 'postgres',
     versionHistory,
     onJobsStopped = () => {},
+    onFailure = () => {},
     newPostgresApplication = false,
     heartbeatIntervalMs = 5 * 60 * 1000,
     heartbeatTimeoutMs = 10 * 1000
@@ -130,7 +131,11 @@ export async function startStorageUpgrade({
     }
     let activity = null
     let waitingFor = []
+    function requireMembership() {
+        if (failure) throw Object.assign(new Error(failure.message), { code: failure.code })
+    }
     function stage(message) {
+        requireMembership()
         activity = { ...activity, message }
     }
     let memberLost = false
@@ -147,10 +152,11 @@ export async function startStorageUpgrade({
         clearTimeout(heartbeatTimer)
         heartbeatTimer = null
         maintenance(true)
+        onFailure(failure)
         log.error?.(`${code}: ${message}${diagnostics ? ` ${JSON.stringify(diagnostics)}` : ''}`)
     }
     function connectionLost(error) {
-        if (memberLost) return
+        if (memberLost || closing) return
         memberLost = true
         const now = performance.now()
         const observed = member.diagnostics?.(error)
@@ -167,7 +173,7 @@ export async function startStorageUpgrade({
         }
         fail(
             'coordinator_connection_lost',
-            'The storage coordinator lost its PostgreSQL connection. Restart Cuttlely to restore service.',
+            'The storage coordinator lost its PostgreSQL connection. Storage is unavailable until restart.',
             diagnostics
         )
         cancelHeartbeat?.(error || new Error('The reserved PostgreSQL session ended.'))
@@ -648,6 +654,7 @@ export async function startStorageUpgrade({
                     const old = await rolledBackDashSchema((sql) => tx.query(sql))
                     if (old) await tx.query('ALTER SCHEMA cuttlely_dashflows RENAME TO cuttlely_retired_' + old)
                     await tx.query(`UPDATE ${control} SET state=$1 WHERE id=1`, [JSON.stringify(next)])
+                    requireMembership()
                 })
                 state = next
             }
@@ -807,8 +814,10 @@ export async function startStorageUpgrade({
                             refuse('An owned PostgreSQL schema changed identity. Inspect it before rollback.')
                         await tx.query('ALTER SCHEMA ' + row.name + ' RENAME TO cuttlely_retired_' + row.oid)
                     }
+                    requireMembership()
                     await tx.query('DELETE FROM cuttlely_storage.owned_schema')
                     await tx.query(`UPDATE ${control} SET state=$1 WHERE id=1`, [JSON.stringify(next)])
+                    requireMembership()
                 })
                 state = next
                 log.info('Restored pre-upgrade SQLite side stores. Later PostgreSQL writes remain in PostgreSQL.')

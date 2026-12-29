@@ -1,4 +1,12 @@
-import { changeSideStores, closeSideStores, makeAppStoreSource, registerAppStoreSource, sideStoreAdmission } from './appStoreSource'
+import {
+    changeSideStores,
+    closeSideStores,
+    makeAppStoreSource,
+    registerAppStoreSource,
+    sideStoreAdmission,
+    setCoordinatorFailureListener
+} from './appStoreSource'
+import { isDraining, setStorageJobsStopped } from '../settings/runs'
 import { EventEmitter } from 'events'
 
 function fakeDataSource(fail = false) {
@@ -214,4 +222,27 @@ it('discards a timed-out reserved session once and refuses any later query', asy
     expect(release).toHaveBeenCalledWith(timeout)
     await expect(session.execute('SELECT 1')).rejects.toThrow(/closed/)
     expect(client.query).not.toHaveBeenCalled()
+})
+
+it('fences jobs immediately and delivers a loss that occurred before command startup finished', async () => {
+    process.env.DATABASE_TYPE = 'postgres'
+    const { dataSource } = fakeDataSource()
+    const pausePredictions = jest.fn()
+    const listener = jest.fn()
+    const failure = { code: 'coordinator_connection_lost', message: 'lost' }
+    const startStorageUpgrade = async ({ onFailure }: any) => {
+        onFailure(failure)
+        return { failure: () => failure, close: jest.fn() }
+    }
+    try {
+        await registerAppStoreSource(dataSource, console, async () => ({ startStorageUpgrade }), { pausePredictions })
+        expect(isDraining()).toBe(true)
+        expect(pausePredictions).toHaveBeenCalledWith(true)
+        setCoordinatorFailureListener(listener)
+        expect(listener).toHaveBeenCalledWith(failure)
+    } finally {
+        setCoordinatorFailureListener(undefined)
+        await closeSideStores()
+        setStorageJobsStopped(false)
+    }
 })

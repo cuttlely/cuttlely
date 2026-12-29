@@ -163,7 +163,13 @@ export async function registerAppStoreSource<FileStore = unknown>(
                 source,
                 log,
                 ...options,
+                onFailure: (failure: CoordinatorFailure) => {
+                    setStorageJobsStopped(true)
+                    options.pausePredictions?.(true)
+                    failureListener?.(failure)
+                },
                 onJobsStopped: (stopped: boolean) => {
+                    if (coordinator?.failure()) return
                     setStorageJobsStopped(stopped)
                     options.pausePredictions?.(stopped)
                 },
@@ -207,6 +213,14 @@ type Coordinator = {
 }
 let coordinator: Coordinator | undefined
 let admitted = 0
+let failureListener: ((failure: CoordinatorFailure) => void) | undefined
+
+export function setCoordinatorFailureListener(listener?: typeof failureListener) {
+    failureListener = listener
+    // The reserved session can disappear while the rest of the application is still starting.
+    const failure = coordinator?.failure()
+    if (failure) listener?.(failure)
+}
 
 export const storageCoordinatorFailure = () => coordinator?.failure()
 

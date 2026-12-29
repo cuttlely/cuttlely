@@ -186,7 +186,7 @@ Capacity depends on the number of API processes, worker processes, worker slots 
 
 ## Agent runtime recovery
 
-Use `/api/v1/ping/live` for liveness and `/api/v1/ping` for readiness. Restore database access and restart the service if it cannot reacquire its storage coordinator after losing the connection. If a required specialist fails, check its saved model, credentials and grants, then repeat a signed canary. See [rollback](../reference/kraken-native-runtime.md#rollback) for an upgrade failure and [Docker health checks](./docker.md#health-checks) for probe configuration.
+Use `/api/v1/ping/live` for liveness and `/api/v1/ping` for readiness. Restore database access and wait for [automatic coordinator replacement](./postgres-side-stores.md#coordinator-connection-health). Check storage status for any upgrade or rollback that needs to be resumed. If a required specialist fails, check its saved model, credentials and grants, then repeat a signed canary. See [rollback](../reference/kraken-native-runtime.md#rollback) for an upgrade failure and [Docker health checks](./docker.md#health-checks) for probe configuration.
 
 ## Analyst storage
 

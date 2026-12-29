@@ -51,7 +51,7 @@ function serviceConfig(database) {
     }
 }
 
-export async function createTestDatabase() {
+export async function createTestDatabase({ maxConnections = 6 } = {}) {
     const { Client } = require('pg')
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'etl-postgres-'))
     let dropDatabase
@@ -117,7 +117,7 @@ export async function createTestDatabase() {
                 '-l',
                 path.join(root, 'postgres.log'),
                 '-o',
-                `-h 127.0.0.1 -p ${port} -k ${socket} -c max_connections=6 -c shared_buffers=16MB -c fsync=off -c full_page_writes=off`,
+                `-h 127.0.0.1 -p ${port} -k ${socket} -c max_connections=${maxConnections} -c shared_buffers=16MB -c fsync=off -c full_page_writes=off`,
                 'start'
             ])
             connection = {

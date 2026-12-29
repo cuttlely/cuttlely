@@ -103,7 +103,7 @@ Use public `GET /api/v1/ping/live` for service liveness and `GET /api/v1/ping` f
 -   **Docker Compose:** run `docker compose exec cuttlely curl -fsS http://127.0.0.1:43117/api/v1/ping/live`.
 -   **Plain Docker:** use `--restart unless-stopped` and a stop timeout that allows for draining.
 
-The image and Compose probes use a 15-second interval, a 5-second timeout, 20 retries and a 300-second start period. If a database or storage coordinator cannot reconnect, fix connectivity and restart the service, then check readiness.
+The image and Compose probes use a 15-second interval, a 5-second timeout, 20 retries and a 300-second start period. The Native launcher replaces the server automatically after [coordinator loss](./postgres-side-stores.md#coordinator-connection-health) once PostgreSQL answers again. Restore connectivity and check readiness and storage status. The queue container's separate `/healthz` endpoint does not verify worker membership. Check the worker logs too.
 
 `docker compose up -d` reuses the image you already have. `docker compose down` keeps the volume. `docker compose down -v` deletes it.
 

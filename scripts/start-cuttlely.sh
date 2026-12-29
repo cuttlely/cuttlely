@@ -24,8 +24,10 @@ if [[ -z "${CUTTLELY_START_INNER:-}" ]]; then
     trap forward_stop TERM INT
     # Only the first inner copy is the container's first boot. Every later copy is a restart in place, where
     # /api/v1/ping/live answers as soon as the server listens and the profile recompile gates readiness only.
-    unset CUTTLELY_STACK_RESTARTED
+    unset CUTTLELY_STACK_RESTARTED CUTTLELY_COORDINATOR_RECOVERY
     while true; do
+        if [[ "$stopping" -eq 1 ]]; then exit 0; fi
+        started="$SECONDS"
         if [[ "$recovery_restart" -eq 1 ]]; then
             # Reuse the boot gate's existing background-compile cap on recovery only.
             # Keep this outage below Render's sustained-failure window as well as Docker's probe budget.
@@ -48,7 +50,25 @@ if [[ -z "${CUTTLELY_START_INNER:-}" ]]; then
         # 76: the server could not get ready with changed server settings. Start it again so safe boot can count the
         # failed start; after two, it puts back the last settings that worked. It never loops: with the settings that
         # last worked, the server does not exit with 76.
-        if [[ "$stopping" -eq 1 || ( "$status" -ne 75 && "$status" -ne 76 ) ]]; then
+        if [[ "$stopping" -eq 1 ]]; then exit "$status"; fi
+        if [[ "$status" -eq 77 ]]; then
+            # Only this outer process replaces the stack, after the inner copy has reaped its workers.
+            attempt="${CUTTLELY_COORDINATOR_RECOVERY:-0}"
+            if (( SECONDS - started >= 600 )); then attempt=0; fi
+            if (( attempt < 6 )); then attempt=$((attempt + 1)); fi
+            export CUTTLELY_COORDINATOR_RECOVERY="$attempt"
+            delay=$((1 << attempt))
+            if (( delay > 60 )); then delay=60; fi
+            echo "Restarting Cuttlely after coordinator loss in ${delay}s (attempt ${attempt})."
+            for ((tick=0; tick<delay*5; tick++)); do
+                if [[ "$stopping" -eq 1 ]]; then exit 0; fi
+                sleep 0.2
+            done
+            recovery_restart=0
+            continue
+        fi
+        unset CUTTLELY_COORDINATOR_RECOVERY
+        if [[ "$status" -ne 75 && "$status" -ne 76 ]]; then
             exit "$status"
         fi
         recovery_restart=0
@@ -92,8 +112,10 @@ if [[ -f "$SETTINGS_ENV_CLI" ]]; then
     exec {settings_fd}<&-
     if wait "$settings_pid"; then
         :
-    elif [[ "$?" -eq 3 || -n "${CUTTLELY_SERVER_SETTINGS_POSTGRES_URL:-}" ]]; then
-        exit 1
+    else
+        status=$?
+        if [[ -n "${CUTTLELY_COORDINATOR_RECOVERY:-}" ]]; then exit 77; fi
+        if [[ "$status" -eq 3 || -n "${CUTTLELY_SERVER_SETTINGS_POSTGRES_URL:-}" ]]; then exit 1; fi
     fi
 fi
 

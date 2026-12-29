@@ -51,7 +51,15 @@ An existing separate server-settings database still needs its original `CUTTLELY
 
 The storage coordinator holds one PostgreSQL session for its membership lock. It sends a lightweight SQL heartbeat on that same reserved connection every five minutes, skipping while a storage query uses the connection. Storage queries arriving during a heartbeat wait for it to finish. Each heartbeat has a ten-second limit; a timed-out heartbeat discards its session so queries cannot accumulate behind it. Storage copying on other connections can continue while the reserved session is kept active.
 
-Losing the coordinator session still blocks ordinary API traffic and makes health probes fail, even when other pooled database connections work. Cuttlely does not reconnect automatically; restore database connectivity and restart Cuttlely to reacquire its lock and verify storage state. Failure logs include only a sanitized driver error code, connection age, time since the last successful coordinator query and the backend PID when available. They exclude connection strings, credentials, query parameters and driver error details.
+When the session dies, Cuttlely blocks ordinary API traffic and new jobs. Both `GET /api/v1/ping` and `GET /api/v1/ping/live` return 503 even if other connections still work. Check `GET /api/v1/ping/storage-upgrade` for `coordinator_connection_lost`. The failure log includes the driver code, connection age, time since the last successful query and backend PID when available.
+
+Restore PostgreSQL connectivity and leave the launcher running. The failed process gives active storage work up to 30 seconds to unwind. It tests the application database with `SELECT 1` after 1, 2, 4 and then progressively longer intervals up to 30 seconds. Each probe has a three-second deadline. A successful probe triggers replacement. The old process stays fenced and has up to five seconds to drain, so open streams can end early.
+
+-   The Native launcher, including Docker, handles exit 77 after stopping its workers. Repeated replacements wait 2, 4, 8 and up to 60 seconds. A run lasting ten minutes resets the delay. SIGTERM or SIGINT cancels recovery.
+-   Direct `run start` and BullMQ `run worker` use Node 24's experimental `process.execve` with the original launch environment and the same PID. They use the same replacement delays. If this operation is unavailable or fails, restart manually. The external harness worker uses its own supervisor.
+-   Only a fresh process can reacquire the membership lock and verify the control record, required tables, file storage and local files. If startup refuses storage, check the reported mismatch or competing upgrade before restarting. A storage activation failure still needs operator intervention.
+
+Wait for readiness to return 200 and check storage status before sending work. During `copying`, `retiring` or `restoring`, ordinary requests still report `store_moving`. Resume the interrupted upgrade or rollback in Server Settings using the original volume. A standalone **Stop all jobs** pause lasts only until restart. Check it again before maintenance.
 
 ## Move an existing SQLite application before its host is replaced
 

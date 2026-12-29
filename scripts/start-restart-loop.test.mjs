@@ -123,3 +123,35 @@ cleanup
     assert.equal(result.status, 0, result.stderr)
     assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split('\n'), ['server drained', 'hermes stopped'])
 })
+
+test('77 backs off across replacements and a settings restart resets the count', () => {
+    const root = fakeRoot(`
+echo "attempt=\${CUTTLELY_COORDINATOR_RECOVERY:-0}"
+if [ -f "$ROOT_COUNT" ]; then exit 0; fi
+if [ "\${CUTTLELY_COORDINATOR_RECOVERY:-0}" -lt 2 ]; then exit 77; fi
+touch "$ROOT_COUNT"
+exit 75
+`)
+    const result = spawnSync('bash', ['-c', 'sleep() { :; }\n' + outer(root)], {
+        env: { PATH: process.env.PATH, ROOT_COUNT: path.join(root, 'count') },
+        timeout: 5000,
+        encoding: 'utf8'
+    })
+    assert.equal(result.status, 0)
+    assert.deepEqual(result.stdout.match(/attempt=\d/g), ['attempt=0', 'attempt=1', 'attempt=2', 'attempt=0'])
+    assert.match(result.stdout, /coordinator.*in 2s/)
+    assert.match(result.stdout, /coordinator.*in 4s/)
+})
+
+test('stop during coordinator backoff never starts another copy', async () => {
+    const root = fakeRoot('echo boot; exit 77')
+    const child = spawn('bash', ['-c', outer(root)], { env: { PATH: process.env.PATH } })
+    let out = ''
+    child.stdout.on('data', (chunk) => {
+        out += chunk
+        if (out.includes('coordinator')) child.kill('SIGTERM')
+    })
+    const code = await new Promise((resolve) => child.on('exit', resolve))
+    assert.equal(code, 0)
+    assert.equal(out.match(/boot/g)?.length, 1)
+})

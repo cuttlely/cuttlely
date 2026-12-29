@@ -4,6 +4,7 @@ export const RESTART_EXIT_CODE = 75
 // A start that could not get ready with changed server settings exits with this code, so the start script starts it
 // again and safe boot can count it (after two, the last settings that worked come back).
 export const SETTINGS_FAILED_EXIT_CODE = 76
+export const COORDINATOR_RECOVERY_EXIT_CODE = 77
 export const SUPERVISED_VAR = 'CUTTLELY_SUPERVISED'
 
 type Env = Record<string, string | undefined>
@@ -24,6 +25,12 @@ export function restartInPlaceReady(env: Env = process.env): boolean {
 /** The start command registers how to stop cleanly and exit with RESTART_EXIT_CODE. */
 export function setRestartHandler(next: Handler | null): void {
     handler = next
+}
+
+export function claimCoordinatorRestart(): boolean {
+    if (requested) return false
+    requested = true
+    return true
 }
 
 export function restartRequested(): boolean {

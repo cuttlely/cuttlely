@@ -57,7 +57,7 @@ export function backLine(where: string): string {
     return `🗄️ [server]: The database answers again (${where}). Cuttlely is ready.`
 }
 
-function withTimeout(work: Promise<void>, ms: number): Promise<void> {
+export function withTimeout(work: Promise<void>, ms: number): Promise<void> {
     return new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(Object.assign(new Error('timed out'), { code: 'ETIMEDOUT' })), ms)
         timer.unref?.()

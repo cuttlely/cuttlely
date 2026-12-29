@@ -1,6 +1,22 @@
 #!/usr/bin/env node
 
+async function run() {
+    // Command discovery turns a settings import failure into "command not found". Check the
+    // durable settings first on replacement so a second outage can follow the same backoff.
+    if (process.env.CUTTLELY_COORDINATOR_RECOVERY && ['start', 'worker'].includes(process.argv[2])) {
+        const { coordinatorRecovery, retryRecoveryStart } = require('../dist/utils/coordinatorRecovery')
+        try {
+            require('../dist/settings/bootstrap')
+        } catch (error) {
+            if (!retryRecoveryStart(error)) throw error
+            console.warn('Database unavailable while loading settings during coordinator recovery.')
+            await coordinatorRecovery({ log: console }).retryStart()
+            process.exit(1)
+        }
+    }
+    return require('@oclif/core').run()
+}
+
 if (!require('./ensure-sqlite.cjs').ensureSqliteFlag()) {
-    const oclif = require('@oclif/core')
-    oclif.run().then(require('@oclif/core/flush')).catch(require('@oclif/core/handle'))
+    run().then(require('@oclif/core/flush')).catch(require('@oclif/core/handle'))
 }

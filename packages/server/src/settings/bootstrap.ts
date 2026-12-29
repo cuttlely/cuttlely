@@ -1,3 +1,4 @@
+import '../utils/launchEnvironment'
 // Imported first by every server command (commands/base.ts), so the admin settings file is in the environment
 // before any module reads it. packages/server/.env is loaded here first and counts as host-set.
 import './loadServerEnv'
