@@ -111,6 +111,26 @@ test(
             CUTTLELY_HARNESS_OFFLINE_MODEL: 'scripted'
         }
         for (const folder of [env.CUTTLELY_DATA_DIR, env.LOG_PATH, env.DATABASE_PATH]) fs.mkdirSync(folder)
+        // Exercise the production backoff sequence in CI with shorter sleeps. A requested
+        // wall-clock outage uses the unmodified launcher and the full production intervals.
+        const duration = Number(process.env.CUTTLELY_TEST_OUTAGE_MS || 0)
+        if (!duration) {
+            const preload = path.join(dir, 'short-probes.cjs')
+            const recovery = path.join(root, 'packages/server/dist/utils/coordinatorRecovery.js')
+            fs.writeFileSync(
+                preload,
+                `
+                if (process.argv[2] === 'start' && process.env.CUTTLELY_SUPERVISED) {
+                    const module = require(${JSON.stringify(recovery)})
+                    const create = module.coordinatorRecovery
+                    module.coordinatorRecovery = options => create({
+                        ...options, wait: ms => require('node:timers/promises').setTimeout(Math.min(500, ms))
+                    })
+                }
+            `
+            )
+            env.NODE_OPTIONS = '--require=' + JSON.stringify(preload)
+        }
         const read = async (url) => {
             try {
                 const res = await fetch('http://' + host + ':' + port + '/api/v1/' + url, { signal: AbortSignal.timeout(4000) })
@@ -170,7 +190,11 @@ test(
             return pid
         }
         await start()
-        await admin.query('CREATE TABLE recovery_sample(id integer PRIMARY KEY); INSERT INTO recovery_sample VALUES(42)')
+        await admin.query(`INSERT INTO cuttlely_etl.pipelines (id,name,name_key,workspace_id,created_at,updated_at)
+            VALUES ('recovery','Sample','sample','w','0','0')`)
+        const pipeline = async () => (await admin.query("SELECT * FROM cuttlely_etl.pipelines WHERE id='recovery'")).rows
+        const saved = await pipeline()
+        assert.equal(saved.length, 1)
         const original = await state()
         assert.equal(original.phase, 'postgres')
         const launcher = child.pid
@@ -181,16 +205,24 @@ test(
             if (attempt === 1) {
                 offline = true
                 for (const socket of sockets) socket.destroy()
-                const duration = Number(process.env.CUTTLELY_TEST_OUTAGE_MS || 3800)
-                const deadline = Date.now() + duration
-                while (Date.now() < deadline) {
+                const started = Date.now()
+                const probes = () => [...output.matchAll(/Coordinator recovery probe (\d+) failed after waiting (\d+)s/g)]
+                while (duration ? Date.now() - started < duration : probes().length < 7) {
+                    assert.ok(Date.now() - started < (duration || 20000), 'probe deadline exceeded')
                     assert.ok((await health()).every(([status]) => status === 503))
                     await sleep(250)
                 }
                 assert.equal(serverPid(), old)
                 assert.doesNotMatch(output, /Restarting Cuttlely after coordinator/)
-                const probes = output.match(/Coordinator recovery probe/g)?.length || 0
-                assert.ok(probes >= 1 && probes <= Math.ceil(Math.log2(duration / 1000 + 1)))
+                const attempts = probes()
+                assert.ok(attempts.length >= (duration ? (duration >= 63000 ? 6 : 1) : 7))
+                let minimumWait = 0
+                for (const [i, [, number, seconds]] of attempts.entries()) {
+                    assert.equal(Number(number), i + 1)
+                    assert.equal(Number(seconds), Math.min(30, 2 ** i))
+                    minimumWait += duration ? Number(seconds) * 1000 : 500
+                }
+                assert.ok(minimumWait <= Date.now() - started + 1000, 'probes ran faster than the capped backoff')
                 offline = false
             }
             await ready()
@@ -201,7 +233,7 @@ test(
             assert.equal(output.match(/coordinator_connection_lost: The storage coordinator/g)?.length, attempt)
             assert.ok(output.includes('in ' + 2 ** attempt + 's'))
             assert.deepEqual(await state(), original)
-            assert.deepEqual((await admin.query('SELECT * FROM recovery_sample')).rows, [{ id: 42 }])
+            assert.deepEqual(await pipeline(), saved)
         }
         await stop()
         assert.equal(output.match(/coordinator_connection_lost: The storage coordinator/g)?.length, 3)
@@ -275,12 +307,26 @@ test(
         assert.doesNotMatch(output, /Restarting Cuttlely after coordinator/)
         offline = false
         await start()
+        // An expired schedule has a deterministic side effect: one skipped trigger and deactivation.
+        // The paused replacement must leave it pending until a validated owner can handle it.
+        await admin.query(`INSERT INTO schedule_record ("triggerType","targetId","cronExpression","scheduleInputMode","workspaceId","endDate")
+            VALUES ('AGENTFLOW','recovery','* * * * * *','none','w','2000-01-01')`)
+        const triggers = async () => (await admin.query(`SELECT status FROM schedule_trigger_log WHERE "targetId"='recovery'`)).rows
         await admin.query(`UPDATE cuttlely_storage.upgrade SET state=jsonb_set(state,'{phase}','"copying"') WHERE id=1`)
         await loss()
         await until(async () => (await read('chatflows'))[1].includes('store_moving'), 'maintenance on recovery')
         assert.deepEqual(JSON.parse((await read('ping/storage-upgrade'))[1]), { paused: true })
         assert.equal((await state()).phase, 'copying')
         assert.equal((await holders()).length, 1)
+        await sleep(2200)
+        assert.deepEqual(await triggers(), [])
+        await admin.query('UPDATE cuttlely_storage.upgrade SET state=$1 WHERE id=1', [original])
+        await loss()
+        await ready()
+        await until(async () => (await triggers()).length > 0, 'pending schedule after validated recovery')
+        await sleep(1200)
+        assert.deepEqual(await triggers(), [{ status: 'SKIPPED' }])
+        assert.equal((await admin.query(`SELECT enabled FROM schedule_record WHERE "targetId"='recovery'`)).rows[0].enabled, false)
         // A durable refusal must end recovery instead of restarting indefinitely or opening the API.
         await admin.query(`UPDATE cuttlely_storage.upgrade SET state=jsonb_set(state,'{phase}','"invalid"') WHERE id=1`)
         await terminate((await holders())[0])
@@ -288,6 +334,19 @@ test(
         assert.equal(child.exitCode, 1)
         child = undefined
         assert.deepEqual(await holders(), [])
-        assert.equal(output.match(/Restarting Cuttlely after coordinator/g)?.length, 2)
+        assert.equal(output.match(/Restarting Cuttlely after coordinator/g)?.length, 3)
+        assert.deepEqual(await triggers(), [{ status: 'SKIPPED' }])
+
+        // The settings helper runs before command startup. Invalid durable settings must also stop the loop.
+        await admin.query('UPDATE cuttlely_storage.upgrade SET state=$1 WHERE id=1', [original])
+        await start()
+        await admin.query("UPDATE public.cuttlely_server_settings SET payload='invalid' WHERE name='backend-version'")
+        await loss()
+        await until(() => child.exitCode !== null, 'settings validation refusal')
+        assert.equal(child.exitCode, 1)
+        child = undefined
+        assert.equal(output.match(/Restarting Cuttlely after coordinator/g)?.length, 1)
+        assert.match(output, /Check the host connection and installation encryption key/)
+        assert.deepEqual(await holders(), [])
     }
 )

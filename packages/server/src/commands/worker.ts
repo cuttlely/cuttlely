@@ -18,7 +18,7 @@ import { ossIdentity } from '../identity/ossPlatform'
 import { registerCuttlelyTraces, shutdownCuttlelyTraces } from '../metrics/tracing'
 import { installHttpLocalhostReader } from '../settings/httpLocalhost'
 import { verifyInstallationKey } from '../settings/keyGuard'
-import { coordinatorRecovery, retryRecoveryStart } from '../utils/coordinatorRecovery'
+import { coordinatorRecovery, isRecoveryStart, recoveryRefusal, retryRecoveryStart } from '../utils/coordinatorRecovery'
 
 interface CustomListener extends QueueEventsListener {
     abort: (args: { id: string }, id: string) => void
@@ -129,9 +129,13 @@ export default class Worker extends BaseCommand {
     }
 
     async catch(error: Error) {
-        if (retryRecoveryStart(error, !getDataSource().isInitialized)) {
+        if (retryRecoveryStart(error)) {
             logger.warn('Worker database unavailable during coordinator recovery. Retrying startup.')
             await this.recovery.retryStart()
+            return this.failExit()
+        }
+        if (isRecoveryStart()) {
+            logger.error(recoveryRefusal(error))
             return this.failExit()
         }
         if (!logUnsupportedFlowiseUpgrade(error, logger) && error.stack) logger.error(error.stack)

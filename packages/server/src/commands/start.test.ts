@@ -42,3 +42,16 @@ it.each([
     await check
     expect(exit).toHaveBeenCalledWith(expected)
 })
+
+it.each(['Connection terminated unexpectedly', 'unclassified initialization failure'])(
+    'never listens after a failed recovery start with an open pool (%s)',
+    async (message) => {
+        const error = new Error(message)
+        jest.mocked(Server.getInstance).mockReturnValue({ initError: error, AppDataSource: { isInitialized: true } } as any)
+        jest.mocked(finishStart).mockReturnValue('stay')
+        jest.mocked(Server.start).mockImplementation(async () => {
+            await jest.mocked(Server.setInitFailureHandler).mock.calls.at(-1)![0]!()
+        })
+        await expect(new Start([], {} as any).run()).rejects.toBe(error)
+    }
+)

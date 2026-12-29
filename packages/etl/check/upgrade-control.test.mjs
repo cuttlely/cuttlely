@@ -1046,6 +1046,7 @@ test('operator stops live work before retiring orphaned jobs and locks, and can 
 test('loss during upgrade and rollback leaves only a fresh member able to resume the durable phase', { skip: skipReason }, async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'transition-loss-'))
     const prior = { CUTTLELY_DATA_DIR: process.env.CUTTLELY_DATA_DIR, CUTTLELY_ETL_DIR: process.env.CUTTLELY_ETL_DIR }
+    prior.CUTTLELY_SECRETKEY_OVERWRITE = process.env.CUTTLELY_SECRETKEY_OVERWRITE
     const source = await createTestSource()
     const failures = []
     let controller, interrupt
@@ -1057,8 +1058,23 @@ test('loss during upgrade and rollback leaves only a fresh member able to resume
         onFailure: ({ code }) => failures.push(code)
     }
     const session = source.session
+    let afterQuery
+    const transaction = source.transaction
+    source.transaction = (work) =>
+        transaction((tx) =>
+            work({
+                async query(sql, params) {
+                    const result = await tx.query(sql, params)
+                    await afterQuery(sql)
+                    return result
+                }
+            })
+        )
+    const uploads = path.join(root, 'uploads')
+    options.fileRoots = { uploads, blobs: path.join(root, 'blobs') }
+    fs.mkdirSync(uploads)
+    for (const name of ['a', 'b']) fs.writeFileSync(path.join(uploads, name.repeat(32)), name)
     async function start() {
-        // Only the first session belongs to the coordinator. Other clients do the copying.
         source.session = async () => {
             source.session = session
             const member = await source.client.connect()
@@ -1066,22 +1082,25 @@ test('loss during upgrade and rollback leaves only a fresh member able to resume
             const lost = new Promise((resolve) => {
                 observed = resolve
             })
+            // Observe actual statements on every client so a separate writer cannot escape the test.
+            afterQuery = async (sql) => {
+                if (!interrupt || !sql.startsWith(interrupt)) return
+                interrupt = null
+                assert.ok(controller.progress().activity)
+                const [{ killed }] = await source.query('SELECT pg_terminate_backend($1) AS killed', [member.processID])
+                assert.equal(killed, true)
+                await lost
+            }
             return {
                 onLost(callback) {
-                    member.once('error', () => {
+                    member.on('error', () => {
                         callback()
                         observed()
                     })
                 },
                 async execute(sql, params) {
                     const result = await member.query(sql, params)
-                    if (interrupt && sql.startsWith('INSERT INTO cuttlely_storage.upgrade') && JSON.parse(params[0]).phase === interrupt) {
-                        assert.ok(controller.progress().activity)
-                        const [{ killed }] = await source.query('SELECT pg_terminate_backend($1) AS killed', [member.processID])
-                        assert.equal(killed, true)
-                        await lost
-                        interrupt = null
-                    }
+                    await afterQuery(sql)
                     return result
                 },
                 release: () => member.release(true)
@@ -1092,15 +1111,43 @@ test('loss during upgrade and rollback leaves only a fresh member able to resume
     try {
         process.env.CUTTLELY_DATA_DIR = root
         process.env.CUTTLELY_ETL_DIR = path.join(root, 'etl')
+        process.env.CUTTLELY_SECRETKEY_OVERWRITE = randomUUID()
+        fs.mkdirSync(hermesHome(), { recursive: true })
+        const runtime = new DatabaseSync(path.join(hermesHome(), 'state.db'))
+        runtime.exec("CREATE TABLE sessions(id TEXT); INSERT INTO sessions VALUES ('fixture')")
+        runtime.close()
         db().prepare("INSERT INTO pipelines(id,name,name_key,workspace_id,created_at,updated_at) VALUES('01','n','n','w','0','0')").run()
         await start()
-        for (const [action, phase, final] of [
-            ['upgrade', 'copying', 'postgres'],
-            ['rollback', 'restoring', 'sqlite']
+        for (const [action, phase, statement] of [
+            ['upgrade', 'copying', 'CREATE SCHEMA IF NOT EXISTS cuttlely_runtime'],
+            ['upgrade', 'copying', 'runtime helper'],
+            ['upgrade', 'copying', 'INSERT INTO cuttlely_files.chunks'],
+            ['rollback', 'restoring', 'ALTER SCHEMA ']
         ]) {
             const args = action === 'rollback' ? { confirm: 'ROLLBACK' } : { availableBytes: 1e9 }
-            interrupt = phase
-            await assert.rejects(controller.transition(action, args), /lost its PostgreSQL connection/)
+            interrupt = statement
+            if (statement === 'runtime helper') {
+                // Hold the helper inside its own transaction until the coordinator is gone.
+                const blocker = await session()
+                try {
+                    await blocker.execute("SELECT pg_advisory_lock(hashtextextended('state.db',519))")
+                    const interrupted = assert.rejects(controller.transition(action, args), /lost its PostgreSQL connection/)
+                    const deadline = Date.now() + 10000
+                    while (
+                        !(
+                            await source.query(`SELECT 1 FROM pg_locks WHERE locktype='advisory' AND NOT granted
+                        AND database=(SELECT oid FROM pg_database WHERE datname=current_database())`)
+                        ).length
+                    ) {
+                        assert.ok(Date.now() < deadline, 'runtime helper did not request the scope lock')
+                        await new Promise((resolve) => setTimeout(resolve, 25))
+                    }
+                    await afterQuery(statement)
+                    await interrupted
+                } finally {
+                    await blocker.release(true)
+                }
+            } else await assert.rejects(controller.transition(action, args), /lost its PostgreSQL connection/)
             assert.deepEqual(failures.splice(0), ['coordinator_connection_lost'])
             assert.equal(controller.progress().activity, null)
             assert.throws(gate.assertOpen, { code: 'coordinator_connection_lost' })
@@ -1110,7 +1157,18 @@ test('loss during upgrade and rollback leaves only a fresh member able to resume
             await start()
             assert.equal(controller.paused(), true)
             assert.equal((await controller.status()).phase, phase)
-            assert.equal((await controller.transition(action, args)).phase, final)
+            if (statement.startsWith('CREATE')) {
+                assert.equal((await source.query("SELECT to_regnamespace('cuttlely_runtime') AS schema"))[0].schema, null)
+                continue
+            }
+            if (statement === 'runtime helper') {
+                assert.deepEqual(await source.query('SELECT * FROM cuttlely_runtime.session_heads'), [])
+                continue
+            }
+            if (action === 'upgrade') assert.deepEqual(await source.query('SELECT * FROM cuttlely_files.files'), [])
+            else assert.ok((await source.query("SELECT to_regnamespace('cuttlely_runtime') AS schema"))[0].schema)
+            assert.equal((await controller.transition(action, args)).phase, action === 'upgrade' ? 'postgres' : 'sqlite')
+            if (action === 'upgrade') assert.equal((await source.query('SELECT * FROM cuttlely_files.files')).length, 2)
             assert.equal(controller.failure(), null)
         }
         assert.equal(db().prepare('SELECT id FROM pipelines').get().id, '01')

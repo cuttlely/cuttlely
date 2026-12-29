@@ -1,4 +1,4 @@
-import { RedisOptions, RepeatOptions } from 'bullmq'
+import { RedisOptions, RepeatOptions, Worker } from 'bullmq'
 import { BaseQueue } from './BaseQueue'
 import { ScheduleRecord } from '../database/entities/ScheduleRecord'
 import { IComponentNodes } from '../Interface'
@@ -82,6 +82,9 @@ export class ScheduleQueue extends BaseQueue {
         }
 
         return executeScheduleJob(ctx, scheduleRecordId, {
+            onStoragePaused: () => {
+                throw Worker.RateLimitError()
+            },
             onRecordNotFoundOrDisabled: async () => {
                 await this.removeJobScheduler(scheduleRecordId)
             },

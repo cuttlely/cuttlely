@@ -11,7 +11,7 @@ import path from 'path'
 import { HOST_LIMITS_VAR, limitValuesToApply, recordHostLimits } from './limits'
 import { APPLIED_VAR, IGNORE_VAR, ROLLED_BACK_VAR, isOnValue } from './apply'
 import { HOST_KEYS_VAR, SCRIPT_DEFAULTS_VAR, fileValuesToApply, hostSetKeys, isBlank } from './resolve'
-import { initPostgresSettings, POSTGRES_SETTINGS_URL } from './postgres'
+import { initPostgresSettings, POSTGRES_SETTINGS_URL, SettingsStorageError } from './postgres'
 import { beginStart } from './safeboot'
 import { guardedEncryptionKeyOverwrite, requiresEncryptionKeyOverride } from './settingAlias'
 import { encryptionKeySync, readSettingsFile, settingsDir } from './store'
@@ -75,6 +75,10 @@ if (require.main === module) {
         const records = startRecords(process.env, dotenvText, (line) => process.stderr.write(`${line}\n`), { start: command === 'start' })
         process.stdout.write(records.map((record) => `${record}\0`).join(''))
     } catch (error) {
+        if (process.env.CUTTLELY_COORDINATOR_RECOVERY && error instanceof SettingsStorageError && error.retryable) {
+            process.stderr.write('Database unavailable while loading settings during coordinator recovery.\n')
+            process.exit(77)
+        }
         const host = { ...process.env, ...dotenv.parse(dotenvText ?? '') }
         if (error instanceof Error && (error as NodeJS.ErrnoException).code === 'ENCRYPTION_KEY_OVERRIDE_REQUIRED') {
             process.stderr.write(`${error.message}\n`)

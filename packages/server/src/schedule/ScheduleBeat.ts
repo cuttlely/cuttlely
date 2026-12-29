@@ -10,6 +10,7 @@
  * Either way, ScheduleBeat.init() must be called once after the DB is ready.
  */
 
+import { trackBackgroundRun } from '../settings/runs'
 import { getRunningExpressApp } from '../utils/getRunningExpressApp'
 import { ScheduleRecord } from '../database/entities/ScheduleRecord'
 import type { ScheduleQueue } from '../queue/ScheduleQueue'
@@ -192,7 +193,7 @@ export class ScheduleBeat {
                     )
                     return
                 }
-                this._onCronFire(record.id).catch((err) => {
+                trackBackgroundRun(this._onCronFire(record.id)).catch((err) => {
                     logger.error(`[ScheduleBeat]: Error firing schedule ${record.id}: ${err}`)
                 })
             },

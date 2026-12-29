@@ -67,7 +67,8 @@ if [[ -z "${CUTTLELY_START_INNER:-}" ]]; then
             recovery_restart=0
             continue
         fi
-        unset CUTTLELY_COORDINATOR_RECOVERY
+        # Safe boot may need another start before storage has been verified.
+        if [[ "$status" -ne 76 ]]; then unset CUTTLELY_COORDINATOR_RECOVERY; fi
         if [[ "$status" -ne 75 && "$status" -ne 76 ]]; then
             exit "$status"
         fi
@@ -114,7 +115,10 @@ if [[ -f "$SETTINGS_ENV_CLI" ]]; then
         :
     else
         status=$?
-        if [[ -n "${CUTTLELY_COORDINATOR_RECOVERY:-}" ]]; then exit 77; fi
+        if [[ -n "${CUTTLELY_COORDINATOR_RECOVERY:-}" ]]; then
+            if [[ "$status" -eq 77 ]]; then exit 77; fi
+            exit 1
+        fi
         if [[ "$status" -eq 3 || -n "${CUTTLELY_SERVER_SETTINGS_POSTGRES_URL:-}" ]]; then exit 1; fi
     fi
 fi

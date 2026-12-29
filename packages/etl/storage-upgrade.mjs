@@ -71,6 +71,7 @@ export async function startStorageUpgrade({
     heartbeatTimeoutMs = 10 * 1000
 }) {
     const member = await source.session()
+    const lifetime = new AbortController()
     const connectedAt = performance.now()
     let lastSuccessfulQueryAt = null
     let pendingQueries = 0
@@ -96,6 +97,29 @@ export async function startStorageUpgrade({
         }
     }
     const q = async (sql, params = []) => (await execute(sql, params)).rows
+    // All migration SQL, including the copy helpers' transactions, runs on the lock holder.
+    // PostgreSQL rolls back an unfinished copy when that backend dies, even before JS notices.
+    const migration = {
+        dialect: source.dialect,
+        query: q,
+        session: async () => ({
+            execute,
+            release(error) {
+                if (error) connectionLost(error)
+            }
+        }),
+        async transaction(work) {
+            await q('BEGIN')
+            try {
+                const result = await work({ query: q })
+                await q('COMMIT')
+                return result
+            } catch (error) {
+                if (!memberLost) await q('ROLLBACK').catch(connectionLost)
+                throw error
+            }
+        }
+    }
     let state = { phase: 'sqlite', files: [] }
     const leases = new Set()
     async function tryLease(key) {
@@ -133,6 +157,7 @@ export async function startStorageUpgrade({
     let waitingFor = []
     function requireMembership() {
         if (failure) throw Object.assign(new Error(failure.message), { code: failure.code })
+        if (closing) throw new Error('The storage coordinator is closing.')
     }
     function stage(message) {
         requireMembership()
@@ -141,7 +166,7 @@ export async function startStorageUpgrade({
     let memberLost = false
     let failure = null
     function maintenance(on) {
-        const blocked = on || Boolean(failure)
+        const blocked = on || closing || Boolean(failure)
         pauseStorage(blocked, failure)
         if (blocked) gate.close(failure)
         else gate.open()
@@ -152,6 +177,7 @@ export async function startStorageUpgrade({
         clearTimeout(heartbeatTimer)
         heartbeatTimer = null
         maintenance(true)
+        lifetime.abort(Object.assign(new Error(message), { code }))
         onFailure(failure)
         log.error?.(`${code}: ${message}${diagnostics ? ` ${JSON.stringify(diagnostics)}` : ''}`)
     }
@@ -245,21 +271,31 @@ export async function startStorageUpgrade({
     }
     async function activate() {
         closeStores()
-        await versionHistory?.select(state.phase === 'postgres' ? source : null)
+        // The initialized stores keep this source. Only switch to the ordinary pool once
+        // every schema and local restore has finished on the reserved member.
+        let backend = migration
+        const selected = {
+            dialect: source.dialect,
+            ownsConnection: source.ownsConnection,
+            session: () => backend.session(),
+            query: (sql, params) => backend.query(sql, params),
+            transaction: (work) => backend.transaction(work)
+        }
+        await versionHistory?.select(state.phase === 'postgres' ? selected : null)
         if (state.phase === 'postgres') {
-            selectEtlBackend({ ...(await openPostgresEtlStore(source)), tryLease })
+            selectEtlBackend({ ...(await openPostgresEtlStore(selected)), tryLease })
             configureHarnessPostgres(config)
-            const files = await openPostgresFiles(source)
+            const files = await openPostgresFiles(selected)
             await restoreRuntimeFiles(files, state.runtimeFiles, state.promptGeneration)
             await restorePrompts(files, state.prompts, state.promptGeneration)
-            await initializeRuntimeSessions(source, discover().local, config)
+            await initializeRuntimeSessions(migration, discover().local, config, lifetime.signal)
             if (runtimeTables.some((table) => !state.requiredTables?.includes(table))) {
                 await save({ ...state, requiredTables: [...new Set([...(state.requiredTables || []), ...runtimeTables])] })
             }
             selectEtlUploads(files, state.uploads, state.etlUploadRoot)
             selectPredictionFiles(predictionFiles || files)
             selectFiles?.(files)
-            setDashStore(await openPostgresDashStore(source))
+            setDashStore(await openPostgresDashStore(selected))
             if (!state.pilot) await registerSideSchema(execute, 'cuttlely_dashflows')
         } else {
             selectEtlBackend(null)
@@ -267,8 +303,10 @@ export async function startStorageUpgrade({
             selectEtlUploads(null)
             selectPredictionFiles(predictionFiles || null)
             selectFiles?.(null)
-            if (state.pilot) setDashStore(await openPostgresDashStore(source))
+            if (state.pilot) setDashStore(await openPostgresDashStore(selected))
         }
+        requireMembership()
+        backend = source
     }
     async function status() {
         const {
@@ -382,8 +420,8 @@ export async function startStorageUpgrade({
         const file = backupFile(entry)
         if (!fs.existsSync(file) || (await sum(file)) !== entry.sha256)
             refuse('Use the original upgrade disk with its verified backups to resume.')
-        if (entry.kind === 'etl') return copyEtlSnapshot(source, file)
-        if (entry.kind === 'vector') return copyVectorSnapshot(source, file, entry.name)
+        if (entry.kind === 'etl') return copyEtlSnapshot(migration, file)
+        if (entry.kind === 'vector') return copyVectorSnapshot(migration, file, entry.name)
         if (entry.kind === 'dash') {
             // The pilot normalizes historical schema on open, so give it a writable scratch copy.
             const scratch = fs.mkdtempSync(path.join(path.dirname(file), 'dash-'))
@@ -391,7 +429,7 @@ export async function startStorageUpgrade({
                 const local = path.join(scratch, 'dash.sqlite')
                 fs.copyFileSync(file, local)
                 fs.chmodSync(local, 0o600)
-                const result = await copyDashStoreToAppDb(local, source, { log, waitMs: 0, keepSource: true })
+                const result = await copyDashStoreToAppDb(local, migration, { log, waitMs: 0, keepSource: true })
                 if (!['already-copied', 'copied', 'reused'].includes(result.outcome)) refuse('Dashflows did not verify its copy.')
                 return result
             } finally {
@@ -399,7 +437,7 @@ export async function startStorageUpgrade({
             }
         }
         return copyHarnessSnapshot(
-            source,
+            migration,
             file,
             entry.kind === 'queue' ? 'queue' : entry.kind === 'profile' ? entry.scope : 'draft:' + entry.name
         )
@@ -422,6 +460,7 @@ export async function startStorageUpgrade({
         if (!fs.existsSync(archived)) refuse('The original upgrade disk is required to finish retaining SQLite files.')
         fs.chmodSync(archived, 0o400)
         const digest = await sum(archived)
+        requireMembership()
         if (entry.kind === 'profile') {
             // Team deletion may remove the entire profile directory. Keep the verified original under
             // operator control too, including when the profile and backup paths are on different devices.
@@ -463,6 +502,7 @@ export async function startStorageUpgrade({
     }
     async function transition(action, options = {}) {
         if (failure) refuse(failure.message)
+        if (closing) refuse('The storage coordinator is closing.')
         if (activity) refuse('Storage is busy.')
         if (!['stop-jobs', 'check-stop', 'resume-jobs', 'upgrade', 'rollback'].includes(action)) refuse('Unknown storage action.')
         if (action === 'stop-jobs' && (options.confirm !== 'STOP' || state.phase !== 'sqlite' || worker))
@@ -559,6 +599,7 @@ export async function startStorageUpgrade({
                 const files = []
                 stage('Backing up SQLite stores…')
                 for (const item of info.stores) {
+                    requireMembership()
                     if (item.retired || (item.kind === 'dash' && state.pilot)) continue
                     const file = fileFor(item)
                     const fingerprint = sqliteFingerprint(guard(item))
@@ -590,7 +631,7 @@ export async function startStorageUpgrade({
                     hostFiles: [...verifiedHostFiles().values()].sort(),
                     blobTarget,
                     etlUploadRoot: path.resolve(uploadsRoot()),
-                    uploads: await inventoryUploads(source, fileRoots),
+                    uploads: await inventoryUploads(migration, fileRoots),
                     report: {},
                     dashPrepared: false
                 })
@@ -620,7 +661,7 @@ export async function startStorageUpgrade({
                     refuse('Use the original profile prompts to finish the storage upgrade.')
                 if (
                     inventory.unresolved.length ||
-                    (inspectDependencies && (await inspectDependencies(await etlDependencyContext(source, state))).dependencies.length)
+                    (inspectDependencies && (await inspectDependencies(await etlDependencyContext(migration, state))).dependencies.length)
                 )
                     refuse('Resolve the listed local storage dependencies before resuming.')
                 const records = harnessRecordInventory()
@@ -650,7 +691,7 @@ export async function startStorageUpgrade({
                 // A rolled-back pilot may contain later PostgreSQL writes. Preserve that generation and copy
                 // the current SQLite dashboards, which are the authoritative source for this new upgrade.
                 const next = { ...state, dashPrepared: true }
-                await source.transaction(async (tx) => {
+                await migration.transaction(async (tx) => {
                     const old = await rolledBackDashSchema((sql) => tx.query(sql))
                     if (old) await tx.query('ALTER SCHEMA cuttlely_dashflows RENAME TO cuttlely_retired_' + old)
                     await tx.query(`UPDATE ${control} SET state=$1 WHERE id=1`, [JSON.stringify(next)])
@@ -661,13 +702,13 @@ export async function startStorageUpgrade({
             if (state.phase === 'copying') {
                 stage('Migrating runtime sessions…')
                 const sessions = discover().local
-                await initializeRuntimeSessions(source, sessions, config)
+                await initializeRuntimeSessions(migration, sessions, config, lifetime.signal)
                 const report = { runtimeSessions: sessions }
                 let verifiedUploads = state.uploads
                 if (versionHistory) {
                     const expected = (state.versions === undefined ? await versionHistory.inspect() : state.versions)?.head || null
                     stage('Copying flow version history…')
-                    await versionHistory.copy(source, expected)
+                    await versionHistory.copy(migration, expected)
                     report.versionHistory = { head: expected }
                 } else if (state.versions?.head) refuse('Resume from the application server to migrate its version history.')
                 if (state.pilot) report.dashflowsPilot = 'Already using PostgreSQL'
@@ -679,7 +720,7 @@ export async function startStorageUpgrade({
                 }
                 if (fileRoots || state.uploads?.length) {
                     stage('Verifying uploaded files…')
-                    const actual = await inventoryUploads(source, fileRoots)
+                    const actual = await inventoryUploads(migration, fileRoots)
                     if (!matchingDurableUploads(actual, state.uploads)) refuse('Use the original upload files to finish the upgrade.')
                     const accepted = new Map(state.uploads?.map((entry) => [JSON.stringify(entry.key), entry.sha256]))
                     const verified = actual.filter(
@@ -701,23 +742,23 @@ export async function startStorageUpgrade({
                     }
                     const postgresFiles = predictionFiles ? verified.filter((item) => item.root === 'etlUploads') : verified
                     stage('Copying uploaded files…')
-                    await copyUploads(await openPostgresFiles(source), fileRoots, postgresFiles)
+                    await copyUploads(await openPostgresFiles(migration), fileRoots, postgresFiles)
                     verifiedUploads = verified
                     report.uploads = { count: verified.length }
                 }
                 let runtimeFiles = state.runtimeFiles
                 if (runtimeFiles?.length) {
                     stage('Copying runtime settings and memory…')
-                    runtimeFiles = await copyRuntimeFiles(await openPostgresFiles(source), runtimeFiles, state.promptGeneration)
+                    runtimeFiles = await copyRuntimeFiles(await openPostgresFiles(migration), runtimeFiles, state.promptGeneration)
                     report.runtimeFiles = { count: runtimeFiles.length }
                 }
                 if (state.prompts?.length) {
                     stage('Copying profile prompts…')
-                    await copyPrompts(await openPostgresFiles(source), state.prompts)
+                    await copyPrompts(await openPostgresFiles(migration), state.prompts)
                     report.profilePrompts = { count: state.prompts.length }
                 }
                 stage('Copying saved agent teams…')
-                await copyHarnessRecords(source, state.records)
+                await copyHarnessRecords(migration, state.records)
                 report.harnessRecords = { count: state.records.length }
                 await save({ ...state, uploads: verifiedUploads, runtimeFiles, phase: 'retiring', report })
             }
@@ -730,9 +771,9 @@ export async function startStorageUpgrade({
                 }
                 stage('Verifying PostgreSQL tables…')
                 // Capture the tables that must be restored together before a replacement is allowed to recreate schemas.
-                await openPostgresEtlStore(source)
-                await openPostgresFiles(source)
-                await openPostgresDashStore(source)
+                await openPostgresEtlStore(migration)
+                await openPostgresFiles(migration)
+                await openPostgresDashStore(migration)
                 const durable = await q(
                     "SELECT schemaname || '.' || tablename AS name FROM pg_tables WHERE schemaname = ANY($1) ORDER BY 1",
                     [['cuttlely_etl', 'cuttlely_files', 'cuttlely_versions', 'cuttlely_dashflows', 'cuttlely_storage', 'cuttlely_runtime']]
@@ -756,7 +797,7 @@ export async function startStorageUpgrade({
                     refuse('Rollback requires the original saved agent team records with their verified checksums.')
                 if (state.uploads?.length) {
                     if (!fileRoots) refuse('Rollback requires the original upload directory.')
-                    const actual = await inventoryUploads(source, fileRoots)
+                    const actual = await inventoryUploads(migration, fileRoots)
                     if (!matchingDurableUploads(actual, state.uploads))
                         refuse('Rollback requires all original upload files with their verified checksums.')
                 }
@@ -799,7 +840,7 @@ export async function startStorageUpgrade({
                 // Keep PostgreSQL-only writes available for recovery, under archive schemas. Re-upgrading can copy
                 // subsequent SQLite edits into fresh targets without overwriting either generation.
                 const next = { ...state, phase: 'sqlite', report: {} }
-                await source.transaction(async (tx) => {
+                await migration.transaction(async (tx) => {
                     const owned = await tx.query(
                         'SELECT s.name,s.oid,n.nspname FROM cuttlely_storage.owned_schema s LEFT JOIN pg_namespace n ON n.oid=s.oid'
                     )
@@ -848,6 +889,8 @@ export async function startStorageUpgrade({
     try {
         if (!(await q('SELECT pg_try_advisory_lock_shared(' + lock + ') AS ok'))[0].ok)
             refuse('Another instance is upgrading storage. Retry after it finishes.')
+        // Wait for any final runtime helper transaction from a lost member before inspecting storage.
+        await q("SELECT pg_advisory_xact_lock(hashtextextended('cuttlely-runtime-bootstrap',516))")
         if ((await q('SELECT to_regclass($1) AS control', [control]))[0].control) {
             const saved = (await q(`SELECT state FROM ${control} WHERE id=1`))[0]?.state
             if (!saved || !['sqlite', 'copying', 'retiring', 'postgres', 'restoring'].includes(saved.phase) || !Array.isArray(saved.files))
@@ -908,12 +951,18 @@ export async function startStorageUpgrade({
             failure: () => failure,
             close: async () => {
                 closing = true
+                lifetime.abort()
                 clearTimeout(heartbeatTimer)
                 heartbeatTimer = null
                 cancelHeartbeat?.(new Error('The storage coordinator is closing.'))
                 let closeError
                 try {
                     if (heartbeatFlight) await heartbeatFlight
+                    // Never return an active copy transaction to the pool or unlock it mid-write.
+                    if (activity) {
+                        memberLost = true
+                        closeError = new Error('The storage coordinator closed during a transition.')
+                    }
                     await releaseJobPause(!memberLost)
                     if (!memberLost) await q('SELECT pg_advisory_unlock_shared(' + lock + ')')
                 } catch (error) {

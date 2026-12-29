@@ -49,6 +49,29 @@ export function plainReason(error: unknown): string {
     return typeof first === 'string' ? first : 'no answer'
 }
 
+// pg can report a lost socket without a SQLSTATE, including through a TypeORM query error.
+// Match only known transport failures. Validation errors and unknown failures require inspection.
+export function databaseConnectionLost(error: unknown): boolean {
+    const e = error as { code?: string; message?: string; errors?: unknown[]; driverError?: unknown } | undefined
+    if (!e) return false
+    if (
+        /^(08[A-Z0-9]{3}|57P0[123]|53300|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|ENOTFOUND|EAI_AGAIN|EPIPE|coordinator_connection_lost)$/.test(
+            e.code || ''
+        )
+    )
+        return true
+    if (
+        /^(Connection terminated( unexpectedly| due to connection timeout)?|timeout exceeded when trying to connect|Client has encountered a connection error and is not queryable|The reserved PostgreSQL session ended\.)$/i.test(
+            e.message || ''
+        )
+    )
+        return true
+    return (
+        (Array.isArray(e.errors) && e.errors.some(databaseConnectionLost)) ||
+        Boolean(e.driverError && e.driverError !== e && databaseConnectionLost(e.driverError))
+    )
+}
+
 export function unreachableLine(where: string, reason: string): string {
     return `🗄️ [server]: Cuttlely can't reach its database (${where}): ${reason}. It is not ready: the health check answers 503 until the database answers.`
 }

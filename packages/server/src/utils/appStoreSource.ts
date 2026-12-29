@@ -1,4 +1,5 @@
-import { runsInProgress, setStorageJobsStopped } from '../settings/runs'
+import { databaseConnectionLost } from '../startup/databaseHealth'
+import { isDraining, runsInProgress, setStorageJobsStopped } from '../settings/runs'
 import { applicationStorageDependencies } from '../settings/storageDependencies'
 import fs from 'fs'
 import { SettingsError } from '../settings/service'
@@ -86,9 +87,15 @@ export function makeAppStoreSource(dataSource: DataSource): AppStoreSource {
                 async execute(sql, params = []) {
                     if (lost) throw lost
                     if (released) throw new Error('The reserved PostgreSQL session is closed.')
-                    const result = await client.query(sql, params)
-                    lastSuccessfulQueryAt = performance.now()
-                    return { rows: result.rows, fields: result.fields, affected: result.rowCount ?? 0 }
+                    try {
+                        const result = await client.query(sql, params)
+                        lastSuccessfulQueryAt = performance.now()
+                        return { rows: result.rows, fields: result.fields, affected: result.rowCount ?? 0 }
+                    } catch (error) {
+                        // An active query can reject before pg emits the socket's end event.
+                        if (databaseConnectionLost(error)) onError(error as Error)
+                        throw error
+                    }
                 },
                 release: (error) => {
                     if (released) return
@@ -180,9 +187,11 @@ export async function registerAppStoreSource<FileStore = unknown>(
         } catch (error) {
             if (error instanceof Error && (error as Error & { status?: number }).status === 409)
                 throw Object.assign(error, { code: 'STORAGE_START_FAILED' })
-            throw Object.assign(new Error('Storage selection failed. Restore PostgreSQL connectivity and restart.'), {
-                code: 'STORAGE_START_FAILED'
-            })
+            const retryable = databaseConnectionLost(error)
+            const message = retryable
+                ? 'Storage selection failed. Restore PostgreSQL connectivity and restart.'
+                : 'Storage validation failed. Preserve both copies and verify the database backup, version history, local files and installation key before restarting.'
+            throw Object.assign(new Error(message), { code: 'STORAGE_START_FAILED', retryable })
         }
     }
     try {
@@ -224,6 +233,9 @@ export function setCoordinatorFailureListener(listener?: typeof failureListener)
 
 export const storageCoordinatorFailure = () => coordinator?.failure()
 
+export const storageJobsBlocked = () =>
+    isDraining() || Boolean(coordinator?.failure() || coordinator?.paused() || coordinator?.jobsPaused())
+
 export function sideStoreAdmission(req: Request, res: Response, next: NextFunction) {
     const failure = storageCoordinatorFailure()
     if (req.method === 'GET' && req.path === '/api/v1/ping/storage-upgrade')
@@ -262,7 +274,8 @@ export async function changeSideStores(
             confirm: body?.confirm,
             jobsBusy: () => admitted > 0 || runsInProgress() > 0,
             drain: () => {
-                if (admitted) throw Object.assign(new Error('Wait for current application requests to finish and retry.'), { status: 409 })
+                if (admitted || runsInProgress())
+                    throw Object.assign(new Error('Wait for current requests and background runs to finish and retry.'), { status: 409 })
             }
         })
     } catch (error) {

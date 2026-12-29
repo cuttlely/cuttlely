@@ -1,6 +1,7 @@
 import { Queue, Worker, Job, QueueEvents, RedisOptions, KeepJobs } from 'bullmq'
 import { v4 as uuidv4 } from 'uuid'
 import logger from '../utils/logger'
+import { storageJobsBlocked } from '../utils/appStoreSource'
 
 const QUEUE_REDIS_EVENT_STREAM_MAX_LEN = process.env.QUEUE_REDIS_EVENT_STREAM_MAX_LEN
     ? parseInt(process.env.QUEUE_REDIS_EVENT_STREAM_MAX_LEN)
@@ -61,6 +62,9 @@ export abstract class BaseQueue {
             this.worker = new Worker(
                 this.queue.name,
                 async (job: Job) => {
+                    // pause(true) cannot recall an outstanding Redis fetch. BullMQ handles this
+                    // signal by returning the active job to waiting without consuming an attempt.
+                    if (storageJobsBlocked()) throw Worker.RateLimitError()
                     const start = new Date().getTime()
                     logger.info(`[BaseQueue] Processing job ${job.id} in ${this.queue.name} at ${new Date().toISOString()}`)
                     try {

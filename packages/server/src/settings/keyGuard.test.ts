@@ -25,3 +25,12 @@ test('enrolls once and verifies a replacement process without changing the store
         await source.destroy()
     }
 })
+
+test('a disconnected verifier during recovery is distinct from an installation key mismatch', async () => {
+    const runner = { hasTable: jest.fn().mockRejectedValue(new Error('Connection terminated unexpectedly')), release: jest.fn() }
+    const source = { createQueryRunner: () => runner } as any
+    await expect(verifyInstallationKey(source, jest.fn(), { CUTTLELY_COORDINATOR_RECOVERY: '1' })).rejects.toMatchObject({
+        retryable: true
+    })
+    expect(runner.release).toHaveBeenCalled()
+})

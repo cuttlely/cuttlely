@@ -247,7 +247,19 @@ def restore_setting(pg, file, scope):
         os.replace(staged, file)
 
 
-def bootstrap(root, entries):
+def require_member(pg, member):
+    if member is None:
+        # Standalone recovery has no parent session. Hold membership for this transaction.
+        pg.run("SELECT pg_advisory_xact_lock_shared(hashtextextended('cuttlely-side-store-instances',516))")
+        return
+    if not pg.run("""SELECT 1 FROM pg_locks, (SELECT hashtextextended('cuttlely-side-store-instances',516) AS k) AS key
+                     WHERE locktype='advisory' AND database=(SELECT oid FROM pg_database WHERE datname=current_database())
+                     AND pid=:member AND classid=(k>>32)::oid AND objid=(k & 4294967295)::oid
+                     AND objsubid=1 AND mode='ShareLock' AND granted""", member=member):
+        raise RuntimeError("The storage coordinator is no longer connected.")
+
+
+def bootstrap(root, entries, member):
     import tempfile
     root = Path(root)
     for scope in entries:
@@ -259,7 +271,9 @@ def bootstrap(root, entries):
         with closing(connect()) as pg:
             pg.run("BEGIN")
             pg.run("SET LOCAL synchronous_commit = on")
+            pg.run("SELECT pg_advisory_xact_lock_shared(hashtextextended('cuttlely-runtime-bootstrap',516))")
             pg.run("SELECT pg_advisory_xact_lock(hashtextextended(:key,519))", key="setting/" + scope if SETTINGS.fullmatch(scope) else scope)
+            require_member(pg, member)
             if SETTINGS.fullmatch(scope):
                 restore_setting(pg, file, scope)
                 pg.run("COMMIT")
@@ -270,6 +284,7 @@ def bootstrap(root, entries):
                     source.backup(copy)
                     if copy.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
                         raise RuntimeError("Runtime session database failed verification.")
+                    require_member(pg, member)
                     persist(pg, scope, copy)
                     # Verify the encrypted copy through the same path used after disk loss.
                     restored = image(pg, scope)
@@ -280,14 +295,16 @@ def bootstrap(root, entries):
                 with tempfile.NamedTemporaryFile(dir=file.parent) as stage:
                     with closing(memory_db(image(pg, scope))) as src, closing(sqlite3.connect(stage.name)) as dst:
                         src.backup(dst)
+                    require_member(pg, member)
                     try:
                         os.link(stage.name, file)
                     except FileExistsError:
                         pass
+            require_member(pg, member)
             pg.run("COMMIT")
 
 
 if __name__ == "__main__":
     import json
     import sys
-    bootstrap(sys.argv[1], json.load(sys.stdin))
+    bootstrap(sys.argv[1], json.load(sys.stdin), int(sys.argv[2]) if len(sys.argv) > 2 else None)

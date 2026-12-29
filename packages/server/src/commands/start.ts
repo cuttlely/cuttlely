@@ -8,7 +8,7 @@ import { startApplyWhenIdle } from '../settings/applyWhenIdle'
 import { StartOutcome, finishStart } from '../settings/safeboot'
 import { logUnsupportedFlowiseUpgrade } from '../startup/flowiseUpgradeGuard'
 import { BaseCommand, startState } from './base'
-import { coordinatorRecovery, retryRecoveryStart } from '../utils/coordinatorRecovery'
+import { coordinatorRecovery, isRecoveryStart, recoveryRefusal, retryRecoveryStart } from '../utils/coordinatorRecovery'
 import { setCoordinatorFailureListener, storageProgress } from '../utils/appStoreSource'
 
 export default class Start extends BaseCommand {
@@ -37,7 +37,8 @@ export default class Start extends BaseCommand {
             }
             if (outcome !== 'stop') {
                 const app = Server.getInstance()
-                if (app && retryRecoveryStart(app.initError, !app.AppDataSource.isInitialized)) throw app.initError
+                // A partially initialized pool cannot prove that this replacement acquired membership.
+                if (isRecoveryStart()) throw app?.initError ?? new Error('Coordinator recovery initialization failed.')
                 return
             }
             logger.error(
@@ -70,9 +71,13 @@ export default class Start extends BaseCommand {
     }
 
     async catch(error: Error) {
-        if (retryRecoveryStart(error, Server.getInstance()?.AppDataSource.isInitialized === false)) {
+        if (retryRecoveryStart(error)) {
             logger.warn('Database unavailable during coordinator recovery. Retrying startup.')
             await this.recovery.retryStart()
+            return this.failExit()
+        }
+        if (isRecoveryStart()) {
+            logger.error(recoveryRefusal(error))
             return this.failExit()
         }
         if (!logUnsupportedFlowiseUpgrade(error, logger) && error.stack) logger.error(error.stack)

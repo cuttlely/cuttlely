@@ -26,7 +26,7 @@ export const POSTGRES_SETTINGS_FILES = new Set([
 ])
 
 export class SettingsStorageError extends Error {
-    constructor() {
+    constructor(readonly retryable = false) {
         super('Could not access Postgres server settings. Check the host connection and the installation encryption key.')
         this.name = 'SettingsStorageError'
     }
@@ -68,12 +68,12 @@ export class PostgresSettings {
                 void this.worker.terminate()
                 this.worker = undefined
                 this.retryAfter = Date.now() + 3000
-                throw new SettingsStorageError()
+                throw new SettingsStorageError(true)
             }
-            const reply = receiveMessageOnPort(port1)?.message as { failed?: boolean; result?: T } | undefined
+            const reply = receiveMessageOnPort(port1)?.message as { failed?: boolean; retryable?: boolean; result?: T } | undefined
             if (!reply || reply.failed) {
                 if (request.op === 'read' && !request.token) this.retryAfter = Date.now() + 1000
-                throw new SettingsStorageError()
+                throw new SettingsStorageError(reply?.retryable)
             }
             return reply.result as T
         } finally {
@@ -165,7 +165,7 @@ export function requireVerifiedSettingsSelection(): void {
             new Error(
                 'The application database could not be checked for durable settings at startup. Restore connectivity and restart before serving traffic.'
             ),
-            { code: 'STORAGE_START_FAILED' }
+            { code: 'STORAGE_START_FAILED', retryable: true }
         )
 }
 
@@ -179,7 +179,7 @@ export function initPostgresSettings(dir: string, env: Record<string, string | u
             try {
                 durable = probe.hasDurableSettings()
             } catch (error) {
-                if (!allowOutageHealth || !(error instanceof SettingsStorageError)) throw error
+                if (!allowOutageHealth || !(error instanceof SettingsStorageError) || !error.retryable) throw error
                 pendingApplicationProbe = true
                 return
             }

@@ -4,6 +4,7 @@ import {
     makeAppStoreSource,
     registerAppStoreSource,
     sideStoreAdmission,
+    storageJobsBlocked,
     setCoordinatorFailureListener
 } from './appStoreSource'
 import { isDraining, setStorageJobsStopped } from '../settings/runs'
@@ -120,7 +121,9 @@ it('distinguishes coordinator loss from storage maintenance in API responses', a
     }
     try {
         await registerAppStoreSource(dataSource, log, async () => ({ startStorageUpgrade: async () => coordinator }))
+        expect(storageJobsBlocked()).toBe(false)
         coordinator.paused.mockReturnValue(true)
+        expect(storageJobsBlocked()).toBe(true)
         expect(request('/api/v1/ping/storage-upgrade').json).toHaveBeenCalledWith({ paused: true })
         expect(request('/api/v1/chatflows').json).toHaveBeenCalledWith(expect.objectContaining({ code: 'store_moving' }))
 
@@ -128,7 +131,10 @@ it('distinguishes coordinator loss from storage maintenance in API responses', a
         coordinator.jobsPaused.mockReturnValue(true)
         expect(request('/api/v1/chatflows', 'POST').json).toHaveBeenCalledWith(expect.objectContaining({ code: 'jobs_paused' }))
 
+        expect(storageJobsBlocked()).toBe(true)
+        coordinator.jobsPaused.mockReturnValue(false)
         coordinator.failure.mockReturnValue(failure)
+        expect(storageJobsBlocked()).toBe(true)
         expect(request('/api/v1/ping/storage-upgrade').json).toHaveBeenCalledWith({ paused: false, reason: failure.code })
         for (const method of ['GET', 'POST']) {
             const ordinary = request('/api/v1/chatflows', method)
@@ -245,4 +251,35 @@ it('fences jobs immediately and delivers a loss that occurred before command sta
         await closeSideStores()
         setStorageJobsStopped(false)
     }
+})
+
+it.each([
+    [new Error('The local and PostgreSQL version histories differ. Sensitive details'), false],
+    [new Error('Connection terminated unexpectedly'), true],
+    [Object.assign(new Error('Sensitive details'), { code: '57P01' }), true]
+] as const)('keeps storage startup diagnostics safe and identifies transient failures (%s)', async (error, retryable) => {
+    process.env.DATABASE_TYPE = 'postgres'
+    const { dataSource } = fakeDataSource()
+    const load = async () => ({
+        startStorageUpgrade: async () => {
+            throw error
+        }
+    })
+    const failed = registerAppStoreSource(dataSource, console, load)
+    await expect(failed).rejects.toMatchObject({ code: 'STORAGE_START_FAILED', retryable })
+    await expect(failed).rejects.not.toThrow('Sensitive details')
+    if (!retryable) await expect(failed).rejects.toThrow(/verify|backup/i)
+})
+
+it('latches a transport error from an active query before the socket end event', async () => {
+    const { client, dataSource } = reservedConnection()
+    const session = await makeAppStoreSource(dataSource).session()
+    const notify = jest.fn()
+    session.onLost(notify)
+    client.query.mockRejectedValueOnce(new Error('Connection terminated unexpectedly'))
+    await expect(session.execute('SELECT 1')).rejects.toThrow()
+    expect(notify).toHaveBeenCalledTimes(1)
+    client.emit('end')
+    expect(notify).toHaveBeenCalledTimes(1)
+    session.release()
 })

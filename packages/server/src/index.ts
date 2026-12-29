@@ -14,6 +14,7 @@ import { CachePool } from './CachePool'
 import { ChatFlow } from './database/entities/ChatFlow'
 import { getDataSource } from './DataSource'
 import { registerAppCredentialSource } from './utils/credentialSource'
+import { isRecoveryStart } from './utils/coordinatorRecovery'
 import { closeSideStores, registerAppStoreSource, sideStoreAdmission } from './utils/appStoreSource'
 import { initializeSessionGrants } from './utils/sessionOwnership'
 import { initAuthSecrets } from './identity/authSecrets'
@@ -269,6 +270,8 @@ export class App {
         } catch (error) {
             if (error instanceof InstallationKeyGuardError || (error as { code?: string })?.code === 'STORAGE_START_FAILED') throw error
             this.initError = error
+            // Recovery reports the classified failure in the command without logging raw driver data.
+            if (isRecoveryStart()) return
             if (!logUnsupportedFlowiseUpgrade(error, logger)) {
                 logger.error('❌ [server]: Error during Data Source initialization:', error)
             }

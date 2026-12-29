@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from 'timers/promises'
 import { claimCoordinatorRestart, COORDINATOR_RECOVERY_EXIT_CODE, restartInPlaceAvailable } from '../settings/restart'
-import { plainReason, withTimeout } from '../startup/databaseHealth'
+import { databaseConnectionLost, plainReason, withTimeout } from '../startup/databaseHealth'
 import { applicationPostgresOptions } from '../settings/applicationPostgres'
 import { launchEnvironment } from './launchEnvironment'
 
@@ -16,16 +16,17 @@ type RecoveryOptions = {
     uptime?: () => number
 }
 
-export function retryRecoveryStart(error: unknown, opening = false, env = launchEnvironment): boolean {
-    if (!Number(env.CUTTLELY_COORDINATOR_RECOVERY)) return false
-    const failure = error as { status?: number; code?: string; name?: string } | undefined
-    if (failure?.status === 409) return false
-    return (
-        opening ||
-        failure?.code === 'STORAGE_START_FAILED' ||
-        failure?.name === 'SettingsStorageError' ||
-        /^(08...|57P0[123]|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EHOSTUNREACH|ENOTFOUND|EAI_AGAIN)$/.test(failure?.code || '')
-    )
+export const isRecoveryStart = (env = launchEnvironment) => Boolean(Number(env.CUTTLELY_COORDINATOR_RECOVERY))
+
+export function retryRecoveryStart(error: unknown, env = launchEnvironment): boolean {
+    const failure = error as { status?: number; retryable?: boolean } | undefined
+    return isRecoveryStart(env) && failure?.status !== 409 && (failure?.retryable ?? databaseConnectionLost(error))
+}
+
+export function recoveryRefusal(error: Error): string {
+    // Storage selection already supplies operator-safe guidance. Other errors can include SQL or host details.
+    if ((error as NodeJS.ErrnoException).code === 'STORAGE_START_FAILED') return error.message
+    return 'Coordinator recovery stopped before startup completed. Verify the installation key, database and storage configuration before restarting.'
 }
 
 // TypeORM's ordinary pool has no acquisition or query deadline. Racing its query alone can

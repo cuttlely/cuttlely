@@ -7,7 +7,8 @@ import { CachePool } from '../CachePool'
 import { RedisEventPublisher } from './RedisEventPublisher'
 import { AbortControllerPool } from '../AbortControllerPool'
 import { BaseQueue } from './BaseQueue'
-import { RedisOptions } from 'bullmq'
+import { RedisOptions, Worker } from 'bullmq'
+import { storageJobsBlocked } from '../utils/appStoreSource'
 import { UsageCacheManager } from '../UsageCacheManager'
 import logger from '../utils/logger'
 import { generateAgentflowv2 as generateAgentflowv2_json } from '@cuttlely/components'
@@ -66,6 +67,7 @@ export class PredictionQueue extends BaseQueue {
     async processJob(data: IExecuteFlowParams | IGenerateAgentflowv2Params) {
         if (this.redisPublisher) {
             await this.redisPublisher.connect()
+            if (storageJobsBlocked()) throw Worker.RateLimitError()
         }
         if (this.appDataSource) data.appDataSource = this.appDataSource
         if (this.telemetry) data.telemetry = this.telemetry

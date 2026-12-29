@@ -1,4 +1,5 @@
 import type { DataSource } from 'typeorm'
+import { databaseConnectionLost } from '../startup/databaseHealth'
 import { forCredentialGeneration, credentialEnvelopeGeneration, newCredentialGeneration } from './credentialEnvelope'
 import { requireVerifiedSettingsSelection } from './postgres'
 import { guardedEncryptionKeyOverwrite, requiresEncryptionKeyOverride } from './settingAlias'
@@ -69,6 +70,10 @@ export async function verifyInstallationKey(source: DataSource, warn: (message: 
         }
     } catch (error) {
         if (error instanceof InstallationKeyGuardError) throw error
+        if (env.CUTTLELY_COORDINATOR_RECOVERY && databaseConnectionLost(error))
+            throw Object.assign(new InstallationKeyGuardError('Database unavailable during installation key verification.'), {
+                retryable: true
+            })
         issue = 'The installation encryption-key verifier could not be read or initialized.'
     } finally {
         await runner.release()

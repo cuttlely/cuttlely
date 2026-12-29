@@ -14,7 +14,7 @@ export function runtimeRecoveryHelper() {
     }
 }
 
-export async function initializeRuntimeSessions(source, local, config) {
+export async function initializeRuntimeSessions(source, local, config, signal) {
     await source.transaction(async (tx) => {
         await tx.query("SELECT pg_advisory_xact_lock(hashtext('cuttlely_runtime.session_heads'))")
         const [{ present }] = await tx.query(
@@ -39,7 +39,9 @@ export async function initializeRuntimeSessions(source, local, config) {
     const scopes = [...new Set([...local.map((name) => name.replace(/^profile\//, 'profiles/')), ...rows.map(({ scope }) => scope)])]
     if (!scopes.length) return
     const { python, script } = runtimeRecoveryHelper()
-    const child = spawn(python, ['-I', script, hermesHome()], {
+    const [{ pid }] = await source.query('SELECT pg_backend_pid() AS pid')
+    signal.throwIfAborted()
+    const child = spawn(python, ['-I', script, hermesHome(), String(pid)], {
         env: {
             ...process.env,
             DATABASE_HOST: config.host,
@@ -51,9 +53,12 @@ export async function initializeRuntimeSessions(source, local, config) {
         stdio: ['pipe', 'ignore', 'pipe']
     })
     const exited = once(child, 'close')
+    const stop = () => child.kill('SIGKILL')
+    signal.addEventListener('abort', stop, { once: true })
     child.stderr.resume()
     child.stdin.on('error', () => {})
     child.stdin.end(JSON.stringify(scopes))
-    if ((await exited)[0] !== 0)
-        throw new Error('Runtime session recovery failed. Verify the runtime, PostgreSQL connection and installation key.')
+    const [code] = await exited.finally(() => signal.removeEventListener('abort', stop))
+    signal.throwIfAborted()
+    if (code !== 0) throw new Error('Runtime session recovery failed. Verify the runtime, PostgreSQL connection and installation key.')
 }

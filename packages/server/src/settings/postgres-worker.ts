@@ -1,4 +1,5 @@
 // Runs the asynchronous Postgres driver off the thread that reads settings during CLI bootstrap.
+import { databaseConnectionLost } from '../startup/databaseHealth'
 import fs from 'fs'
 import path from 'path'
 import { parentPort, workerData, MessagePort } from 'worker_threads'
@@ -143,9 +144,9 @@ async function execute(request: SettingsRequest): Promise<unknown> {
 parentPort!.on('message', async ({ request, port, ready }: { request: SettingsRequest; port: MessagePort; ready: Int32Array }) => {
     try {
         port.postMessage({ result: await execute(request) })
-    } catch {
-        // PostgreSQL errors may contain connection details or query parameters.
-        port.postMessage({ failed: true })
+    } catch (error) {
+        // Only pass the classification. Driver errors can contain connection details or query parameters.
+        port.postMessage({ failed: true, retryable: databaseConnectionLost(error) })
     } finally {
         Atomics.store(ready, 0, 1)
         Atomics.notify(ready, 0)

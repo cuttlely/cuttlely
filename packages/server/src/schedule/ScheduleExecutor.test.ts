@@ -21,6 +21,8 @@ jest.mock('../database/entities/ScheduleTriggerLog', () => ({
     }
 }))
 jest.mock('../database/entities/ChatFlow', () => ({ ChatFlow: class ChatFlow {} }))
+const mockBlocked = jest.fn(() => false)
+jest.mock('../utils/appStoreSource', () => ({ storageJobsBlocked: () => mockBlocked(), storageCoordinatorFailure: () => mockBlocked() }))
 jest.mock('../utils/buildAgentflow', () => ({ executeAgentFlow: jest.fn() }))
 jest.mock('../services/schedule', () => ({
     __esModule: true,
@@ -685,4 +687,41 @@ it('never dispatches a schedule for a CLI shell even if a schedule record exists
     mockFindOneBy.mockResolvedValueOnce(makeRecord()).mockResolvedValueOnce({ ...makeChatFlow(), cliUnpublished: true })
     await expect(executeScheduleJob(mockCtx, 'rec-1')).rejects.toMatchObject({ statusCode: 409 })
     expect(mockExecuteAgentFlow).not.toHaveBeenCalled()
+})
+
+it.each(['before lookup', 'during lookup'])('leaves due work untouched when storage closes %s', async (when) => {
+    mockExecuteAgentFlow.mockResolvedValue({ executionId: 'job' })
+    mockBlocked.mockReturnValue(when === 'before lookup')
+    mockFindOneBy
+        .mockImplementationOnce(async () => {
+            mockBlocked.mockReturnValue(true)
+            return makeRecord()
+        })
+        .mockResolvedValue(makeChatFlow())
+    try {
+        await executeScheduleJob(mockCtx, 'rec-1')
+        expect(scheduleService.createTriggerLog).not.toHaveBeenCalled()
+        expect(mockExecuteAgentFlow).not.toHaveBeenCalled()
+        expect(scheduleService.updateScheduleAfterRun).not.toHaveBeenCalled()
+    } finally {
+        mockBlocked.mockReturnValue(false)
+    }
+})
+
+it('does not repeat a dispatched workflow or advance its schedule from a failed owner', async () => {
+    mockFindOneBy.mockResolvedValueOnce(makeRecord()).mockResolvedValueOnce(makeChatFlow())
+    mockExecuteAgentFlow.mockImplementationOnce(async () => {
+        mockBlocked.mockReturnValue(true)
+        return { executionId: 'run' }
+    })
+    const requeue = jest.fn()
+    try {
+        await executeScheduleJob(mockCtx, 'rec-1', { onStoragePaused: requeue })
+        expect(mockExecuteAgentFlow).toHaveBeenCalledTimes(1)
+        expect(requeue).not.toHaveBeenCalled()
+        expect(scheduleService.updateTriggerLog).not.toHaveBeenCalled()
+        expect(scheduleService.updateScheduleAfterRun).not.toHaveBeenCalled()
+    } finally {
+        mockBlocked.mockReturnValue(false)
+    }
 })

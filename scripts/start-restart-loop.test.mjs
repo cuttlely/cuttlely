@@ -155,3 +155,20 @@ test('stop during coordinator backoff never starts another copy', async () => {
     assert.equal(code, 0)
     assert.equal(out.match(/boot/g)?.length, 1)
 })
+
+test('safe boot keeps a replacement fenced until a start succeeds', () => {
+    const root = fakeRoot(`
+echo "attempt=\${CUTTLELY_COORDINATOR_RECOVERY:-0}"
+if [ -f "$ROOT_COUNT" ]; then exit 0; fi
+if [ -z "\${CUTTLELY_COORDINATOR_RECOVERY:-}" ]; then exit 77; fi
+touch "$ROOT_COUNT"
+exit 76
+`)
+    const result = spawnSync('bash', ['-c', 'sleep() { :; }\n' + outer(root)], {
+        env: { PATH: process.env.PATH, ROOT_COUNT: path.join(root, 'count') },
+        timeout: 5000,
+        encoding: 'utf8'
+    })
+    assert.equal(result.status, 0)
+    assert.deepEqual(result.stdout.match(/attempt=\d/g), ['attempt=0', 'attempt=1', 'attempt=1'])
+})

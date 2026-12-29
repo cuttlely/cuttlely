@@ -1,4 +1,4 @@
-import { coordinatorRecovery, retryRecoveryStart } from './coordinatorRecovery'
+import { coordinatorRecovery, recoveryRefusal, retryRecoveryStart } from './coordinatorRecovery'
 import { requestRestart, resetRestartRequest, setRestartHandler } from '../settings/restart'
 
 const failure = { code: 'coordinator_connection_lost' }
@@ -96,11 +96,17 @@ it('leaves the fenced process available for inspection when execve is unavailabl
 
 it('only retries recovery starts, never a durable refusal, and skips the uninitialized pool', async () => {
     const error = { code: 'STORAGE_START_FAILED' }
-    expect(retryRecoveryStart(error, false, {})).toBe(false)
-    expect(retryRecoveryStart(error, false, env)).toBe(true)
-    expect(retryRecoveryStart({ ...error, status: 409 }, true, env)).toBe(false)
-    expect(retryRecoveryStart(new Error(), false, env)).toBe(false)
-    expect(retryRecoveryStart(new Error(), true, env)).toBe(true)
+    const transient = { ...error, retryable: true }
+    expect(retryRecoveryStart(transient, {})).toBe(false)
+    expect(retryRecoveryStart(transient, env)).toBe(true)
+    expect(retryRecoveryStart(error, env)).toBe(false)
+    expect(retryRecoveryStart({ ...transient, status: 409 }, env)).toBe(false)
+    expect(retryRecoveryStart(new Error(), env)).toBe(false)
+    expect(recoveryRefusal(new Error('private SQL'))).not.toContain('private SQL')
+    expect(retryRecoveryStart(new Error('Connection terminated unexpectedly'), env)).toBe(true)
+    expect(retryRecoveryStart({ driverError: { code: '57P01' } }, env)).toBe(true)
+    expect(retryRecoveryStart({ name: 'SettingsStorageError', retryable: false }, env)).toBe(false)
+    expect(retryRecoveryStart({ code: '28P01' }, env)).toBe(false)
     const options = setup()
     await coordinatorRecovery(options).retryStart()
     expect(options.probe).not.toHaveBeenCalled()
