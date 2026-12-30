@@ -31,6 +31,37 @@ test('loss kills a live helper before exiting', async () => {
     }
 })
 
+const posixTest = process.platform === 'win32' ? test.skip : test
+posixTest.each([true, false])('loss kills the grandchild of a helper with detached=%s', async (detached) => {
+    // The grandchild holds the stdout pipe open until it dies, even if the helper exits first.
+    const script = `
+        const work = 'console.log(process.pid); setTimeout(() => {}, 30000)'
+        require('child_process').spawn(process.execPath, ['-e', work], { stdio: ['ignore', 1, 'ignore'] })
+    `
+    const helper = spawn(process.execPath, ['-e', script], { detached, stdio: ['ignore', 'pipe', 'ignore'] })
+    let grandchild: number | undefined
+    try {
+        const [ready] = await once(helper.stdout, 'data')
+        grandchild = Number(ready)
+        expect(grandchild).toBeGreaterThan(1)
+        const kill = jest.spyOn(process, 'kill')
+        const closed = once(helper, 'close', { signal: AbortSignal.timeout(1500) })
+        expect(exitAfterCoordinatorLoss).toThrow('exit 77')
+        expect(await closed).toEqual([null, 'SIGKILL'])
+        grandchild = undefined
+        expect(kill.mock.calls.filter(([pid]) => pid <= 0)).toEqual([[-Number(helper.pid), 'SIGKILL']])
+    } finally {
+        if (grandchild && grandchild > 1) {
+            try {
+                process.kill(grandchild, 'SIGKILL')
+            } catch {
+                // Already gone.
+            }
+        }
+        helper.kill('SIGKILL')
+    }
+})
+
 test('only a replacement retries database opening, settings and non-conflict storage failures', () => {
     const errors = [{ code: 'ECONNREFUSED' }, { code: '57P01' }, { retryable: true }, { code: 'STORAGE_START_FAILED' }]
     for (const error of errors) retryRecoveryBoot(error)
