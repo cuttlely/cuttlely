@@ -212,7 +212,15 @@ That dataset can drive the Publish check. A row that still needs an expected ans
 
 ## Run the Publish check on a dataset
 
-On a chatflow, an agentflow that starts with **Chat Input**, or a harness, the Publish dialog can ask a dataset instead of recent questions. [Watch the testing run (56 seconds, sound on)](https://cuttlely.com/media/products/testing.mp4?v=d1873063) shows a chatflow draft scored on a test set and published after that set passes.
+On a chatflow, an agentflow that starts with **Chat Input**, or a harness, the Publish dialog can ask a dataset instead of recent questions.
+
+<figure class="cl-doc-video" id="testing-walkthrough">
+  <video controls playsinline preload="metadata" width="1280" height="720" poster="/media/walkthroughs/compare-and-publish.webp?v=ab9a8522" aria-label="Turn an answer into a test, compare the draft with Live, and publish">
+    <source src="/media/walkthroughs/compare-and-publish.mp4?v=9d143c74" type="video/mp4" />
+    <track kind="captions" src="/media/walkthroughs/compare-and-publish.vtt?v=2a89f579" srclang="en" label="English" />
+  </video>
+  <figcaption>Turn an answer into a test, compare the draft with Live, and publish (51 s) · <a href="https://cuttlely.com/media/walkthroughs/compare-and-publish.mp4?v=9d143c74">Open video</a> · <a href="https://cuttlely.com/media/walkthroughs/compare-and-publish.vtt?v=2a89f579">English captions</a></figcaption>
+</figure>
 
 1. Save a draft, then select **Publish**.
 2. Under **Check recent questions**, set **Questions from** to **A dataset** and choose the dataset. **Questions from** is hidden when your role cannot view datasets.

@@ -1,0 +1,33 @@
+WEBVTT
+
+00:00:00.280 --> 00:00:04.816
+Compare a draft with Live and check
+the change against a saved test set.
+
+00:00:05.487 --> 00:00:10.647
+Open Settings and View Messages. Find a
+sample answer you want to use in the test.
+
+00:00:11.287 --> 00:00:18.055
+Select Add to test set. Review the question and enter
+the intended answer before saving it to the dataset.
+
+00:00:18.720 --> 00:00:23.256
+After saving a draft, open Publish and
+run the check on recent questions.
+
+00:00:23.920 --> 00:00:31.336
+Changed tells you that the two answers differ.
+Compare the 8 AM Live answer with 7 AM on the draft.
+
+00:00:31.987 --> 00:00:39.067
+With a passing test set required, Publish is disabled.
+Select Run the test set to score this saved draft.
+
+00:00:39.720 --> 00:00:45.528
+The draft passes. Review the result, then
+select Publish to put the new answer on Live.
+
+00:00:46.187 --> 00:00:50.387
+Keep the test set so you can verify the
+next draft against the same question.

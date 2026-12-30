@@ -1,18 +1,35 @@
 WEBVTT
 
-1
-00:00:00.300 --> 00:00:05.796
-Query Lab scopes flow straight into Grasp Dashflows with zero duplicate configuration.
+00:00:00.280 --> 00:00:05.776
+Reuse an approved PostgreSQL scope
+in SQL datasets and Dashflows.
 
-2
-00:00:06.246 --> 00:00:14.622
-Because Query Lab writes standard analyst relations onto your PostgreSQL node, publishing makes that approved scope available to Grasp.
+00:00:06.420 --> 00:00:13.836
+On the Postgres (MCP) card, enable Allow team
+SQL datasets in Dashflows. Save the harness.
 
-3
-00:00:15.072 --> 00:00:24.072
-Open Grasp SQL datasets, choose your published harness, and test a read-only query with a limit above the returned rows against the allowed revenue view.
+00:00:14.487 --> 00:00:18.375
+Publish the agent team so Grasp can use the approved live scope.
 
-4
-00:00:24.522 --> 00:00:31.938
-Save the dataset and bind it to a Dashflow card—every refresh stays pinned to the exact scope you approved in Query Lab.
+00:00:19.020 --> 00:00:25.788
+In Grasp, open SQL datasets. Select the published
+Sample Shop team and name your dataset.
 
+00:00:26.453 --> 00:00:32.909
+Preview a read-only select on the daily revenue view.
+The limit is higher than the number of rows we expect.
+
+00:00:33.553 --> 00:00:40.969
+Review the sample rows and choose Test and save version. This
+tested version is now available as a Dashflow card source.
+
+00:00:41.620 --> 00:00:48.388
+In the advanced editor, add a card and choose Set
+up manually. Pick the tested daily revenue dataset.
+
+00:00:49.053 --> 00:00:54.861
+Add the card to the canvas, save the draft, and refresh
+to load the published source into the dashboard.
+
+00:00:55.520 --> 00:00:58.760
+Use the saved dataset when you create a Dashflow card.

@@ -58,7 +58,25 @@ Bring an analyst, scoped database access and clear presentation together. Explor
 
 ## Watch demonstrations
 
-[Watch the visual canvas walkthrough](../../website/public/media/grasp/visual-canvas.mp4) · [English captions](../../website/public/media/grasp/visual-canvas.vtt)
+These walkthroughs use the 2.7.3 interface.
+
+<figure class="cl-doc-video">
+  <video controls playsinline preload="metadata" width="1280" height="720" poster="/media/grasp/visual-canvas.webp?v=f24b9d4f" aria-label="Review renewal risk and copy a meeting brief in Dashflows">
+    <source src="/media/grasp/visual-canvas.mp4?v=3a175ec3" type="video/mp4" />
+    <track kind="captions" src="/media/grasp/visual-canvas.vtt?v=b6b76941" srclang="en" label="English" />
+  </video>
+  <figcaption>Review renewal risk and copy a meeting brief in Dashflows (45 s) · <a href="https://cuttlely.com/media/grasp/visual-canvas.mp4?v=3a175ec3">Open video</a> · <a href="https://cuttlely.com/media/grasp/visual-canvas.vtt?v=b6b76941">English captions</a></figcaption>
+</figure>
+
+<figure class="cl-doc-video">
+  <video controls playsinline preload="metadata" width="1280" height="720" poster="/media/walkthroughs/analyst-nodes.webp?v=e7105ccc" aria-label="Connect a read-only PostgreSQL source to an analyst">
+    <source src="/media/walkthroughs/analyst-nodes.mp4?v=42012401" type="video/mp4" />
+    <track kind="captions" src="/media/walkthroughs/analyst-nodes.vtt?v=742a98c4" srclang="en" label="English" />
+  </video>
+  <figcaption>Connect a read-only PostgreSQL source to an analyst (51 s) · <a href="https://cuttlely.com/media/walkthroughs/analyst-nodes.mp4?v=42012401">Open video</a> · <a href="https://cuttlely.com/media/walkthroughs/analyst-nodes.vtt?v=742a98c4">English captions</a></figcaption>
+</figure>
+
+More demonstrations in the [video library](https://cuttlely.com/learn/#videos).
 
 -   [Build a guided renewal dashboard](https://cuttlely.com/learn/#watch-renewal-review)
 -   [Investigate a risk](https://cuttlely.com/learn/#watch-investigate)

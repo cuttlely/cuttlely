@@ -6,6 +6,14 @@ Open a saved, runnable [agent team](./harnesses.md)’s canvas. If you land on t
 
 This guide uses the Cuttlely 2.7.3 interface. On 2.7.2, use the [Cuttlely 2.7.2 Analyst guide](https://github.com/cuttlely/cuttlely/blob/v2.7.2/docs/how-to/analyst.md).
 
+<figure class="cl-doc-video" id="analyst-node-video">
+  <video controls playsinline preload="metadata" width="1280" height="720" poster="/media/walkthroughs/analyst-nodes.webp?v=e7105ccc" aria-label="Connect a read-only PostgreSQL source to an analyst">
+    <source src="/media/walkthroughs/analyst-nodes.mp4?v=42012401" type="video/mp4" />
+    <track kind="captions" src="/media/walkthroughs/analyst-nodes.vtt?v=742a98c4" srclang="en" label="English" />
+  </video>
+  <figcaption>Connect a read-only PostgreSQL source to an analyst (51 s) · <a href="https://cuttlely.com/media/walkthroughs/analyst-nodes.mp4?v=42012401">Open video</a> · <a href="https://cuttlely.com/media/walkthroughs/analyst-nodes.vtt?v=742a98c4">English captions</a></figcaption>
+</figure>
+
 ## Quick start
 
 These steps use compact cards. The [Postgres (MCP) card reference](../reference/analyst.md#the-postgres-mcp-card) covers Classic cards, server-provided connections and connection statuses.

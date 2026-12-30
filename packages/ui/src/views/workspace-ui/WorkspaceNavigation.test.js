@@ -34,13 +34,13 @@ it.each(['light', 'dark'])('shows a subtitle and tooltip for each area in %s', (
     )
 })
 
-it('links Docs and Tutorials in a new tab', () => {
+it('links Docs and the guide walkthroughs in a new tab', () => {
     show('light')
     const help = screen.getByRole('navigation', { name: 'Help' })
     expect(within(help).getByRole('heading', { name: 'Help' })).toBeTruthy()
     for (const [title, href] of [
         ['Docs', 'https://cuttlely.com/docs/'],
-        ['Tutorials', 'https://cuttlely.com/learn/']
+        ['Tutorials', 'https://cuttlely.com/docs/how-to/#video-walkthroughs']
     ]) {
         const link = within(help).getByRole('link', { name: `${title} (opens in a new tab)` })
         expect(link.getAttribute('href')).toBe(href)

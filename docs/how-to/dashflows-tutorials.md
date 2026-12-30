@@ -6,6 +6,14 @@ Turn six fictional sales records into a private dashboard and check the numbers 
 
 [Sign in](./first-sign-in.md) to Cuttlely using the 2.7.3 interface. You need dashboard design access and Dashflows enabled (the default). The sample is built in. You can complete this tutorial without a file, a database connection or a model key.
 
+<figure class="cl-doc-video" id="dashflow-video">
+  <video controls playsinline preload="metadata" width="1280" height="720" poster="/media/walkthroughs/first-dashflow.webp?v=5895973e" aria-label="Build a Dashflow from sample sales">
+    <source src="/media/walkthroughs/first-dashflow.mp4?v=5c5791f8" type="video/mp4" />
+    <track kind="captions" src="/media/walkthroughs/first-dashflow.vtt?v=2a7a5add" srclang="en" label="English" />
+  </video>
+  <figcaption>Build a Dashflow from sample sales (51 s) · <a href="https://cuttlely.com/media/walkthroughs/first-dashflow.mp4?v=5c5791f8">Open video</a> · <a href="https://cuttlely.com/media/walkthroughs/first-dashflow.vtt?v=2a7a5add">English captions</a></figcaption>
+</figure>
+
 <a id="try-the-sample-file"></a>
 
 ## Build from sample sales
@@ -28,7 +36,13 @@ For your own spreadsheet, see [file formats and limits](../reference/dashflows.m
 
 ## Review renewal risk on the canvas
 
-[Watch the 48-second narrated walkthrough](../../website/public/media/grasp/visual-canvas.mp4) or [read the English captions](../../website/public/media/grasp/visual-canvas.vtt). The recording uses an earlier interface and a prepared sample renewal source.
+<figure class="cl-doc-video" id="renewal-walkthrough">
+  <video controls playsinline preload="metadata" width="1280" height="720" poster="/media/grasp/visual-canvas.webp?v=f24b9d4f" aria-label="Review renewal risk and copy a meeting brief in Dashflows">
+    <source src="/media/grasp/visual-canvas.mp4?v=3a175ec3" type="video/mp4" />
+    <track kind="captions" src="/media/grasp/visual-canvas.vtt?v=b6b76941" srclang="en" label="English" />
+  </video>
+  <figcaption>Review renewal risk and copy a meeting brief in Dashflows (45 s) · <a href="https://cuttlely.com/media/grasp/visual-canvas.mp4?v=3a175ec3">Open video</a> · <a href="https://cuttlely.com/media/grasp/visual-canvas.vtt?v=b6b76941">English captions</a></figcaption>
+</figure>
 
 ### Check the renewal total
 

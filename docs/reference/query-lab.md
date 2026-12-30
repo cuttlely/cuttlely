@@ -181,7 +181,7 @@ Before any graph change takes effect, select **Review changes** and review the p
 1. In the **Suggestion assistant** panel (or drawer on narrow viewports), enter a business question and choose **Suggest for question**, or choose **Suggest for this specialist's role**.
 2. The configured model receives a bounded excerpt of catalog metadata, including schema, relation and column names, types, comments and estimated row counts. It also receives which included relations are already selected, the specialist name, and either your question or bounded specialist role text. Role text can include the specialist's routing summary and instructions. The prompt excludes database rows and database credentials. Select **Cancel** to stop an in-flight suggestion request while it is still loading.
 3. Proposals arrive unchecked with plain-text rationales, confidence scores, and validated column citations.
-4. Choose **Select suggested** (or check individual proposals) and select **Apply to specialist** to stage proposals into local checkboxes (additive by default, with an explicit option to replace all checked relations).
+4. Choose **Select suggested** (or check individual proposals) and select **Apply to specialist** to stage proposals into local checkboxes (additive by default, with an explicit option to replace all checked relations). Select **Confirm local update** to put those choices in the table list.
 5. Staging proposals does not save the harness. Finish with the [same review and save steps](../how-to/query-lab.md#mapping-relations-per-specialist) you use for a manual selection.
 
 ## Verifying mapped scopes with Q&A

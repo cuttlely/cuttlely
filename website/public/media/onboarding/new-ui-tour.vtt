@@ -1,0 +1,37 @@
+WEBVTT
+
+00:00:00.280 --> 00:00:03.856
+Take a quick tour of the five areas in the Cuttlely New UI.
+
+00:00:04.520 --> 00:00:11.600
+Open the account menu and turn on Use the New UI. Select
+Cuttlely in the sidebar to open your workspace home.
+
+00:00:12.253 --> 00:00:16.789
+Studio is where you build agent
+teams, chatflows, and agentflows.
+
+00:00:17.453 --> 00:00:21.029
+Chromata has your executions and agent team run history.
+
+00:00:21.687 --> 00:00:26.847
+Anchor has evaluations, datasets, and
+evaluators to check answer quality.
+
+00:00:27.487 --> 00:00:32.023
+Grasp is where authors open Dashflows and create SQL datasets.
+
+00:00:32.687 --> 00:00:39.767
+In SQWD, Service status shows readiness, the
+Chromata runtime, and the application database.
+
+00:00:40.420 --> 00:00:47.836
+Open Dashflows from Grasp. Go back to find Docs and
+Tutorials under Help, then select Cuttlely to return home.
+
+00:00:48.487 --> 00:00:53.335
+To switch back to Classic, turn off
+Use the New UI in the account menu.
+
+00:00:53.987 --> 00:00:57.563
+Select Cuttlely anytime to return to the workspace home.
