@@ -225,10 +225,10 @@ test('prerelease package commands select that version without changing stable re
         `The ${preview} package matches a ${preview} server.\nnpm install @cuttlely/chat@${preview}\n`
     )
     assert.match(releaseDocText('packages/cli/README.md', cliPreview, preview, '2.4.0', EXPECTED), /^npx cuttlely start/)
-    const readme = '**Upcoming** · **2.4.0 adds a feature.**\n**2.3.4 previous feature.**\nLatest stable is **2.3.4**.\n'
+    const readme = '**Upcoming** · **2.4.0 adds a feature.**\n**2.3.4 previous feature.**\nRelease notes for **2.3.4**.\n'
     assert.equal(
         releaseDocText('README.md', readme, preview, '2.4.0', EXPECTED),
-        '**2.4.0 adds a feature.**\n**2.3.4 previous feature.**\nLatest stable is **2.4.0**.\n'
+        '**2.4.0 adds a feature.**\n**2.3.4 previous feature.**\nRelease notes for **2.4.0**.\n'
     )
 })
 
@@ -265,10 +265,10 @@ test('the command exits successfully for a matching tree and nonzero with action
 })
 
 test('a release promotes only its own headline and leaves prior release history intact', () => {
-    const source = '**Upcoming** · **2.3.5 adds a feature.**\n**2.3.4 previous feature.**\nLatest stable is **2.3.4**.\n'
+    const source = '**Upcoming** · **2.3.5 adds a feature.**\n**2.3.4 previous feature.**\nRelease notes for **2.3.4**.\n'
     assert.equal(
         releaseDocText('README.md', source, '2.3.4', '2.3.5'),
-        '**2.3.5 adds a feature.**\n**2.3.4 previous feature.**\nLatest stable is **2.3.5**.\n'
+        '**2.3.5 adds a feature.**\n**2.3.4 previous feature.**\nRelease notes for **2.3.5**.\n'
     )
     const pins = 'Use ghcr.io/cuttlely/cuttlely:2.3.4 with dependency 2.3.4.\n## Release history\nUse ghcr.io/cuttlely/cuttlely:2.3.4.\n'
     assert.equal(
@@ -381,7 +381,7 @@ test('the self-host launcher and image advance together without promoting prerel
     const sample = CONTENTS[file] + 'Also supports Node 24.15.0.\n'
     assert.equal(releaseDocText(file, sample, EXPECTED, '2.4.0-rc.1'), sample)
     assert.equal(releaseDocText(file, sample, EXPECTED, '2.4.0'), sample.replaceAll(EXPECTED, '2.4.0'))
-    for (const pin of ['cuttlely@2.3.4 stop', 'ghcr.io/cuttlely/cuttlely:2.3.4']) {
+    for (const pin of ['cuttlely@2.3.4 start', 'ghcr.io/cuttlely/cuttlely:2.3.4']) {
         const stale = sample.replace(pin, pin.replace(EXPECTED, STALE))
         const errors = checkVersionConsistency(fixture(t, { [file]: stale })).errors
         assert.equal(errors.length, 1)

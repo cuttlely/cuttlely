@@ -15,9 +15,10 @@ import { Icon } from '@astrojs/starlight/components'
 import CopyButton from './CopyButton.astro'
 import ProductPreview from './ProductPreview.astro'
 import { REPO_URL } from '../../scripts/site-config.mjs'
-import { releaseHeadline, releaseVersion } from '../../scripts/release-version.mjs'
+import { changelogLatestVersion, releaseHeadline, releaseVersion } from '../../scripts/release-version.mjs'
 
 const version = releaseVersion()
+const releaseInPreparation = version !== changelogLatestVersion()
 const chapters = [
     ['query-lab', 'Check the math', 'Data'],
     ['anatomy-of-intelligence', 'Platform', 'Platform'],
@@ -50,7 +51,7 @@ const chapters = [
                     {Number(version.split('.')[0]) < 2 && <p>The command installs the published release.</p>}
                 </div>
                 <div class="home-news">
-                    <span><strong data-release-version={version}>New in {version}:</strong> {releaseHeadline(version)}</span>
+                    <span><strong data-release-version={version}>New in {version}:</strong> {releaseHeadline(version)} {releaseInPreparation && <small>Pending publication</small>}</span>
                     <a href="/changelog/">Release notes</a>
                     <a href="/docs/upgrading/">Upgrade guide</a>
                 </div>

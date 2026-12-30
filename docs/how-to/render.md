@@ -6,7 +6,7 @@ Use Render when a team needs one shared Cuttlely on the internet. On your own co
 
 For timeout and streaming concepts that also apply to managed gateways, see the [reverse proxy guide](./reverse-proxy.md). The Blueprint already sets its required proxy hop count.
 
-The Blueprint in [`render.yaml`](../../render.yaml) pulls the published Cuttlely image from GitHub Container Registry. The repository supplies the infrastructure definition; Render does not build the application from its source. The standard Blueprint pins a published release version; custom deployments can pin a verified image digest. Verify the resulting deployment before moving traffic. [Render image deployment reference](https://render.com/docs/deploying-an-image).
+The Blueprint in [`render.yaml`](../../render.yaml) pulls the published Cuttlely image from GitHub Container Registry. The repository supplies the infrastructure definition; Render does not build the application from its source. The standard Blueprint pins the image version for this checkout. During release preparation, deploy from the tag for a [published release](https://github.com/cuttlely/cuttlely/releases/latest). Custom deployments can pin a verified image digest. Verify the resulting deployment before moving traffic. [Render image deployment reference](https://render.com/docs/deploying-an-image).
 
 ## Deploying on ephemeral storage
 
