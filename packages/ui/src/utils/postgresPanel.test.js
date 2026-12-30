@@ -1,4 +1,20 @@
-import { canvasInputParams, POSTGRES_GROUPS, displayParam, isPostgresPanel, postgresGroups, setCount } from './postgresPanel'
+import {
+    actionText,
+    canvasInputParams,
+    datasetGate,
+    datasetSwitchLocked,
+    POSTGRES_GROUPS,
+    displayParam,
+    isPostgresPanel,
+    postgresGroups,
+    selectedRelationCount,
+    setCount,
+    withActionText
+} from './postgresPanel'
+import { CREDENTIAL_INPUT } from './canvasSave'
+
+jest.mock('@/store/constant', () => ({ baseURL: 'http://localhost' }))
+jest.mock('@/api/nodes', () => ({ __esModule: true, default: { executeNodeLoadMethod: jest.fn() } }))
 
 // Field names as the Postgres (MCP) node defines them. Labels and values are made up.
 const params = () => [
@@ -20,11 +36,17 @@ describe('Postgres (MCP) panel groups', () => {
         expect(isPostgresPanel({ name: 'githubMCP' })).toBe(false)
     })
 
-    it('groups every field once, folds Limits and Advanced, and puts unknown fields under Advanced', () => {
+    it('groups every field once, folds Advanced, and puts unknown fields under Advanced', () => {
         const data = { name: 'postgreSQLMCP', inputParams: params(), inputs: {} }
         const groups = postgresGroups(data)
-        expect(groups.map((group) => group.title)).toEqual(['Data source', 'What it can see', 'Model', 'Limits', 'Advanced'])
-        expect(POSTGRES_GROUPS.filter((group) => group.collapsed).map((group) => group.title)).toEqual(['Limits', 'Advanced'])
+        expect(groups.map((group) => group.title)).toEqual(['Data source', 'What it can see', 'Model', 'Advanced'])
+        expect(POSTGRES_GROUPS.filter((group) => group.collapsed).map((group) => group.title)).toEqual(['Advanced'])
+        expect(POSTGRES_GROUPS[3].fields).toEqual([
+            'analystRowCap',
+            'analystTimeoutSeconds',
+            'analystAllowedFunctions',
+            'allowPinDefinitions'
+        ])
         const names = groups.flatMap((group) => group.fields.map((field) => field.name))
         expect(names.sort()).toEqual(
             params()
@@ -32,7 +54,7 @@ describe('Postgres (MCP) panel groups', () => {
                 .filter((name) => name !== 'pinnedQueries')
                 .sort()
         )
-        expect(groups[4].fields.map((field) => field.name)).toContain('zzFutureField')
+        expect(groups[3].fields.map((field) => field.name)).toContain('zzFutureField')
     })
 
     it('shows friendlier labels and placeholders on copies, never on the saved fields', () => {
@@ -62,6 +84,113 @@ describe('Postgres (MCP) panel groups', () => {
     it('counts the fields set in a folded group', () => {
         const data = { name: 'postgreSQLMCP', inputParams: params(), inputs: { analystRowCap: 50, analystTimeoutSeconds: '' } }
         expect(setCount(postgresGroups(data)[3], data.inputs)).toBe(1)
+    })
+})
+
+describe('Postgres tool action text', () => {
+    it('tool text follows the mode', () => {
+        const query = { name: 'query', label: 'QUERY', description: 'Raw instructions' }
+        expect(actionText('sandbox')(query)).toEqual({
+            label: 'Run SQL in the practice store (QUERY)',
+            description:
+                "Lets the agent run SQL in this server's practice store. It can create and change tables there. It cannot reach your own database."
+        })
+        expect(actionText('sandbox')(query).description).not.toContain('read-only')
+        expect(actionText('readonly')(query)).toEqual({
+            label: 'Run SQL queries (QUERY)',
+            description:
+                'Lets the agent run read-only SQL. With tables ticked under Tables and views it can read only those; with none ticked it can read every table this database login can read.'
+        })
+        for (const mode of ['unknown', 'invalid', 'unavailable', undefined]) {
+            expect(actionText(mode)(query)).toEqual({
+                label: 'Run SQL queries (QUERY)',
+                description: 'Lets the agent run SQL where this tool is connected. The Data source note shows where queries go.'
+            })
+            expect(actionText(mode)(query).description).not.toMatch(/read-only|create and change tables/)
+        }
+        for (const mode of ['sandbox', 'readonly', 'unknown', 'invalid', 'unavailable']) {
+            expect(actionText(mode)({ name: 'pin_definition' })).toEqual({
+                label: 'Read saved query SQL (PIN_DEFINITION)',
+                description: 'Lets the agent look at the SQL of saved, tested queries.'
+            })
+            const error = { name: 'error', label: 'Could not list tools', description: 'Server detail' }
+            expect(actionText(mode)(error)).toMatchObject({ label: error.label, description: error.description })
+            expect(actionText(mode)({ name: 'future', label: 'FUTURE', description: 'Raw instructions' })).toEqual({
+                label: 'FUTURE',
+                description: 'Extra query tool.'
+            })
+        }
+        expect(query).toEqual({ name: 'query', label: 'QUERY', description: 'Raw instructions' })
+    })
+
+    it('adds optionText only to a copy of the actions parameter', () => {
+        const param = { name: 'mcpActions', label: 'Available actions', options: [] }
+        const copy = withActionText(param, 'sandbox')
+        expect(copy).not.toBe(param)
+        expect(copy.options).toBe(param.options)
+        expect(copy.optionText({ name: 'query' }).description).toContain('create and change tables')
+        expect(param.optionText).toBeUndefined()
+        const other = { name: 'analystRelations' }
+        expect(withActionText(other, 'sandbox')).toBe(other)
+    })
+})
+
+describe('dataset readiness', () => {
+    it.each([
+        [undefined, 0],
+        [null, 0],
+        ['', 0],
+        [[], 0],
+        [['demo.sales', '', null, 'demo.orders', '  '], 2],
+        ['["demo.sales", "", "demo.orders"]', 2],
+        ['demo.sales, ,demo.orders', 2],
+        ['{}', 0],
+        ['null', 0]
+    ])('counts selected relations in %p', (raw, expected) => {
+        expect(selectedRelationCount(raw)).toBe(expected)
+    })
+
+    it('datasetGate lists what is missing, never changes inputs', () => {
+        const examples = [
+            [{ inputs: {} }, { ready: false, missing: ['connection', 'tables'] }],
+            [
+                { credential: 'demo-connection', inputs: { analystRelations: [] } },
+                { ready: false, missing: ['tables'] }
+            ],
+            [{ inputs: { analystRelations: ['demo.sales'] } }, { ready: false, missing: ['connection'] }],
+            [
+                { credential: 'demo-connection', inputs: { analystRelations: ['demo.sales', 'demo.orders'] } },
+                { ready: true, missing: [] }
+            ],
+            [{ inputs: { [CREDENTIAL_INPUT]: 'picked', analystRelations: '["demo.sales", "demo.orders"]' } }, { ready: true, missing: [] }]
+        ]
+        for (const [data, expected] of examples) {
+            const before = JSON.parse(JSON.stringify(data))
+            expect(datasetGate(data)).toEqual(expected)
+            expect(data).toEqual(before)
+        }
+        expect(datasetGate()).toEqual({ ready: false, missing: ['connection', 'tables'] })
+    })
+
+    it('block all tables is never ready', () => {
+        for (const relations of [undefined, [], ['demo.sales', 'demo.orders']]) {
+            const data = { credential: 'demo-connection', inputs: { analystDenyAll: true, analystRelations: relations } }
+            expect(datasetGate(data)).toEqual({ ready: false, missing: ['blocked'] })
+            expect(datasetSwitchLocked({ name: 'allowDashflowDatasets' }, data)).toBe(true)
+            const approved = { ...data, inputs: { ...data.inputs, allowDashflowDatasets: true } }
+            expect(datasetGate(approved).ready).toBe(false)
+            expect(datasetSwitchLocked({ name: 'allowDashflowDatasets' }, approved)).toBe(false)
+        }
+        expect(datasetGate({ inputs: { analystDenyAll: true } })).toEqual({ ready: false, missing: ['connection', 'blocked'] })
+    })
+
+    it('locks only an unapproved dataset switch until ready', () => {
+        const toggle = { name: 'allowDashflowDatasets' }
+        expect(datasetSwitchLocked(toggle, { inputs: { allowDashflowDatasets: false } })).toBe(true)
+        expect(datasetSwitchLocked(toggle, { inputs: { allowDashflowDatasets: 'true' } })).toBe(true)
+        expect(datasetSwitchLocked(toggle, { inputs: { allowDashflowDatasets: true } })).toBe(false)
+        expect(datasetSwitchLocked(toggle, { credential: 'demo', inputs: { analystRelations: ['demo.sales'] } })).toBe(false)
+        expect(datasetSwitchLocked({ name: 'mcpActions' }, { inputs: {} })).toBe(false)
     })
 })
 

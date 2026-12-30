@@ -1,5 +1,5 @@
 import PropTypes from 'prop-types'
-import { useContext, useState, useEffect, memo } from 'react'
+import { useContext, useState, useEffect, memo, Fragment } from 'react'
 import { useSelector } from 'react-redux'
 import { useEdges } from 'reactflow'
 
@@ -24,7 +24,9 @@ import { normalizeNodeData } from '@/utils/normalizeCanvasFlow'
 import { missingNodeInfo } from '@/utils/missingNode'
 import MissingNodeCard from './MissingNodeCard'
 import { canvasOutputKey } from '@/utils/canvasFieldKey'
-import { canvasInputParams } from '@/utils/postgresPanel'
+import { canvasInputParams, datasetSwitchLocked, isPostgresPanel, withActionText } from '@/utils/postgresPanel'
+import { modeDetail, useAnalystMode } from '@/utils/analystStatus'
+import { DatasetGateHint, ModeBadge, ToolInstructions } from './PostgresPanelSections'
 import { cardPlugParams } from '@/utils/canvasLook'
 import { cardAccentColor, cardAccentSx, cardSecondaryText } from '@/utils/cardAccent'
 import { needsSync } from '@/utils/edgeRefs'
@@ -46,6 +48,8 @@ const CanvasNode = ({ data }) => {
         (data?.queryLabManaged?.version === 1 || pendingDetachNodeIds.includes(data.id))
     const edges = useEdges()
     const inPanel = panelNodeId === data.id
+    const postgres = isPostgresPanel(data)
+    const { mode, loading, retry } = useAnalystMode(data, postgres && !compact && !inPanel)
 
     const [showDialog, setShowDialog] = useState(false)
     const [dialogProps, setDialogProps] = useState({})
@@ -194,26 +198,37 @@ const CanvasNode = ({ data }) => {
                                 )}
                                 {!inPanel && (
                                     <>
+                                        {postgres && (
+                                            <ModeBadge mode={mode} loading={loading} onRetry={retry} detail={modeDetail(mode, data)} />
+                                        )}
                                         {canvasInputParams(data, canvas.componentNodes)
                                             .filter((inputParam) => !inputParam.hidden)
                                             .filter((inputParam) => inputParam.display !== false)
+                                            .map((inputParam) => (postgres ? withActionText(inputParam, mode) : inputParam))
                                             .map((inputParam, index) => (
-                                                <NodeInputHandler
-                                                    key={index}
-                                                    inputParam={inputParam}
-                                                    data={data}
-                                                    disabled={
-                                                        queryLabScopeLocked &&
-                                                        (inputParam.name === 'analystRelations' || inputParam.name === 'analystDenyAll')
-                                                    }
-                                                    onHideNodeInfoDialog={(status) => {
-                                                        if (status) {
-                                                            setIsForceCloseNodeInfo(true)
-                                                        } else {
-                                                            setIsForceCloseNodeInfo(null)
+                                                <Fragment key={index}>
+                                                    <NodeInputHandler
+                                                        inputParam={inputParam}
+                                                        data={data}
+                                                        disabled={
+                                                            (queryLabScopeLocked &&
+                                                                (inputParam.name === 'analystRelations' ||
+                                                                    inputParam.name === 'analystDenyAll')) ||
+                                                            (postgres && datasetSwitchLocked(inputParam, data))
                                                         }
-                                                    }}
-                                                />
+                                                        onHideNodeInfoDialog={(status) => {
+                                                            if (status) {
+                                                                setIsForceCloseNodeInfo(true)
+                                                            } else {
+                                                                setIsForceCloseNodeInfo(null)
+                                                            }
+                                                        }}
+                                                    />
+                                                    {postgres && inputParam.name === 'allowDashflowDatasets' && (
+                                                        <DatasetGateHint data={data} />
+                                                    )}
+                                                    {postgres && inputParam.name === 'mcpActions' && <ToolInstructions data={data} />}
+                                                </Fragment>
                                             ))}
                                         {data.inputParams.find((param) => param.additionalParams) && (
                                             <div

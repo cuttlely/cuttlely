@@ -63,12 +63,13 @@ const dashboard = {
     children: [
         {
             id: 'primary',
-            title: '',
+            title: 'Build',
             type: 'group',
             children: [
                 {
                     id: 'harnesses',
                     title: HARNESS_LABEL,
+                    caption: 'A lead agent with specialists that your app calls by name',
                     type: 'item',
                     url: '/harnesses',
                     icon: icons.IconUsersGroup,
@@ -76,14 +77,52 @@ const dashboard = {
                     permission: 'chatflows:view'
                 },
                 {
-                    id: 'dashflows-sql',
-                    title: 'SQL datasets',
+                    id: 'agentflows',
+                    title: 'Agentflows',
+                    caption: 'Step-by-step workflows on a visual canvas',
                     type: 'item',
-                    url: '/dashflows-sql',
-                    icon: icons.IconChartBar,
-                    permission: 'dashflows:author-sql',
-                    configFlag: 'DASH_FLOWS'
+                    url: '/agentflows',
+                    icon: icons.IconUsersGroup,
+                    breadcrumbs: true,
+                    permission: 'agentflows:view'
                 },
+                {
+                    id: 'chatflows',
+                    title: 'Chatflows',
+                    caption: 'A single chat assistant or simple AI app',
+                    type: 'item',
+                    url: '/chatflows',
+                    icon: icons.IconHierarchy,
+                    breadcrumbs: true,
+                    permission: 'chatflows:view'
+                },
+                {
+                    id: 'assistants',
+                    title: 'Assistants',
+                    caption: 'Ready-made assistants with their own instructions',
+                    type: 'item',
+                    url: '/assistants',
+                    icon: icons.IconRobot,
+                    breadcrumbs: true,
+                    permission: 'assistants:view'
+                },
+                {
+                    id: 'marketplaces',
+                    title: 'Templates',
+                    caption: 'Working examples you can copy and change',
+                    type: 'item',
+                    url: '/marketplaces',
+                    icon: icons.IconBuildingStore,
+                    breadcrumbs: true,
+                    permission: 'templates:marketplace,templates:custom'
+                }
+            ]
+        },
+        {
+            id: 'data',
+            title: 'Data & dashboards',
+            type: 'group',
+            children: [
                 {
                     id: 'dashflows',
                     title: 'Dashflows',
@@ -95,13 +134,14 @@ const dashboard = {
                     configFlag: 'DASH_FLOWS'
                 },
                 {
-                    id: 'chatflows',
-                    title: 'Chatflows',
+                    id: 'dashflows-sql',
+                    title: 'SQL datasets',
+                    caption: 'Saved read-only SQL queries that feed Dashflows cards',
                     type: 'item',
-                    url: '/chatflows',
-                    icon: icons.IconHierarchy,
-                    breadcrumbs: true,
-                    permission: 'chatflows:view'
+                    url: '/dashflows-sql',
+                    icon: icons.IconChartBar,
+                    permission: 'dashflows:author-sql',
+                    configFlag: 'DASH_FLOWS'
                 },
                 {
                     id: 'etl',
@@ -113,14 +153,22 @@ const dashboard = {
                     permission: 'chatflows:view'
                 },
                 {
-                    id: 'agentflows',
-                    title: 'Agentflows',
+                    id: 'document-stores',
+                    title: 'Document Stores',
+                    caption: 'Files and pages your agents can search',
                     type: 'item',
-                    url: '/agentflows',
-                    icon: icons.IconUsersGroup,
+                    url: '/document-stores',
+                    icon: icons.IconFiles,
                     breadcrumbs: true,
-                    permission: 'agentflows:view'
-                },
+                    permission: 'documentStores:view'
+                }
+            ]
+        },
+        {
+            id: 'quality',
+            title: 'Test & monitor',
+            type: 'group',
+            children: [
                 {
                     id: 'executions',
                     title: 'Executions',
@@ -131,23 +179,51 @@ const dashboard = {
                     permission: 'executions:view'
                 },
                 {
-                    id: 'assistants',
-                    title: 'Assistants',
+                    id: 'datasets',
+                    title: 'Datasets',
+                    caption: 'Test questions and expected answers for evaluations',
                     type: 'item',
-                    url: '/assistants',
-                    icon: icons.IconRobot,
+                    url: '/datasets',
+                    activeRoutes: ['/dataset_rows'],
+                    icon: icons.IconDatabase,
                     breadcrumbs: true,
-                    permission: 'assistants:view'
+                    permission: 'datasets:view'
                 },
                 {
-                    id: 'marketplaces',
-                    title: 'Templates',
+                    id: 'evaluators',
+                    title: 'Evaluators',
                     type: 'item',
-                    url: '/marketplaces',
-                    icon: icons.IconBuildingStore,
+                    url: '/evaluators',
+                    icon: icons.IconClipboardCheck,
                     breadcrumbs: true,
-                    permission: 'templates:marketplace,templates:custom'
+                    permission: 'evaluators:view'
                 },
+                {
+                    id: 'evaluations',
+                    title: 'Evaluations',
+                    type: 'item',
+                    url: '/evaluations',
+                    activeRoutes: ['/evaluation_results'],
+                    icon: icons.IconChartHistogram,
+                    breadcrumbs: true,
+                    permission: 'evaluations:view'
+                },
+                {
+                    id: 'usage',
+                    title: 'Usage',
+                    type: 'item',
+                    url: '/usage',
+                    icon: icons.IconChartBar,
+                    breadcrumbs: true,
+                    permission: 'chatflows:view,agentflows:view'
+                }
+            ]
+        },
+        {
+            id: 'connections',
+            title: 'Connect & secure',
+            type: 'group',
+            children: [
                 {
                     id: 'tools',
                     title: 'Tools',
@@ -183,53 +259,6 @@ const dashboard = {
                     icon: icons.IconKey,
                     breadcrumbs: true,
                     permission: 'apikeys:view'
-                },
-                {
-                    id: 'document-stores',
-                    title: 'Document Stores',
-                    type: 'item',
-                    url: '/document-stores',
-                    icon: icons.IconFiles,
-                    breadcrumbs: true,
-                    permission: 'documentStores:view'
-                },
-                {
-                    id: 'datasets',
-                    title: 'Datasets',
-                    type: 'item',
-                    url: '/datasets',
-                    activeRoutes: ['/dataset_rows'],
-                    icon: icons.IconDatabase,
-                    breadcrumbs: true,
-                    permission: 'datasets:view'
-                },
-                {
-                    id: 'evaluators',
-                    title: 'Evaluators',
-                    type: 'item',
-                    url: '/evaluators',
-                    icon: icons.IconClipboardCheck,
-                    breadcrumbs: true,
-                    permission: 'evaluators:view'
-                },
-                {
-                    id: 'evaluations',
-                    title: 'Evaluations',
-                    type: 'item',
-                    url: '/evaluations',
-                    activeRoutes: ['/evaluation_results'],
-                    icon: icons.IconChartHistogram,
-                    breadcrumbs: true,
-                    permission: 'evaluations:view'
-                },
-                {
-                    id: 'usage',
-                    title: 'Usage',
-                    type: 'item',
-                    url: '/usage',
-                    icon: icons.IconChartBar,
-                    breadcrumbs: true,
-                    permission: 'chatflows:view,agentflows:view'
                 }
             ]
         },

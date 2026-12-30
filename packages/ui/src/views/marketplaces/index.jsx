@@ -1,6 +1,6 @@
 import * as React from 'react'
-import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useDispatch } from 'react-redux'
 
 // material-ui
@@ -44,6 +44,11 @@ import { PermissionTab } from '@/ui-component/button/RBACButtons'
 import { Available } from '@/ui-component/rbac/available'
 import ShareWithWorkspaceDialog from '@/ui-component/dialog/ShareWithWorkspaceDialog'
 import WhichFlow from '@/ui-component/flow/WhichFlow'
+import { starterTarget } from '@/ui-component/flow/buildChoices'
+import { templateAddress } from './templatePreview'
+import { templateForUse } from '@/utils/yourKey'
+import credentialsApi from '@/api/credentials'
+import nodesApi from '@/api/nodes'
 
 // API
 import marketplacesApi from '@/api/marketplaces'
@@ -78,6 +83,8 @@ const MenuProps = {
 
 const Marketplace = () => {
     const navigate = useNavigate()
+    const [query, setQuery] = useSearchParams()
+    const handledUse = useRef(null)
     const dispatch = useDispatch()
     useNotifier()
 
@@ -99,7 +106,7 @@ const Marketplace = () => {
     const [view, setView] = React.useState(localStorage.getItem('mpDisplayStyle') || 'card')
     const [search, setSearch] = useState('')
     const [badgeFilter, setBadgeFilter] = useState([])
-    const [typeFilter, setTypeFilter] = useState([])
+    const [typeFilter, setTypeFilter] = useState(() => (types.includes(query.get('type')) ? [query.get('type')] : []))
     const [frameworkFilter, setFrameworkFilter] = useState([])
 
     const getAllCustomTemplatesApi = useApi(marketplacesApi.getAllCustomTemplates)
@@ -344,12 +351,66 @@ const Marketplace = () => {
 
     const goToCanvas = (selectedChatflow) => {
         const titled = { ...selectedChatflow, name: selectedChatflow.name || selectedChatflow.templateName }
-        if (selectedChatflow.type === 'AgentflowV2') {
-            navigate(`/v2/marketplace/${selectedChatflow.id}`, { state: titled })
-        } else {
-            navigate(`/marketplace/${selectedChatflow.id}`, { state: titled })
-        }
+        navigate(templateAddress(selectedChatflow), { state: titled })
     }
+
+    const onUseFlowTemplate = async (flow, type, createPath) => {
+        let note = ''
+        try {
+            const models = await nodesApi.getNodesByCategory('Chat Models')
+            // Without the credential list the copy still moves models the provider no longer lists to current ones.
+            const keys = await credentialsApi.getAllCredentials().catch(() => ({ data: [] }))
+            const adapted = templateForUse(flow, type, models.data || [], keys.data || [])
+            flow = adapted.flow
+            note = adapted.note
+        } catch {
+            // Keep the shipped copy when model or credential access is unavailable.
+        }
+        if (note) dispatch(enqueueSnackbarAction({ message: note, options: { key: Date.now() + Math.random(), variant: 'info' } }))
+        navigate(createPath, { replace: true, state: { templateFlowData: JSON.stringify(flow) } })
+    }
+
+    useEffect(() => {
+        const use = query.get('use')
+        if (!use || handledUse.current === use) return
+        const target = starterTarget(use)
+        if (
+            target &&
+            hasPermission('templates:marketplace') &&
+            !getAllTemplatesMarketplacesApi.data &&
+            !getAllTemplatesMarketplacesApi.error
+        )
+            return
+        handledUse.current = use
+        const template =
+            target &&
+            getAllTemplatesMarketplacesApi.data?.find(
+                (item) => item.type === target.starter.type && item.templateName === target.starter.templateName
+            )
+        if (template) {
+            if (!hasPermission(target.permission)) {
+                // Replace the ?use= entry so Back leaves the preview instead of reopening it.
+                const titled = { ...template, name: template.name || template.templateName }
+                navigate(templateAddress(template), { replace: true, state: titled })
+                return
+            }
+            try {
+                const flow = JSON.parse(template.flowData)
+                onUseFlowTemplate(flow, template.type, target.createPath)
+                return
+            } catch {
+                // An unavailable example leaves the person on the Templates page.
+            }
+        }
+        const next = new URLSearchParams(query)
+        next.delete('use')
+        if (target) {
+            next.set('type', target.starter.type)
+            setTypeFilter([target.starter.type])
+        }
+        setQuery(next, { replace: true })
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [query, getAllTemplatesMarketplacesApi.data, getAllTemplatesMarketplacesApi.error])
 
     useEffect(() => {
         if (hasPermission('templates:marketplace')) {

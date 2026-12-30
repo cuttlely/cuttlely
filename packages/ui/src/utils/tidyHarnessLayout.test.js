@@ -3,6 +3,7 @@ import {
     TIDY_CLEARANCE,
     canUndoTidy,
     estimateNodeSize,
+    freeSpot,
     layoutSize,
     positionSnapshot,
     tidyHarnessLayout,
@@ -71,6 +72,79 @@ const overlaps = (nodes) => {
     }
     return hits
 }
+
+describe('freeSpot', () => {
+    it('freeSpot: open spot kept, 20 placements never overlap, deterministic', () => {
+        const position = { x: 147, y: 93 }
+        const size = { width: 360, height: 1300 }
+        expect(freeSpot(position, size, [])).toBe(position)
+        const placeTwenty = () => {
+            const nodes = []
+            for (let index = 0; index < 20; index += 1) {
+                const nextSize = { width: 240 + (index % 3) * 80, height: 190 + (index % 4) * 350 }
+                const next = freeSpot(position, nextSize, nodes)
+                nodes.push({ id: String(index), position: next, ...nextSize })
+                expect(overlaps(nodes)).toEqual([])
+                for (const previous of nodes.slice(0, -1)) {
+                    expect(
+                        next.x >= previous.position.x + previous.width + 24 ||
+                            next.x + nextSize.width + 24 <= previous.position.x ||
+                            next.y >= previous.position.y + previous.height + 24 ||
+                            next.y + nextSize.height + 24 <= previous.position.y
+                    ).toBe(true)
+                }
+            }
+            return nodes
+        }
+        expect(placeTwenty()).toEqual(placeTwenty())
+    })
+
+    it('uses measured obstacles, the full candidate rectangle, and the requested gap', () => {
+        const node = card('a', 'calculator', 'Tools', 0, 0, { width: 900, height: 1500 })
+        const before = cloneDeep(node)
+        const size = { width: 360, height: 1300 }
+        expect(freeSpot({ x: 800, y: 800 }, size, [node])).toEqual({ x: 1184, y: 800 })
+        const boundary = { x: 924, y: 0 }
+        expect(freeSpot(boundary, size, [node])).toBe(boundary)
+        expect(freeSpot({ x: 900, y: 0 }, size, [node], 0)).toEqual({ x: 900, y: 0 })
+        expect(freeSpot({ x: -350, y: 100 }, size, [node])).not.toEqual({ x: -350, y: 100 })
+        expect(node).toEqual(before)
+    })
+
+    it('tries right, down, left, up, then diagonals clockwise', () => {
+        const size = { width: 100, height: 80 }
+        const at = (x, y) => ({ position: { x, y }, ...size })
+        const obstacles = [at(0, 0)]
+        for (const [x, y] of [
+            [124, 0],
+            [0, 120],
+            [-124, 0],
+            [0, -120],
+            [124, -120],
+            [124, 120],
+            [-124, 120],
+            [-124, -120]
+        ]) {
+            expect(freeSpot({ x: 0, y: 0 }, size, obstacles)).toEqual({ x, y })
+            obstacles.push(at(x, y))
+        }
+    })
+
+    it('ignores parent-relative children and estimates unmeasured cards', () => {
+        const position = { x: 0, y: 0 }
+        const size = { width: 360, height: 700 }
+        const child = { position, data: {}, parentNode: 'iteration' }
+        expect(freeSpot(position, size, [child])).toBe(position)
+        expect(freeSpot(position, size, [{ ...child, parentNode: undefined, parentId: 'iteration' }])).toBe(position)
+        expect(freeSpot(position, size, [{ position, data: { inputParams: [{ type: 'code' }] } }])).toEqual({ x: 384, y: 0 })
+    })
+
+    it('falls back beyond the rightmost obstacle after twelve rings', () => {
+        const size = { width: 100, height: 80 }
+        const nodes = [{ position: { x: -5000, y: -5000 }, width: 10000, height: 10000 }]
+        expect(freeSpot({ x: 17, y: 31 }, size, nodes)).toEqual({ x: 5024, y: 31 })
+    })
+})
 
 describe('tidyHarnessLayout', () => {
     it('changes only position and positionAbsolute; ids, data, order, other fields and edges stay identical', () => {

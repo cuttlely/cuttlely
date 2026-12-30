@@ -671,6 +671,7 @@
     }
 }
 .vs-placeholder {
+    position: relative;
     width: 360px;
     height: 270px;
     border: 2px dashed var(--df-accent);
@@ -1478,4 +1479,105 @@
     display: grid;
     grid-template-columns: 1fr;
     gap: 12px;
+}
+
+.vs-placeholder.is-active {
+    border: 2px solid var(--df-accent);
+}
+.vs-placeholder:not(.is-active) {
+    opacity: 0.8;
+    cursor: pointer;
+}
+.vs-placeholder-remove {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 28px;
+    height: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border-radius: 8px;
+    border: 1px solid var(--df-edge);
+    background: var(--vs-surface, var(--vs-chrome));
+    color: var(--df-ink);
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+}
+.vs-placeholder-remove:hover:enabled {
+    border-color: var(--df-accent);
+    background: color-mix(in srgb, var(--df-accent) 16%, var(--vs-surface, var(--vs-chrome)));
+}
+
+.vs-layouts {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    margin: 16px 0 24px;
+}
+.vs .vs-layout {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 16px;
+    text-align: left;
+    white-space: normal;
+    color: var(--df-ink);
+    background: var(--vs-chrome);
+    border: 1px solid var(--df-accent);
+    border-radius: 12px;
+}
+.vs-layout svg {
+    width: 96px;
+    height: 72px;
+    fill: var(--df-accent);
+}
+.vs-layout small {
+    color: var(--df-ink);
+}
+.vs-fill {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    margin: 12px;
+    border: 2px solid var(--df-accent);
+    border-radius: 12px;
+    background: var(--vs-chrome);
+    color: var(--df-ink);
+}
+.vs-fill select {
+    min-width: 0;
+    max-width: 100%;
+    color: var(--df-ink);
+    background: var(--vs-chrome);
+}
+.vs-fill button {
+    cursor: pointer;
+    padding: 8px 12px;
+    color: var(--df-ink);
+    background: var(--vs-chrome);
+    border: 1px solid var(--df-accent);
+    border-radius: 8px;
+}
+.vs .vs-fill .vs-primary {
+    background: var(--df-accent);
+    color: var(--vs-chrome);
+}
+.vs-fill span {
+    flex: 1 1 240px;
+}
+@media (max-width: 900px) {
+    .vs-layouts {
+        grid-template-columns: 1fr;
+    }
+}
+@media (max-width: 760px) {
+    .vs-fill > * {
+        flex-basis: 100%;
+    }
 }

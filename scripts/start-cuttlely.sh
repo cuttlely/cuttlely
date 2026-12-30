@@ -24,9 +24,12 @@ if [[ -z "${CUTTLELY_START_INNER:-}" ]]; then
     trap forward_stop TERM INT
     # Only the first inner copy is the container's first boot. Every later copy is a restart in place, where
     # /api/v1/ping/live answers as soon as the server listens and the profile recompile gates readiness only.
-    unset CUTTLELY_STACK_RESTARTED
+    unset CUTTLELY_STACK_RESTARTED CUTTLELY_COORDINATOR_RECOVERY
+    status=0
     while true; do
-        if [[ "$recovery_restart" -eq 1 ]]; then
+        if [[ "$status" -eq 77 ]]; then
+            CUTTLELY_START_INNER=1 node "$ROOT/packages/server/bin/coordinator-supervisor.cjs" --recover "$ROOT/scripts/start-cuttlely.sh" "$@" &
+        elif [[ "$recovery_restart" -eq 1 ]]; then
             # Reuse the boot gate's existing background-compile cap on recovery only.
             # Keep this outage below Render's sustained-failure window as well as Docker's probe budget.
             recovery_cap="${CUTTLELY_GATEWAY_STARTING_WAIT_SECONDS:-180}"
@@ -48,9 +51,10 @@ if [[ -z "${CUTTLELY_START_INNER:-}" ]]; then
         # 76: the server could not get ready with changed server settings. Start it again so safe boot can count the
         # failed start; after two, it puts back the last settings that worked. It never loops: with the settings that
         # last worked, the server does not exit with 76.
-        if [[ "$stopping" -eq 1 || ( "$status" -ne 75 && "$status" -ne 76 ) ]]; then
+        if [[ "$stopping" -eq 1 || ( "$status" -ne 75 && "$status" -ne 76 && "$status" -ne 77 ) ]]; then
             exit "$status"
         fi
+        if [[ "$status" -eq 77 ]]; then continue; fi
         recovery_restart=0
         if [[ "$status" -eq 75 ]] && [[ -f "${CUTTLELY_DATA_DIR:-$ROOT/.cuttlely}/hermes-supervisor.json" ]] &&
             grep -q '"detail":"cooldown complete"' "${CUTTLELY_DATA_DIR:-$ROOT/.cuttlely}/hermes-supervisor.json"; then
@@ -92,8 +96,10 @@ if [[ -f "$SETTINGS_ENV_CLI" ]]; then
     exec {settings_fd}<&-
     if wait "$settings_pid"; then
         :
-    elif [[ "$?" -eq 3 || -n "${CUTTLELY_SERVER_SETTINGS_POSTGRES_URL:-}" ]]; then
-        exit 1
+    else
+        settings_status=$?
+        if [[ "$settings_status" -eq 77 ]]; then exit 77; fi
+        if [[ "$settings_status" -eq 3 || -n "${CUTTLELY_SERVER_SETTINGS_POSTGRES_URL:-}" ]]; then exit 1; fi
     fi
 fi
 
@@ -729,6 +735,7 @@ CUTTLELY_PID=$!
 # Only the server reads the first-owner password values. The agent runtime and everything else started below must not
 # inherit them. The *_FILE paths stay: they name a file, not a secret.
 unset CUTTLELY_INITIAL_OWNER_PASSWORD CUTTLELY_INITIAL_OWNER_PASSWORD_HASH
+unset CUTTLELY_COORDINATOR_RECOVERY CUTTLELY_COORDINATOR_BUSY_FILE
 cd "$ROOT"
 if [[ "$native_package" -eq 1 ]]; then
     echo "Cuttlely boot, step 2 of 2: using the native agent runtime."

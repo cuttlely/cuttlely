@@ -1,22 +1,33 @@
 WEBVTT
 
-1
-00:00:00.300 --> 00:00:07.068
-Use bounded model suggestions to pick relations faster, then verify specialist scopes in live Q and A.
+00:00:00.280 --> 00:00:05.776
+With a Query Lab model configured, ask for
+table suggestions and test the saved scope.
 
-2
-00:00:07.518 --> 00:00:18.438
-Ask the Suggestion assistant a business question. Proposals arrive unchecked with rationales, confidence scores, and cited columns, and you can cancel an in-flight request anytime.
+00:00:06.420 --> 00:00:14.796
+Enter a business question in Suggestion assistant. Choose Suggest for
+question to send catalog metadata, without copying database rows.
 
-3
-00:00:18.888 --> 00:00:28.224
-Select suggested and Apply to specialist only stage checkboxes. Save by running Preview sync, Apply mapping changes, and Save harness.
+00:00:15.453 --> 00:00:24.141
+The proposal starts unchecked. Review the rationale, select the
+suggestion and choose Apply to specialist. Then confirm the local update.
 
-4
-00:00:28.674 --> 00:00:37.050
-Test the saved draft in chat, then publish. Sales Summary answers using only its mapped revenue view on both Draft and Live.
+00:00:24.787 --> 00:00:31.555
+Proposals stage table choices. Review changes, apply
+the scope, and save the harness before testing.
 
-5
-00:00:37.500 --> 00:00:44.580
-When asked for a table outside its scope, such as customers, the specialist refuses instead of reading unapproved data.
+00:00:32.220 --> 00:00:38.340
+In draft Chat, ask for revenue by region. The
+analyst uses the approved daily revenue view.
 
+00:00:38.987 --> 00:00:43.523
+Publish the checked draft, then try the
+same revenue question in Live Chat.
+
+00:00:44.187 --> 00:00:49.035
+Ask it to read customers. The analyst
+cannot query an unapproved table.
+
+00:00:49.687 --> 00:00:54.223
+A saved scope gives the specialist a
+clear boundary for its database queries.

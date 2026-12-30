@@ -9,9 +9,34 @@ export const NODE_DISPLAY = {
         label: 'Postgres (MCP)',
         subtitle: 'Postgres database tool. Any agent or flow can use it.',
         group: 'Database',
-        aliases: ['postgres', 'postgresql', 'postgresql mcp', 'mcp', 'database', 'sql'],
+        aliases: ['postgres', 'postgresql', 'postgresql mcp', 'mcp', 'database', 'sql', 'analyst', 'query lab', 'sandbox', 'sqlite'],
         docs: 'https://github.com/cuttlely/cuttlely/blob/main/docs/how-to/analyst.md'
     }
+}
+
+const WAREHOUSE = ['analyst', 'database', 'warehouse', 'sql']
+export const SEARCH_ALIASES = {
+    harnessSpecialist: ['analyst', 'specialist', 'team member', 'agent'],
+    harnessChief: ['team lead', 'lead', 'agent team'],
+    harness: ['agent team', 'analyst'],
+    snowflakeQueryLab: WAREHOUSE,
+    bigqueryQueryLab: WAREHOUSE,
+    databricksQueryLab: WAREHOUSE,
+    salesforceQueryLab: ['analyst', 'crm', 'sql']
+}
+
+export const TYPE_DISPLAY = { HarnessChief: 'Team lead', HarnessSpecialist: 'Specialist', 'PostgreSQL MCP Tool': 'Database tool' }
+export const displayAnchorLabel = (label) => TYPE_DISPLAY[label] || label
+export const displayType = (type) =>
+    String(type || '')
+        .split(' | ')
+        .map((part) => TYPE_DISPLAY[part] || part)
+        .join(' | ')
+
+export const INPUT_DISPLAY = { harnessSpecialist: { attached: 'Tools and data' } }
+
+export function displayInputLabel(name, inputAnchor) {
+    return inputAnchor?.label === 'Attached' ? INPUT_DISPLAY[name]?.[inputAnchor.name] || inputAnchor.label : inputAnchor?.label
 }
 
 export const SPECIALIST_NODE = 'harnessSpecialist'
@@ -61,7 +86,7 @@ export function regroupForPalette(grouped, expanded = {}) {
 // Words a search can match for a node: its name, saved label, shown label and aliases.
 export function nodeSearchTerms(node) {
     const entry = NODE_DISPLAY[node?.name]
-    const terms = [node?.name, node?.label]
+    const terms = [node?.name, node?.label, ...(SEARCH_ALIASES[node?.name] || [])]
     if (entry) terms.push(entry.label, entry.group, ...entry.aliases)
     return terms.filter((term) => typeof term === 'string' && term)
 }

@@ -1,9 +1,24 @@
 /** @jest-environment <rootDir>/src/__mocks__/jsdomCanvasEnvironment.js */
 jest.mock('@/store/constant', () => ({ uiBaseURL: 'http://localhost', baseURL: 'http://localhost' }))
+const nodeObservers = new Map()
 globalThis.ResizeObserver = class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
+    constructor(onResize) {
+        this.onResize = onResize
+        this.targets = new Set()
+    }
+    observe(target) {
+        if (!target.matches('.react-flow__node')) return
+        this.targets.add(target)
+        nodeObservers.set(target, this.onResize)
+    }
+    unobserve(target) {
+        this.targets.delete(target)
+        nodeObservers.delete(target)
+    }
+    disconnect() {
+        for (const target of this.targets) nodeObservers.delete(target)
+        this.targets.clear()
+    }
 }
 globalThis.DOMMatrixReadOnly =
     globalThis.DOMMatrixReadOnly ||
@@ -119,7 +134,7 @@ jest.mock('@/api/client', () => {
     }
     return { __esModule: true, default: client }
 })
-import { render } from '@testing-library/react'
+import { fireEvent, render, waitFor } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import { RouterProvider, createMemoryRouter } from 'react-router-dom'
 import { store } from '@/store'
@@ -164,7 +179,7 @@ const tick = (ms = 50) =>
 let router
 const q = (id) => document.querySelector('[data-testid="' + id + '"]')
 
-async function openWithPendingSelection() {
+function openCanvas() {
     window.history.replaceState({ idx: 1 }, '', '/harnesscanvas/h-1')
     document.body.insertAdjacentHTML('beforeend', '<div id="portal"></div>')
     router = createMemoryRouter(
@@ -176,6 +191,10 @@ async function openWithPendingSelection() {
         { initialEntries: ['/harnesses', '/harnesscanvas/h-1'], initialIndex: 1 }
     )
     render(createElement(Provider, { store }, createElement(RouterProvider, { router })))
+}
+
+async function openWithPendingSelection() {
+    openCanvas()
     await tick(300)
     await act(async () => q('mode-tab-query-lab').click())
     await tick(300)
@@ -186,6 +205,33 @@ async function openWithPendingSelection() {
     await act(async () => checkbox.click())
     await tick(200)
 }
+
+describe('canvas node drops', () => {
+    async function dropCalculator() {
+        openCanvas()
+        await waitFor(() => expect(document.querySelector('.react-flow__node[data-id="pg_1"]')).not.toBeNull())
+        const entry = { name: 'calculator', label: 'Calculator', type: 'Calculator', baseClasses: ['Tool'], inputs: [] }
+        const drop = new MouseEvent('drop', { bubbles: true, clientX: 100, clientY: 50 })
+        drop.dataTransfer = { getData: () => JSON.stringify(entry) }
+        fireEvent(document.querySelector('.react-flow__pane'), drop)
+        const node = document.querySelector('.react-flow__node[data-id="calculator_0"]')
+        expect(node).not.toBeNull()
+        expect(node.style.visibility).toBe('hidden')
+        return node
+    }
+
+    it('reveals a dropped card on its first dimensions change', async () => {
+        const node = await dropCalculator()
+        Object.defineProperties(node, { offsetWidth: { value: 260 }, offsetHeight: { value: 138 } })
+        act(() => nodeObservers.get(node)([{ target: node }]))
+        expect(node.style.visibility).toBe('visible')
+    })
+
+    it('reveals a dropped card when React Flow sends no dimensions change', async () => {
+        const node = await dropCalculator()
+        await waitFor(() => expect(node.style.visibility).toBe('visible'))
+    })
+})
 
 describe('Query Lab Save and leave uses the real save acknowledgement (issue #830)', () => {
     afterEach(() => {

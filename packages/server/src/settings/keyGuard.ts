@@ -1,3 +1,4 @@
+import { retryRecoveryBoot } from './coordinatorRecovery'
 import type { DataSource } from 'typeorm'
 import { forCredentialGeneration, credentialEnvelopeGeneration, newCredentialGeneration } from './credentialEnvelope'
 import { requireVerifiedSettingsSelection } from './postgres'
@@ -69,6 +70,7 @@ export async function verifyInstallationKey(source: DataSource, warn: (message: 
         }
     } catch (error) {
         if (error instanceof InstallationKeyGuardError) throw error
+        retryRecoveryBoot(error)
         issue = 'The installation encryption-key verifier could not be read or initialized.'
     } finally {
         await runner.release()

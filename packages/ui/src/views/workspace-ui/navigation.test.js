@@ -1,8 +1,20 @@
-import { activeArea, areas, classicFallback, home, teamRunPath, visibleTool } from './navigation'
+import { activeArea, areas, areaSubtitles, classicFallback, home, teamRunPath, visibleTool } from './navigation'
 
 const auth = (permissions) => ({
     hasPermission: (permission) => permission.split(',').some((part) => permissions.includes(part)),
     hasDisplay: () => true
+})
+
+test('every brand area has a plain-English subtitle', () => {
+    expect(areaSubtitles).toEqual({
+        unite: 'Home: recent work and quick starts',
+        studio: 'Build agent teams and flows',
+        chromata: 'Watch runs and run history',
+        anchor: 'Test answers and check evidence',
+        grasp: 'Dashboards, data and analyst results',
+        sqwd: 'Server health, logs and settings'
+    })
+    expect(Object.keys(areaSubtitles)).toEqual([home, ...areas].map((area) => area.slug))
 })
 
 test('the signed-in navigation shares the canonical brand names and actions', () => {

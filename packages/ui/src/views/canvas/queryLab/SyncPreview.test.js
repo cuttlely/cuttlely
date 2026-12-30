@@ -74,8 +74,7 @@ describe('SyncPreview save and publish hints', () => {
             postgresSource: true
         })
         expect(byTestId(container, 'ql-publish-hint')).toBeNull()
-        expect(byTestId(container, 'ql-sync-ordered-path').textContent).toMatch(/Save updates Live/)
-        expect(byTestId(container, 'ql-sync-ordered-path').textContent).not.toMatch(/then publish/)
+        expect(byTestId(container, 'ql-sync-ordered-path')).toBeNull()
         expect(container.textContent).not.toContain('Dashflow sources')
     })
 

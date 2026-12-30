@@ -148,7 +148,7 @@ describe('credential export and import', () => {
         const message = credentialRebindError(rebound)
         expect(message).toContain('2 credentials named "Bakery model"')
         expectNoCredentialNameChange(message)
-        const guide = fs.readFileSync(path.resolve(__dirname, '../../../../docs/how-to/harnesses.md'), 'utf8')
+        const guide = fs.readFileSync(path.resolve(__dirname, '../../../../docs/reference/harnesses.md'), 'utf8')
         const guidance = guide.split('\n').find((line) => line.includes('more than one credential has that name and type'))
         expectNoCredentialNameChange(guidance)
         const source = fs.readFileSync(path.resolve(__dirname, './credentialRebind.js'), 'utf8')

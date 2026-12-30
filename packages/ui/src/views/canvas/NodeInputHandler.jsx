@@ -51,6 +51,7 @@ import { DataGrid } from '@/ui-component/grid/DataGrid'
 import { File } from '@/ui-component/file/File'
 import { SwitchInput } from '@/ui-component/switch/Switch'
 import { DENSE_ROW_PADDING } from '@/utils/canvasLook'
+import { displayInputLabel, displayType } from '@/utils/nodeDisplayNames'
 import { flowContext } from '@/store/context/ReactFlowContext'
 import { JsonEditorInput } from '@/ui-component/json/JsonEditor'
 import { TooltipWithParser } from '@/ui-component/tooltip/TooltipWithParser'
@@ -884,7 +885,7 @@ const NodeInputHandler = ({
         <div ref={ref}>
             {inputAnchor && (
                 <>
-                    <CustomWidthTooltip placement='left' title={inputAnchor.type}>
+                    <CustomWidthTooltip placement='left' title={displayType(inputAnchor.type)}>
                         <Handle
                             type='target'
                             position={Position.Left}
@@ -901,7 +902,7 @@ const NodeInputHandler = ({
                     </CustomWidthTooltip>
                     <Box sx={{ p: dense ? DENSE_ROW_PADDING : 2 }}>
                         <Typography variant={dense ? 'body2' : 'body1'}>
-                            {inputAnchor.label}
+                            {displayInputLabel(data.name, inputAnchor)}
                             {!inputAnchor.optional && <span style={{ color: 'red' }}>&nbsp;*</span>}
                             {inputAnchor.description && <TooltipWithParser style={{ marginLeft: 10 }} title={inputAnchor.description} />}
                         </Typography>
@@ -912,7 +913,7 @@ const NodeInputHandler = ({
             {((inputParam && !inputParam.additionalParams) || isAdditionalParams) && (
                 <>
                     {inputParam.acceptVariable && !isAdditionalParams && (
-                        <CustomWidthTooltip placement='left' title={inputParam.type}>
+                        <CustomWidthTooltip placement='left' title={displayType(inputParam.type)}>
                             <Handle
                                 type='target'
                                 position={Position.Left}
@@ -1500,6 +1501,7 @@ const NodeInputHandler = ({
                                         name={inputParam.name}
                                         nodeData={data}
                                         value={data.inputs[inputParam.name] ?? inputParam.default ?? 'choose an option'}
+                                        optionText={inputParam.optionText}
                                         freeSolo={inputParam.freeSolo}
                                         multiple={inputParam.type === 'asyncMultiOptions'}
                                         isCreateNewOption={EDITABLE_OPTIONS.includes(inputParam.name)}
