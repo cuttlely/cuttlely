@@ -1,0 +1,33 @@
+WEBVTT
+
+00:00:00.280 --> 00:00:04.816
+Here is how to sign in to a fresh
+Cuttlely workspace with a local account.
+
+00:00:05.487 --> 00:00:12.567
+Find the one-time setup code in the startup logs. Open the
+setup link, or paste the code here and choose Continue.
+
+00:00:13.220 --> 00:00:19.028
+On Create the owner account, enter your name,
+your email, and the same password twice.
+
+00:00:19.687 --> 00:00:25.183
+Select Create account. Cuttlely signs you in
+and opens Chatflows in the Classic layout.
+
+00:00:25.853 --> 00:00:31.661
+In the sidebar, Build opens your agent
+teams. Data & Dashboards opens Dashflows.
+
+00:00:32.320 --> 00:00:38.776
+From Dashflows, use your browser’s Back button.
+Then open the account menu and select Logout.
+
+00:00:39.420 --> 00:00:45.228
+Enter the same email and password and choose Sign
+in. Open the account menu to check your name.
+
+00:00:45.887 --> 00:00:50.735
+You are signed in. The next tutorial
+shows how to build your first agent team.

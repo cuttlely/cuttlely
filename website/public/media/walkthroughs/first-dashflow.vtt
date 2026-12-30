@@ -1,0 +1,31 @@
+WEBVTT
+
+00:00:00.280 --> 00:00:03.520
+Build a Dashflow from the built-in sample sales data.
+
+00:00:04.187 --> 00:00:10.955
+Open Dashflows. Choose Use a spreadsheet or
+try sample data, then Try sample sales data.
+
+00:00:11.620 --> 00:00:19.348
+Name the dashboard Sample sales review. Exclude the Internal
+column. That leaves three columns and all six rows.
+
+00:00:20.020 --> 00:00:27.436
+Keep Sales, Total, Region, and Date. Add a donut
+chart under Compare with, then preview your cards.
+
+00:00:28.087 --> 00:00:35.503
+Check that total sales are 9,231.00 and that the
+record count is six. Save your personal dashboard.
+
+00:00:36.153 --> 00:00:42.609
+Select Europe on the regional chart. The
+three sales in the evidence add up to 3,330.
+
+00:00:43.253 --> 00:00:47.141
+Reopen it from My dashboards to
+check that the same cards are saved.
+
+00:00:47.787 --> 00:00:50.715
+Open your dashboard again from My dashboards.

@@ -1,40 +1,29 @@
 WEBVTT
 
-00:00:00.390 --> 00:00:02.590
-Let's get ready for
-Monday's sales meeting.
+00:00:00.280 --> 00:00:05.128
+Build a personal dashboard from an approved
+renewal source on a published agent team.
 
-00:00:03.250 --> 00:00:06.030
-I'll pick our team here,
-in the advanced editor.
+00:00:05.787 --> 00:00:11.595
+On a blank Dashflows canvas, open
+Settings and select Open advanced editor.
 
-00:00:06.900 --> 00:00:08.830
-Under Weekly GTM Review,
+00:00:12.253 --> 00:00:22.549
+Select the renewal agent team and choose Weekly GTM review. Ask for the
+thirty-day total, count by region, monthly risk, and next actions with owners.
 
-00:00:08.860 --> 00:00:11.840
-I'll ask for renewals
-due in the next 30 days.
+00:00:23.220 --> 00:00:27.420
+Select Preview dashboard and check
+the proposed cards and their sources.
 
-00:00:13.040 --> 00:00:15.270
-Oh, looks like one source didn't respond.
+00:00:28.087 --> 00:00:36.463
+The preview shows six contracts worth 3.2 million dollars. Scroll
+down to Refine this preview and ask to call it Renewal briefing.
 
-00:00:15.300 --> 00:00:18.380
-That's okay. We can still
-review the cards that came back.
+00:00:37.120 --> 00:00:43.240
+Select Update preview. Check the new title,
+then choose Save personal draft and load.
 
-00:00:19.230 --> 00:00:22.950
-We've got six renewals here,
-worth $3.2 million.
-
-00:00:23.610 --> 00:00:26.930
-Want to change the layout?
-Just ask, right here.
-
-00:00:28.440 --> 00:00:30.680
-I'll save this as a personal draft.
-
-00:00:30.760 --> 00:00:34.160
-That gives me time to check that
-missing source before I share it.
-
-NOTE Synthetic narration using Kyutai Pocket TTS (https://huggingface.co/kyutai/pocket-tts-without-voice-cloning), preset Jane, CSTR VCTK Corpus v0.92 p339, Yamagishi, Veaux and MacDonald (https://doi.org/10.7488/ds/2645). CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ . Original script, timing and mix by Cuttlely.
+00:00:43.887 --> 00:00:48.087
+Open the investigation walkthrough to
+inspect the evidence behind your dashboard.

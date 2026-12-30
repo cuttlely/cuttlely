@@ -1,44 +1,29 @@
 WEBVTT
 
-00:00:00.460 --> 00:00:02.580
-Let's ask for two things at once.
+00:00:00.280 --> 00:00:07.048
+Design a file dashboard with AI. This example uses
+sample sales and a configured model on an agent team.
 
-00:00:02.800 --> 00:00:05.090
-What's the median sale in each region,
+00:00:07.720 --> 00:00:15.136
+On the blank canvas, choose Use a spreadsheet or
+try sample data. Select Try sample sales data.
 
-00:00:05.120 --> 00:00:07.200
-and how much did we sell overall?
+00:00:15.787 --> 00:00:23.827
+Set Internal to Exclude, then open Design with AI. Only the
+question and selected column names and types go to the model.
 
-00:00:07.860 --> 00:00:09.620
-I'll open the sample file,
+00:00:24.487 --> 00:00:33.487
+Ask for median sales by region and total sales across all regions.
+Select Suggest charts, then review the suggested calculations.
 
-00:00:09.840 --> 00:00:12.260
-and leave out that
-column of private notes.
+00:00:34.153 --> 00:00:43.153
+Choose Preview charts to calculate the results from the selected rows. Check
+the median by region and the total of nine thousand two hundred thirty-one.
 
-00:00:13.260 --> 00:00:16.720
-The model sees my question,
-the column names and their types.
+00:00:43.820 --> 00:00:49.316
+Select Save personal dashboard to keep the two
+charts and the source records in your workspace.
 
-00:00:17.000 --> 00:00:18.940
-The rows stay out of the prompt.
-
-00:00:20.470 --> 00:00:23.040
-Here's my regional breakdown,
-and there's the total.
-
-00:00:23.070 --> 00:00:25.660
-Before we save, let's use
-Freestyle to count the rows,
-
-00:00:25.690 --> 00:00:27.410
-just to make sure we got them all.
-
-00:00:28.300 --> 00:00:30.370
-Six rows. Perfect!
-
-00:00:30.400 --> 00:00:32.860
-That matches our spreadsheet.
-Let's save it.
-
-NOTE Synthetic narration using Kyutai Pocket TTS (https://huggingface.co/kyutai/pocket-tts-without-voice-cloning), preset Jane, CSTR VCTK Corpus v0.92 p339, Yamagishi, Veaux and MacDonald (https://doi.org/10.7488/ds/2645). CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ . Original script, timing and mix by Cuttlely.
+00:00:49.987 --> 00:00:54.523
+Review the field choices and chart results
+before saving a personal dashboard.

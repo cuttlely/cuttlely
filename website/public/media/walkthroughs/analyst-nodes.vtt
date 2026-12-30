@@ -1,0 +1,29 @@
+WEBVTT
+
+00:00:00.280 --> 00:00:04.480
+Give a Harness Specialist access
+to a read-only reporting database.
+
+00:00:05.120 --> 00:00:12.848
+This team already has a Postgres (MCP) card wired to its analyst
+specialist. Select the database card to see its settings.
+
+00:00:13.520 --> 00:00:19.640
+Under Data source, select the saved Sample Shop
+connection. Check for the Read-only database badge.
+
+00:00:20.287 --> 00:00:27.703
+Under What it can see, refresh Tables and views. Select the
+daily revenue view to limit what this specialist can read.
+
+00:00:28.353 --> 00:00:34.809
+In Tools it can use, check that Run SQL queries
+is selected. Close settings and save the harness.
+
+00:00:35.453 --> 00:00:42.869
+Open Chat and ask for daily gross revenue by region.
+Expand analyst on the Run card to see the executed query.
+
+00:00:43.520 --> 00:00:49.976
+The analyst uses the table list you saved. Open Query
+Lab to review its scope against the live catalog.
