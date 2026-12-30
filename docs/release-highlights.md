@@ -4,6 +4,8 @@ Find feature guides for previous releases. See the [changelog](../CHANGELOG.md) 
 
 ## New in 2.7.2
 
+The linked Query Lab guides use the 2.7.3 interface. In 2.7.2, use **1. Preview sync**, **2. Apply mapping changes**, then **3. Save harness** to save a scope.
+
 -   [Connect BigQuery or Databricks](./reference/query-lab.md#connect-snowflake-salesforce-bigquery-or-databricks) in Query Lab. Live BigQuery and Databricks checks are outstanding.
 -   [Find Query Lab](./how-to/query-lab.md#configuring-query-lab) from the agent team list or a new harness, with clearer mapping, scope and save guidance. Query Lab stays optional and off unless enabled.
 -   [Archive, restore or permanently delete an archived dashboard](./reference/dashflows.md#archive-restore-and-permanently-delete-a-dashboard) in Studio or through the [CLI lifecycle commands](./how-to/developer-cli.md#archive-restore-and-delete-a-dashboard).
@@ -16,7 +18,7 @@ Find feature guides for previous releases. See the [changelog](../CHANGELOG.md) 
 
 ## New in 2.7.0
 
-[Find the missing $12 in three orders](./reference/query-lab.md#test-a-revenue-total). Define revenue once, compare a saved query with an expected result and follow a dashboard total back to its source. Learn how to [connect Snowflake or Salesforce](./reference/query-lab.md#connect-snowflake-salesforce-bigquery-or-databricks) and [review a contract in Git](./how-to/developer-cli.md#review-a-query-lab-contract-in-git).
+[Find the missing $12 in three orders](./reference/query-lab.md#test-a-revenue-total). Define revenue once, compare a saved query with an expected result and follow a dashboard total back to its source. Learn how to [connect Snowflake or Salesforce](./reference/query-lab.md#connect-snowflake-salesforce-bigquery-or-databricks) and [review a contract in Git](./how-to/developer-cli.md#review-a-query-lab-contract-in-git). The linked Query Lab steps use the 2.7.3 interface. In 2.7.2, use **1. Preview sync**, **2. Apply mapping changes**, then **3. Save harness**.
 
 ## New in 2.6.0
 

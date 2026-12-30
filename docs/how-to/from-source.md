@@ -135,6 +135,8 @@ More about the account, a lost password, and WorkOS for a team: [Sign in](./sign
 
 ## The first page
 
+The navigation and screenshot below use the 2.7.3 interface. In 2.7.2 Classic, entries such as **Harness · Agent Team**, **Dashflows**, **SQL datasets** and **Credentials** appear directly in the sidebar. The layout switch is **Classic / New UI**.
+
 After sign-in the app opens **Chatflows**. The Classic sidebar groups tools by task: **Build** for agent teams, flows, assistants and templates; **Data & Dashboards** for Dashflows, SQL datasets, ETL and document stores; **Test & Monitor** for executions, datasets, evaluations and usage; and **Connect & Secure** for tools, credentials, variables and access keys. **Admin** holds account and server controls. Each entry shows only to someone who can open it. Server Settings and Version History are for the organization owner. **Help** links to **Docs** and **Tutorials** in both layouts. Use **Use the New UI** in the account menu or Appearance to try navigation grouped by Studio, Chromata, Anchor, Grasp and SQWD. Your flows and data stay the same. Your name and **Logout** are under the gear at the top right.
 
 ![Chatflows in Classic. The sidebar groups navigation under Build and Data & Dashboards, with Docs and Tutorials in Help. The Chatflows page shows Conversation Chain and Tool Agent examples and asks What are you building?](../images/from-source/first-signed-in.png)

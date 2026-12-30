@@ -4,6 +4,8 @@
 
 Open **Grasp → Dashflows**. In Classic, choose **Data & Dashboards → Dashflows**. A new dashboard starts with a visual canvas. Type a question for the whole dashboard, or pick a chart and ask for just that chart.
 
+This reference uses the 2.7.3 interface. In 2.7.2 Classic, open **Dashflows** or **SQL datasets** directly in the sidebar. See the [Cuttlely 2.7.2 Dashflows guide](https://github.com/cuttlely/cuttlely/blob/v2.7.2/docs/how-to/dashflows.md).
+
 ## Getting started
 
 | What you have                     | Where to start                                                                                                                                |
@@ -235,6 +237,8 @@ If the time window is unclear, enter the period in **Your answer** and preview a
 
 ## Build with a wizard, a visual measure, or SQL
 
+The schema-aware controls and the staged **Data** tab changes below describe 2.7.3. For 2.7.2, follow the [Cuttlely 2.7.2 card editor guide](https://github.com/cuttlely/cuttlely/blob/v2.7.2/docs/how-to/dashflows.md#build-with-a-wizard-a-visual-measure-or-sql).
+
 On a harness dashboard, choose **Add card** → **Set up manually**. On a file dashboard choose **Add card with wizard**. Use **Dataset** to search by title, specialist, purpose or field. The current source stays visible while you search. Name the card and choose its scope and display. **Preview data** returns up to 20 rows and the total returned row count after validation. An editor with harness editing access can open the source SQL editor to test and publish a parameterized PostgreSQL query through the existing harness workflow.
 
 Both the Classic dialog and Visual Studio’s **Data** tab use schema-aware controls. Value fields offer numeric columns; chart axes and series offer compatible tested columns, with preferred field types listed first. A saved binding outside the current catalog stays visible as **Not a tested column**, beside any validation problem. Choosing a different source keeps compatible fields and parameters whose declared types, choices and bounds still agree; a notice lists cleared settings. If the old source or its saved hash is unavailable, parameter values reset to the new source’s defaults.
@@ -249,9 +253,13 @@ Visual Studio stages Data-tab edits locally and checks them after a 400 ms pause
 
 Open **SQL datasets** under **Grasp** in New UI or **Data & Dashboards** in Classic. You need SQL author access, a published team with an approved connection, and pinned queries enabled to preview or save. Existing saved versions remain readable while pinned queries are off.
 
+This section uses the 2.7.3 interface. In 2.7.2 Classic, open **SQL datasets** directly in the sidebar.
+
 Choose an **Agent team** and enter a **Dataset title**. Choose an **Approved connection** when more than one is available. Search for an approved table or view and open it to inspect the columns. Write a SELECT with a literal LIMIT in **Read-only SQL**. If the query takes parameters, add their definitions and sample values under **Optional inputs**. Select **Preview SQL** and review the typed columns, up to 20 rows, and the source observation date when available. **Test and save version** runs the query again and saves the verified SQL and parameter definitions. Sample input values and preview rows are transient. You can describe what one row represents, identify key columns, and declare numeric measures with units. The editor checks those declarations against the output columns.
 
 #### Publish an approved PostgreSQL connection
+
+These steps use the 2.7.3 interface. In 2.7.2, the node switch is **Block all relations**. In Query Lab, select **1. Preview sync**, **2. Apply mapping changes**, then **3. Save harness**. In 2.7.2 Classic, open **SQL datasets** directly in the sidebar.
 
 Existing saved queries and spreadsheet dashboards work without enabling new SQL datasets. To let team SQL authors write their own queries, the harness owner can follow these steps.
 
@@ -269,6 +277,8 @@ SQL authoring requires the team's **dashflows:author-sql** grant and the pinned-
 Designers can select the dataset by title and version in the visual editor or guided card wizard. Each revision is immutable. Saving v2 keeps v1 available for existing cards. Removing the connection grant or changing its credential or query guard makes affected versions unavailable for future runs. Existing frozen publications retain their snapshot lifecycle and audience rules.
 
 <a id="advanced-edit-sql"></a>
+
+The SQL editor button is **Advanced: edit SQL** in 2.7.3 and **Show SQL** in 2.7.2. The text field is **Calculation SQL** in 2.7.3 and **Measure SQL** in 2.7.2.
 
 For a measure over a complete dataset, choose **Calculate a measure**, select a function and an optional grouping column, and choose **Apply calculation**. **Advanced: edit SQL** exposes the same bounded expression used by the visual builder. For example:
 
@@ -321,6 +331,8 @@ In the advanced editor, **Publish & share** is available to publishers for activ
 Published definitions and data are frozen together. Draft edits and scheduled draft refreshes do not replace a published snapshot: explicitly publish again to replace it. **Unpublish** revokes subsequent shared reads. A person who already loaded data can still retain their copy. Opening a published snapshot executes neither queries nor models. An opted-in interactive selection can query permitted sources, as described below. Phone-sized published views stack the cards instead of requiring canvas panning.
 
 ## Let readers change filters
+
+These interactive publication controls are available in 2.7.3. In 2.7.2, publications use frozen snapshots.
 
 Publications are frozen by default. In the builder, open **Dashboard filters** (under **Settings** on the visual canvas), define a typed value or a date range and choose its card parameters. Save the filter definitions, refresh the draft if needed, then use **Test filters** to preview the same controls readers will receive. Choices come from declared source values, without scanning data for options. Filter configuration and filtering do not call a model.
 

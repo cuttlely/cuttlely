@@ -106,7 +106,7 @@ CREATE VIEW fixture.orders (order_id, net) AS
 VALUES (1, 11::numeric), (2, 12::numeric), (3, 12::numeric);
 ```
 
-1. [Enable Query Lab](../how-to/query-lab.md#configuring-query-lab), refresh the catalog and select only `fixture.orders` for a test specialist. If the view is already checked, clear and reselect it to stage the mapping. Select **Review changes**, **Apply changes**, and **Save**.
+1. [Enable Query Lab](../how-to/query-lab.md#configuring-query-lab), refresh the catalog and select only `fixture.orders` for a test specialist. If the view is already checked, clear and reselect it to stage the mapping. In 2.7.3, select **Review changes**, **Apply changes**, then **Save**. In 2.7.2, select **1. Preview sync**, **2. Apply mapping changes**, then **3. Save harness**.
 2. On **Canvas**, test and save the [pinned query](../how-to/pinned-queries.md) below, then save the harness. The query passes its execution test with a result of 23 because `DISTINCT` removes a repeated amount.
 
 ```sql
@@ -134,7 +134,7 @@ Use a separate specialist for each source. Add a **Snowflake · Query Lab**, **S
 | Salesforce | My Domain prefix such as `company` for `company.my.salesforce.com`, up to 20 approved object API names separated by commas and an OAuth access token                          | `sfdc.Opportunity` |
 
 1. Keep **Read selected fields** selected. Open Query Lab, refresh the catalog and select the relations for the connected specialist.
-2. Select **Review changes**, then **Apply changes** and **Save**. An empty mapping grants no reads. After rotating a credential, refresh and reapply the selection.
+2. In 2.7.3, select **Review changes**, **Apply changes**, then **Save**. In 2.7.2, select **1. Preview sync**, **2. Apply mapping changes**, then **3. Save harness**. An empty mapping grants no reads. After rotating a credential, refresh and reapply the selection.
 3. Ask the specialist which fields are available on the selected relation, then request a few specific fields. The tool can describe one relation or request up to 50 fields and 100 rows. Capped samples cannot establish business totals. A provider returning a partial page or an unfinished statement produces a retrieval error.
 4. For an optional metric, choose the corresponding connection alias. Use the exact field name from the catalog or a single aggregate such as `SUM(Amount)`. Remote definitions support one relation and no filters. Salesforce, BigQuery and Databricks joins are unavailable. The specialist receives a structured field selection. It cannot submit arbitrary SQL or SOQL.
 
@@ -154,6 +154,8 @@ The current connectors use the [Snowflake SQL API](https://docs.snowflake.com/en
 
 ## Inspecting a live catalog
 
+These controls describe 2.7.3. In 2.7.2, the **Stored view** filter is labeled **Materialized View**.
+
 Switch to **Query Lab** in the Harness Studio header:
 
 -   **Databases and specialists rail:** lists the harness's supported source nodes and `Harness Specialist` nodes (for example, `sales-summary` and `customer-ops`). Use **Refresh** to reload catalog metadata from the database. Query Lab supports one managed analyst connection per specialist. If a specialist is wired to multiple analyst connections, Query Lab shows a `QL_MULTIPLE_POSTGRES_CONNECTIONS` blocker until the extra connection is moved to a separate specialist.
@@ -161,6 +163,8 @@ Switch to **Query Lab** in the Harness Studio header:
 -   **Read-only column inspector:** selecting any row opens the inspector showing column names, types, nullability, comments, primary/unique/foreign keys, and approximate row estimates (`pg_class.reltuples`). Catalog inspection reads metadata only and never runs row sampling, `COUNT(*)`, materialized-view refreshes, or user SQL.
 
 ## Review changes, scope inheritance, shared nodes, and saving
+
+This section uses the 2.7.3 labels. In 2.7.2, select **1. Preview sync**, **2. Apply mapping changes**, then **3. Save harness**. The bulk selection buttons are **Select filtered**, **Clear filtered** and **Clear all (deny all)**.
 
 With a catalog open, **Select all shown** checks the displayed relations. **Unselect shown** is available when at least one displayed relation is checked. To deny access to every table, select **Block all tables**. If none are checked, tick one to enable the button, then select **Block all tables** before reviewing and applying the empty scope. See [how an empty selection behaves](./analyst.md#pick-the-tables-and-views-the-analyst-sees).
 
@@ -190,6 +194,8 @@ With a runnable team and a saved draft, test the mapped scopes directly in Harne
 
 ## Using mapped scopes with pinned queries and Dashflows
 
+These steps use the 2.7.3 interface. In 2.7.2 Classic, open **SQL datasets** directly in the sidebar.
+
 Saved Query Lab scopes materialize as ordinary `analystRelations` inputs on `PostgreSQL (MCP)` nodes. Once saved and published, specialists inherit those scopes at runtime, pinned queries validate against the effective source scope, and Grasp **SQL datasets** / **Saved Queries** and **Dashflows** visualize published harness results through the standard workflow:
 
 -   For a guided chart, enable **Allow team SQL datasets in Dashflows** on the PostgreSQL node, review the selected tables and publish the harness. Choose **Build a dashboard** to open the [guided preview](../how-to/dashflows.md#build-from-postgresql) in a new tab. Only the published scope is available.
@@ -199,7 +205,7 @@ Saved Query Lab scopes materialize as ordinary `analystRelations` inputs on `Pos
 
 ## Navigating, backing out, and cancelling
 
-Verified exit and cancel paths:
+These paths describe 2.7.3. In 2.7.2, **Reset selection** is labeled **Discard selection edits**. To leave Query Lab, switch to **Canvas** or use **Back** to leave the harness.
 
 -   **Canvas | Query Lab mode switch:** switch freely in both directions. Unapplied local Query Lab checkbox edits are preserved when switching to **Canvas** and back to **Query Lab**.
 -   **Reset selection:** restores the last applied selection and disables itself. It reverts only local Query Lab checkbox edits without discarding unrelated canvas edits.
@@ -213,6 +219,8 @@ Verified exit and cancel paths:
 -   **Dashflows:** select **Close** on the evidence detail flyout to return to the dashboard. **Back to Dashflows** from a saved visual or advanced editor opens **My dashboards**. Leaving a dirty Dashflow editor asks once before leaving.
 
 ## Troubleshooting
+
+These steps use the 2.7.3 labels. In 2.7.2, use **1. Preview sync** to check mapping changes again.
 
 | Code / Condition                          | Cause                                                                                                                     | How to resolve                                                                                                                       |
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |

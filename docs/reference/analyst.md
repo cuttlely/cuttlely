@@ -48,6 +48,8 @@ When a required model credential is not selected, chatflow predictions, vector u
 
 ### Harness
 
+This walkthrough uses the 2.7.3 interface. In 2.7.2, select **QUERY** under **Tools it can use**. For a managed scope, use **1. Preview sync**, **2. Apply mapping changes**, then **3. Save harness** in Query Lab.
+
 Open **Templates** and start **Chief of Staff Harness**.
 
 Saving the raw template before the **xAI Grok** node has a credential, or before you delete that node, keeps the canvas as a draft on an empty Live row. It is not a harness the API can run. **Publish** refuses it until that node has a credential: `The xAI Grok chat model on Harness Prime needs a credential. Select one on that node and save the harness.`
@@ -81,6 +83,8 @@ The canvas chat shows the historical sales prompt from [Prompts](#prompts). The 
 On a Docker deployment that supports the practice store, set `CUTTLELY_ANALYST=auto` in `.env` and run `docker compose up -d`. The workspace file lands at `/var/cuttlely/data/analyst-<tag>.db`, beside `database.sqlite`. `<tag>` is 10 hex characters from the workspace id. See [Docker](../how-to/docker.md) and [Workspaces](#workspaces).
 
 ## The Postgres (MCP) card
+
+This section describes the 2.7.3 panel. In 2.7.2, the query action is **QUERY**, the table-blocking switch is **Block all relations**, and row and query-time settings are under **Limits**.
 
 In **Add Nodes**, the tool is **Postgres (MCP)** in the **Database** group. Searching `analyst`, `postgres`, `mcp`, `database` or `sql` finds it. It is a plain database tool: any agent or flow can use it, with or without an analyst. A new card starts with **Query** ticked under **Tools it can use**. A card you already saved keeps the tools it was saved with.
 
@@ -255,6 +259,8 @@ A database description pasted into the specialist's instructions travels with ev
 This works on a database the node connects to by URL: a Postgres URL credential on the node, or `CUTTLELY_POSTGRES_URL`. Isolated analyst storage (`CUTTLELY_ANALYST=auto`) holds only the analyst's own tables, so there is nothing to pick and the panel does not show the field. The examples below use the made-up bakery database in `samples/demo/bakery/bakery-postgres.sql`.
 
 ### Tick tables and views
+
+These steps use the 2.7.3 labels. In 2.7.2, use **Block all relations** on the node. For a managed scope in Query Lab, select **1. Preview sync**, **2. Apply mapping changes**, then **3. Save harness**.
 
 Open the **Postgres (MCP)** card. If it shows **Inherited Query Lab scope** or **Saved mapped scope**, the picker is read-only. [Open Query Lab and select the specialist](../how-to/query-lab.md#configuring-query-lab), then [change the checked relations, review, apply and save](../how-to/query-lab.md#mapping-relations-per-specialist).
 

@@ -49,6 +49,8 @@ The guided templates, wizard and SQL exercises below use the advanced editor. Fr
 
 Use the [three synthetic orders](../reference/query-lab.md#test-a-revenue-total) in a disposable reporting database. The amounts are 11, 12 and 12.
 
+The linked Query Lab and Dashflows steps use the 2.7.3 interface. In 2.7.2, use **1. Preview sync**, **2. Apply mapping changes**, then **3. Save harness** in Query Lab, and open **Dashflows** directly in the Classic sidebar.
+
 1. Open a blank Dashflow and choose [Build from PostgreSQL](./dashflows.md#build-from-postgresql). Select your approved reporting connection and find `fixture.orders`.
 2. Choose **Count records → One total** and preview. Expect **3**.
 3. Select **Back**. Choose **Sum of Net → One total** and preview. Expect **35**. Both orders worth 12 belong in the total.

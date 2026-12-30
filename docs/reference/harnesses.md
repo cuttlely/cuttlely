@@ -1,6 +1,6 @@
 # Agent Teams reference
 
-[Open the Agent Teams task guide](../how-to/harnesses.md) for the steps to get started.
+[Open the Agent Teams task guide](../how-to/harnesses.md) for the steps to get started. This reference uses the 2.7.3 interface. In 2.7.2 Classic, open **Harness · Agent Team** directly in the sidebar.
 
 A harness is an agent team, the part of Cuttlely that does the work for your app. **Harness Prime** reads each message, splits it among the specialists that should handle it, and writes the final answer. Your app reaches the published team through its HARNESS canvas prediction API or through a chatflow with a Harness card. People can also reach it through that chatflow's chat, share link or website embed. Each **Harness Specialist** has a name, its own instructions, and its own tools, such as a document store or a database. In Classic, open **Build → Harness · Agent Team**. In New UI, open **Studio → Harness · Agent Team**. The canvas node id stays `harnessChief`, so a saved flow still loads.
 
@@ -11,6 +11,8 @@ Install first: [Docker](../how-to/docker.md), [From source](../how-to/from-sourc
 The steps below build the **Chief of Staff Harness** template with an OpenAI model. For the analyst to run ad hoc SQL through CHROMATA, give it a read-only PostgreSQL reporting connection and save at least one table or view. The researcher's sample-note walkthrough can run after you remove the unconfigured database card. See [Analyst nodes](../how-to/analyst.md).
 
 ## Open the agent team page
+
+The navigation below uses 2.7.3. In 2.7.2 Classic, open **Harness · Agent Team** directly in the sidebar.
 
 Open **Build → Harness · Agent Team** in Classic or **Studio → Harness · Agent Team** in New UI. The page lists the saved harnesses in the active team. A harness and its runs belong to that team. Opening a harness from another team looks the same as a missing harness. A saved harness that is not in a team yet cannot be taken over by saving that name, and that save does not keep the canvas. A chat, share link, embed, webhook, or schedule does not run it until the server has assigned its team. A run from another team is refused the same way, including when harness jobs run in this process or in a separate worker, and that refusal does not store the question on the other team's runs. A chatflow that names that harness is not saved. With none saved, it says `No agent teams yet` and offers **Start from template** and **New agent team**.
 
@@ -94,6 +96,8 @@ With no key saved yet, the template's xAI Grok node has no credential. The first
     ![Connect Credential open on the OpenAI node, in the dark theme. The list shows OpenAI main and - Create New -.](../images/harnesses/openai-credential-pick.png)
 
 ## Turn on the analyst's database tool
+
+These steps use the 2.7.3 interface. In 2.7.2, select **QUERY** under **Tools it can use**. For a managed scope, use **1. Preview sync**, **2. Apply mapping changes**, then **3. Save harness** in Query Lab.
 
 The template stores no action on Postgres (MCP). Until you pick one, the analyst has no database tool. For a local Native template copy without a reporting connection, remove the Postgres (MCP) card before testing the researcher's sample note. To keep the card, configure it before testing the team.
 

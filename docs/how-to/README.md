@@ -15,7 +15,7 @@ The task guides below use the Cuttlely 2.7.3 interface. The self-host launcher i
 
 For a single chat or a fixed workflow, see [Canvas cards](./canvas.md). For data loading, start with [ETL](./etl.md).
 
-In Classic, start under **Build** or **Data & Dashboards**. In New UI, look under **Studio** and **Grasp**. Both layouts have **Help → Docs** and **Help → Tutorials**. Switch layouts with **Use the New UI** in the account menu or Appearance.
+In 2.7.3 Classic, start under **Build** or **Data & Dashboards**. In New UI, look under **Studio** and **Grasp**. Both 2.7.3 layouts have **Help → Docs** and **Help → Tutorials**. Switch layouts with **Use the New UI** in the account menu or Appearance. In 2.7.2 Classic, open **Harness · Agent Team** or **Dashflows** directly in the sidebar. The layout switch is **Classic / New UI**.
 
 See [release highlights](../release-highlights.md) for feature changes and [Upgrading](../upgrading.md) before moving an existing installation to a newer release.
 
