@@ -81,7 +81,11 @@ AI-assisted charts need edit access, a ready data source, and a [configured desi
 
 ## Inspect a published number
 
-Follow the [signed-in sharing guide](../reference/dashflows.md#sharing-a-snapshot) to publish a team snapshot if you have publishing permission. If you’re in the audience, open the link from the publisher. If you’re signed in as a Viewer, you can also find the snapshot under **Team dashboards**. On the signed-in version of the SQL example, the **AMER** bar is backed by records **d01** and **d02**. Their values, **20.25** and **12.50**, explain the displayed **32.75**. Review what each type of [public dashboard link](../reference/dashflows.md#public-dashboard-links) exposes before sharing.
+1. Build the regional chart in the advanced editor with **Ownership** set to **Team dashboard**. Select **Save draft**, then **Refresh**.
+2. After the refresh, select **Publish & share** if you have publishing permission. Set **Audience** to **Signed-in team only**, then select **Publish snapshot & copy link**. Share the link with a reader who has viewing access in that workspace.
+3. As the reader, open the link. Viewers can also find it under **Team dashboards** in Dashflows. Select the **AMER** bar and check the evidence for records **d01** and **d02**. Their values, **20.25** and **12.50**, add up to **32.75**.
+
+See [Refresh and publish](../reference/dashflows.md#refresh-and-publish) for the advanced editor’s refresh controls and [Public dashboard links](../reference/dashflows.md#public-dashboard-links) for what public links expose.
 
 ## Prepare the practice dataset
 

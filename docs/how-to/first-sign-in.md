@@ -8,10 +8,13 @@ The [stable launcher](./self-host.md) installs 2.7.2. For that release, follow t
 
 ## Create your account
 
-1. Open the address in Cuttlely’s startup message (usually `http://localhost:43117` for a local install). On the setup page, find **Setup code**. If you haven’t opened the startup logs yet, the page gives separate instructions for **Docker Compose**, **npx / CLI**, and **Render**.
-2. Copy the value after `Setup code:` from the startup logs into **Setup code** and select **Continue**. The code works once and expires after 60 minutes. Keep it private.
-3. On **Create the owner account**, enter **Your name**, **Email**, **Password**, and **Password again**. Use at least eight characters with an uppercase letter, a lowercase letter, a digit and a symbol.
-4. Select **Create Account**. The new account signs you in and opens **Chatflows** in Classic.
+1. Open setup using either path. The setup code and link work once and expire after 60 minutes. Keep both private.
+
+    - Open the one-time setup link from Cuttlely’s startup logs. It submits the code and opens **Create the owner account**.
+    - If you open the plain server address or its `/setup` page (for example, `http://localhost:43117/setup`), paste the value after `Setup code:` from the startup logs into **Setup code** and select **Continue**. The page shows where to find the code for **Docker Compose**, **npx / CLI**, and **Render**.
+
+2. On **Create the owner account**, enter **Your name**, **Email**, **Password**, and **Password again**. Use at least eight characters with an uppercase letter, a lowercase letter, a digit and a symbol.
+3. Select **Create account**. The new account signs you in and opens **Chatflows** in Classic.
 
 ![Setup code page with an empty field and separate log instructions for Docker Compose, npx and Render](../images/tutorials/setup-code.png)
 
@@ -21,7 +24,7 @@ After creating the owner account, continue to the [workspace tour](#tour-the-wor
 
 Open the one-time invite link you received and follow the option your workspace shows.
 
--   On **Set a password**, fill in **Password** and **Password again**, select **Save password**, then follow **Sign in**. Use the email address your workspace admin invited and the password you just saved.
+-   On **Set a password**, your workspace needs [local sign-in for invited members](./users-without-authkit.md#turn-it-on). Fill in **Password** and **Password again**, select **Save password**, then follow **Sign in**. Use the email address your workspace admin invited and the password you just saved.
 -   On **Accept your invite**, select **Accept invite with WorkOS** or **Accept invite with OIDC**. Sign in with the provider using the email address your workspace admin invited.
 
 Once you’re signed in, continue to the [workspace tour](#tour-the-workspace).
