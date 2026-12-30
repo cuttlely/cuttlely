@@ -6,6 +6,14 @@ Switch to the New UI, visit its five areas, and find your way back to your works
 
 For the full author tour, use the workspace owner account or a role with permission to create agent teams, chatflows, agentflows, and ETL pipelines. The tour also uses access to Executions, Evaluations, Datasets, Evaluators, Dashflows design, SQL dataset authoring, and SQWD service status. If you were invited as a Viewer, switch layouts and follow the [Viewer navigation check](#check-your-navigation-as-a-viewer).
 
+<figure class="cl-doc-video" id="new-ui-tour-video">
+  <video controls playsinline preload="metadata" width="1280" height="720" poster="/media/onboarding/new-ui-tour.webp?v=4d6d84cb" aria-label="Tour the New UI">
+    <source src="/media/onboarding/new-ui-tour.mp4?v=b2835bec" type="video/mp4" />
+    <track kind="captions" src="/media/onboarding/new-ui-tour.vtt?v=db568360" srclang="en" label="English" />
+  </video>
+  <figcaption>Tour the New UI (60 s) · <a href="https://cuttlely.com/media/onboarding/new-ui-tour.mp4?v=b2835bec">Open video</a> · <a href="https://cuttlely.com/media/onboarding/new-ui-tour.vtt?v=db568360">English captions</a></figcaption>
+</figure>
+
 ## Switch layouts
 
 1. Open the **Account menu** in the top-right corner and turn on **Use the New UI** if it’s off. Use **Toggle workspace navigation** in the header if the sidebar is closed.

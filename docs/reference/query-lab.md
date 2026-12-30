@@ -181,7 +181,7 @@ Before any graph change takes effect, select **Review changes** and review the p
 1. In the **Suggestion assistant** panel (or drawer on narrow viewports), enter a business question and choose **Suggest for question**, or choose **Suggest for this specialist's role**.
 2. The configured model receives a bounded excerpt of catalog metadata, including schema, relation and column names, types, comments and estimated row counts. It also receives which included relations are already selected, the specialist name, and either your question or bounded specialist role text. Role text can include the specialist's routing summary and instructions. The prompt excludes database rows and database credentials. Select **Cancel** to stop an in-flight suggestion request while it is still loading.
 3. Proposals arrive unchecked with plain-text rationales, confidence scores, and validated column citations.
-4. Choose **Select suggested** (or check individual proposals) and select **Apply to specialist** to stage proposals into local checkboxes (additive by default, with an explicit option to replace all checked relations).
+4. Choose **Select suggested** (or check individual proposals) and select **Apply to specialist** to stage proposals into local checkboxes (additive by default, with an explicit option to replace all checked relations). Select **Confirm local update** to put those choices in the table list.
 5. Staging proposals does not save the harness. Finish with the [same review and save steps](../how-to/query-lab.md#mapping-relations-per-specialist) you use for a manual selection.
 
 ## Verifying mapped scopes with Q&A
@@ -199,9 +199,10 @@ These steps use the 2.7.3 interface. In 2.7.2 Classic, open **SQL datasets** dir
 Saved Query Lab scopes materialize as ordinary `analystRelations` inputs on `PostgreSQL (MCP)` nodes. Once saved and published, specialists inherit those scopes at runtime, pinned queries validate against the effective source scope, and Grasp **SQL datasets** / **Saved Queries** and **Dashflows** visualize published harness results through the standard workflow:
 
 -   For a guided chart, enable **Allow team SQL datasets in Dashflows** on the PostgreSQL node, review the selected tables and publish the harness. Choose **Build a dashboard** to open the [guided preview](../how-to/dashflows.md#build-from-postgresql) in a new tab. Only the published scope is available.
--   Open **Grasp → SQL datasets**, choose your published harness, pick the approved PostgreSQL connection, and author a read-only `SELECT` query against the allowed relations.
+-   For a reusable SQL dataset, have a server administrator [enable pinned queries](../how-to/pinned-queries.md#turn-the-flag-on) and make sure you have [SQL author access](./dashflows.md#reusable-sql-datasets). In **Grasp → SQL datasets**, choose your published harness, pick the approved PostgreSQL connection, and author a read-only `SELECT` query against the allowed relations.
 -   **Avoid capped pinned results:** a pinned statement whose returned rows reach its own `LIMIT` can fail preview or refresh with `"The result may be capped."`. Use a `LIMIT` strictly above the expected returned row count, or use a reviewed aggregate query.
--   Bind the tested dataset to a Dashflow KPI, chart, or evidence card. On an evidence table card, open a row's detail flyout from the customer link in the row, and select **Close** on the evidence detail flyout to return to the dashboard.
+-   To use the tested dataset on a blank dashboard, open **Grasp → Dashflows**, then select **Settings → Open advanced editor → Edit canvas**. In **Harness**, select the same published agent team you used to test the dataset. Select **Add card → Set up manually** and pick the tested dataset for a KPI, chart, or evidence card.
+-   On an evidence table card, open a row's detail flyout from the customer link in the row, and select **Close** on the evidence detail flyout to return to the dashboard.
 
 ## Navigating, backing out, and cancelling
 

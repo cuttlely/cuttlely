@@ -121,7 +121,7 @@ If a preview stalls, **Cancel preview** keeps your question. Try a shorter perio
 
 ## Start with your data
 
-On a new canvas choose **Use a spreadsheet or try sample data**. You can also go through **My dashboards → Import or use a spreadsheet**. Open **Use my data** and drop a CSV, TSV, Excel workbook (.xlsx) or JSON array of flat records. You can also choose **Try sample sales data** or reopen one of your saved datasets. Dashboard editors can do this in their signed-in workspace without a harness or chat model.
+On a new canvas choose **Use a spreadsheet or try sample data**. You can also go through **My dashboards → Import or use a spreadsheet**. Use **Drop a file or browse** to open a CSV, TSV, Excel workbook (.xlsx) or JSON array of flat records. You can also choose **Try sample sales data** or reopen one of your saved datasets. Dashboard editors can do this in their signed-in workspace without a harness or chat model.
 
 1. Choose a sheet and check the first few rows. Use **Category** for IDs, **Number** for values you can calculate with and **Date** for calendar dates. Choose **Exclude** before previewing to leave a column on your device.
 2. Choose a measure, calculation, breakdown and optional trend. **Record count** works even when there are no numeric columns. Use a bar chart to compare regions or a donut to show shares of a nonnegative total.
@@ -134,7 +134,9 @@ Use a single header row with distinct names. Choose files up to 5 MB with up to 
 
 ### Design a file dashboard in your own words
 
-Type a request on the start page and choose **Use my data**. The request follows you into the file builder. For example, try “Show forecast churn by region, total ACV, and median ACV by stage.” Select the data and review the fields before choosing **Suggest charts**. The model can propose up to ten independently editable cards. Change a measure, grouping or chart, then preview the results. Proposals share one row selection. If the model needs a filter or another column, adjust your selection and ask again.
+On a new canvas, choose **Use a spreadsheet or try sample data** and open a file or select **Try sample sales data**. Review the field types and exclude any columns the dashboard does not need. Open **Design with AI** and describe the charts you want, such as “Show median sales by region and total sales across all regions.” Select **Suggest charts**. The model can propose up to ten independently editable cards. Change a measure, grouping or chart, then choose **Preview charts** to calculate the results. Proposals share one row selection. If the model needs a filter or another column, adjust your selection and ask again.
+
+On the advanced editor start page, you can also type the request first and choose **Use my data** to carry it into the file builder.
 
 **Dashboard style → Freestyle** gives you the same controls without a model. Add a card for each question. Choose **One number** for a single figure or a date for a trend.
 

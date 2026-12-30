@@ -6,6 +6,14 @@ This tutorial uses the 2.7.3 interface. If you have an invite link, [join by inv
 
 The [stable launcher](./self-host.md) installs 2.7.2. For that release, follow the [2.7.2 sign-in guide](https://github.com/cuttlely/cuttlely/blob/v2.7.2/docs/how-to/sign-in.md) and [2.7.2 workspace guides](https://github.com/cuttlely/cuttlely/blob/v2.7.2/docs/how-to/README.md).
 
+<figure class="cl-doc-video" id="first-sign-in-video">
+  <video controls playsinline preload="metadata" width="1280" height="720" poster="/media/onboarding/first-sign-in.webp?v=3fd68883" aria-label="Create the owner account and sign back in">
+    <source src="/media/onboarding/first-sign-in.mp4?v=3198600f" type="video/mp4" />
+    <track kind="captions" src="/media/onboarding/first-sign-in.vtt?v=e7effc1b" srclang="en" label="English" />
+  </video>
+  <figcaption>Create the owner account and sign back in (52 s) · <a href="https://cuttlely.com/media/onboarding/first-sign-in.mp4?v=3198600f">Open video</a> · <a href="https://cuttlely.com/media/onboarding/first-sign-in.vtt?v=e7effc1b">English captions</a></figcaption>
+</figure>
+
 ## Create your account
 
 1. Open setup using either path. The link and code remain valid until you create the owner account or the 60 minutes from issuance are up. Keep both private.

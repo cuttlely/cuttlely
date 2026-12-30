@@ -14,6 +14,16 @@ The tutorials and task guides below use the Cuttlely 2.7.3 interface. The self-h
 -   [Build your first Dashflow](./dashflows-tutorials.md) from sample sales.
 -   [Find your way around the New UI](./new-ui-tour.md) and switch back when you’re ready.
 
+## Video walkthroughs
+
+Open a guide to watch its walkthrough in the 2.7.3 interface, with English captions.
+
+-   [First sign-in](./first-sign-in.md#first-sign-in-video) and [New UI tour](./new-ui-tour.md#new-ui-tour-video).
+-   [Build an Agent Team](./first-agent-team.md#agent-team-video) and [connect an Analyst node](./analyst.md#analyst-node-video).
+-   [Set up Query Lab, map tables, and test the scope](./query-lab.md#video-tutorials-and-usage-guides).
+-   [Build a Dashflow from sample sales](./dashflows-tutorials.md#dashflow-video) and [explore Grasp](../products/grasp.md#watch-demonstrations).
+-   [Turn an answer into a test](./tests-from-answers.md#testing-walkthrough), [run the Publish check](./evaluations.md#testing-walkthrough), [compare drafts with Live](./ab-testing.md#testing-walkthrough), and [publish a checked version](./versioning.md#testing-walkthrough).
+
 ## Task guides
 
 | I want to…                             | Start with…                                                                                       |

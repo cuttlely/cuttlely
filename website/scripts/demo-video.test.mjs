@@ -407,6 +407,19 @@ function attachSource(video) {
     return source
 }
 
+test('keeps the source attached to a guide video with native controls', () => {
+    const video = shellVideo({})
+    const source = attachSource(video)
+    video.preload = 'metadata'
+    const doc = { querySelectorAll: (selector) => (selector === 'video' ? [video] : []) }
+
+    initDemoVideo(doc, {})
+    initVideoDialogs(doc)
+
+    assert.equal(source.removed, false)
+    assert.equal(video.preload, 'metadata')
+})
+
 test('the platform walkthrough puts a play button on the hero and on every tile loop', () => {
     const src = readFileSync(new URL('../src/pages/platform-tour.astro', import.meta.url), 'utf8')
     assert.equal((src.match(/slug: '/g) || []).length, 6)
@@ -2072,7 +2085,7 @@ test('a clip slot attaches sources and plays only after click', () => {
     assert.equal(video.hidden, false)
 })
 
-test('a clip slot with parked sources still counts as ready to play', () => {
+test('a clip slot parks its HTML sources and restores them on play', () => {
     const listeners = {}
     const source = {
         removed: false,
@@ -2126,9 +2139,8 @@ test('a clip slot with parked sources still counts as ready to play', () => {
             return null
         }
     }
-    assert.equal(initDemoVideo(doc, {}), false)
-    assert.equal(source.removed, true)
     assert.equal(initClipSlots(doc), 1)
+    assert.equal(source.removed, true)
     assert.equal(button.disabled, false)
     listeners.click()
     assert.equal(source.removed, false)

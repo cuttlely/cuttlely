@@ -47,7 +47,7 @@ export const areaSubtitles = {
 }
 export const help = [
     { title: 'Docs', url: 'https://cuttlely.com/docs/' },
-    { title: 'Tutorials', url: 'https://cuttlely.com/learn/' }
+    { title: 'Tutorials', url: 'https://cuttlely.com/docs/how-to/#video-walkthroughs' }
 ]
 export const areas = towers.map((brand) => ({
     ...brand,

@@ -114,11 +114,6 @@ function restoreSources(video) {
     parkedSources.delete(video)
 }
 
-function parkAllVideos(doc) {
-    if (typeof doc?.querySelectorAll !== 'function') return
-    for (const video of doc.querySelectorAll('video')) parkSources(video)
-}
-
 /** The silent preview: button back, muted, looping, no native controls. Muting does not change volume. */
 function leaveSoundMode(video) {
     sounding.delete(video)
@@ -389,6 +384,7 @@ export function initClipSlots(doc = document) {
             if (button) button.disabled = true
             continue
         }
+        parkSources(video)
         if (button) button.disabled = false
         const start = () => {
             if (!attachClipSources(video, doc)) return
@@ -403,13 +399,13 @@ export function initClipSlots(doc = document) {
 }
 
 /**
- * Parks every source on first paint. Heroes play only when the visitor clicks play.
+ * Parks demo and loop sources on first paint. Heroes play only when the visitor clicks play.
  * Tile loops may start later, one at a time, after that click, when canAutoplay is true.
  */
 export function initDemoVideo(doc = document, win = window) {
-    parkAllVideos(doc)
     const videos = [...doc.querySelectorAll('[data-demo-video], [data-loop-video]')]
     for (const video of videos) {
+        parkSources(video)
         bindHeroPlay(video, win)
         bindNarrationError(video)
         // A tap on the narrated demo should play it with its sound. Loops stay muted.
@@ -421,12 +417,12 @@ export function initDemoVideo(doc = document, win = window) {
 
 /** The "Watch with sound" links open the narrated video in a dialog. Without the script they open the file. */
 export function initVideoDialogs(doc = document) {
-    parkAllVideos(doc)
     let count = 0
     for (const link of doc.querySelectorAll('[data-video-dialog-open]')) {
         const dialog = doc.getElementById(link.dataset.videoDialogOpen)
         const video = dialog?.querySelector('video')
         if (!video || typeof dialog.showModal !== 'function') continue
+        parkSources(video)
         count++
         bindNarrationError(video)
         const open = (event) => {

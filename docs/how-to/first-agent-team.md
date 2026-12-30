@@ -4,6 +4,14 @@ Build a team that answers a question about a built-in sample note. The lead agen
 
 [Sign in](./first-sign-in.md) to Cuttlely using the 2.7.3 interface. You need permission to view, create and run agent teams, use marketplace templates, and select a saved model credential. If you need a new credential, you also need permission to create it. Use a credential with access to `gpt-4.1-mini` or get an OpenAI API key from your provider account. The template includes the sample note. Cuttlely builds the search index in memory from the note using **Local Hash Embeddings**.
 
+<figure class="cl-doc-video" id="agent-team-video">
+  <video controls playsinline preload="metadata" width="1280" height="720" poster="/media/onboarding/first-agent-team.webp?v=7d0b37ac" aria-label="Build your first Agent Team from a template">
+    <source src="/media/onboarding/first-agent-team.mp4?v=551b5a3c" type="video/mp4" />
+    <track kind="captions" src="/media/onboarding/first-agent-team.vtt?v=d70bb439" srclang="en" label="English" />
+  </video>
+  <figcaption>Build your first Agent Team from a template (88 s) · <a href="https://cuttlely.com/media/onboarding/first-agent-team.mp4?v=551b5a3c">Open video</a> · <a href="https://cuttlely.com/media/onboarding/first-agent-team.vtt?v=d70bb439">English captions</a></figcaption>
+</figure>
+
 ## Open the starter team
 
 1. In Classic, select **Build → Harness · Agent Team**. In New UI, select **Studio → Harness · Agent Team**.
