@@ -6,6 +6,7 @@
 // good settings on this start, else empty) and CUTTLELY_SETTINGS_APPLIED=1. The output goes straight into the
 // script's environment through a pipe. It is never written to a file or a log. Messages go to stderr, without values.
 import dotenv from 'dotenv'
+import { retryRecoveryBoot } from './coordinatorRecovery'
 import fs from 'fs'
 import path from 'path'
 import { HOST_LIMITS_VAR, limitValuesToApply, recordHostLimits } from './limits'
@@ -75,6 +76,7 @@ if (require.main === module) {
         const records = startRecords(process.env, dotenvText, (line) => process.stderr.write(`${line}\n`), { start: command === 'start' })
         process.stdout.write(records.map((record) => `${record}\0`).join(''))
     } catch (error) {
+        retryRecoveryBoot(error)
         const host = { ...process.env, ...dotenv.parse(dotenvText ?? '') }
         if (error instanceof Error && (error as NodeJS.ErrnoException).code === 'ENCRYPTION_KEY_OVERRIDE_REQUIRED') {
             process.stderr.write(`${error.message}\n`)

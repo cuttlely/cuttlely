@@ -205,7 +205,7 @@ test(
         assert.equal(fault.stopped, true)
         const exitDeadline = setTimeout(() => worker.kill('SIGKILL'), 15000)
         try {
-            assert.deepEqual(await workerExit, [1, null])
+            assert.deepEqual(await workerExit, [77, null])
         } finally {
             clearTimeout(exitDeadline)
         }

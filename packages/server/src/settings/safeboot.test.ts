@@ -46,6 +46,25 @@ describe('history', () => {
 })
 
 describe('safe boot', () => {
+    it('keeps the previous pending count across unsuccessful coordinator replacements', () => {
+        const { dir } = data()
+        writeSettingsFile(dir, { LOG_LEVEL: 'info' }, { key: KEY })
+        beginStart(dir, KEY)
+        const before = readBootState(dir)
+        expect(before.pending).toBe(1)
+        const previous = process.env.CUTTLELY_COORDINATOR_RECOVERY
+        try {
+            process.env.CUTTLELY_COORDINATOR_RECOVERY = '1'
+            for (let i = 0; i < 3; i++) expect(beginStart(dir, KEY)).toEqual({ rolledBack: false })
+            expect(readBootState(dir)).toEqual(before)
+            finishStart(dir, true)
+            expect(readBootState(dir).pending).toBe(0)
+        } finally {
+            if (previous === undefined) delete process.env.CUTTLELY_COORDINATOR_RECOVERY
+            else process.env.CUTTLELY_COORDINATOR_RECOVERY = previous
+        }
+    })
+
     it('does nothing before there is a settings folder', () => {
         const { dir } = data()
         expect(beginStart(dir, KEY)).toEqual({ rolledBack: false })

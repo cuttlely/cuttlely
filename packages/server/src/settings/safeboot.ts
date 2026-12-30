@@ -52,6 +52,8 @@ export interface BeginResult {
  * MAX_FAILED_STARTS starts in a row did not finish. Does nothing when there is no settings folder.
  */
 export function beginStart(dir: string, key: string | null, now = new Date()): BeginResult {
+    // A replacement can lose connectivity again before it can update the boot file.
+    if (process.env.CUTTLELY_COORDINATOR_RECOVERY === '1') return { rolledBack: false }
     const postgres = postgresSettings(dir)
     if (postgres && !postgres.locked) return withSettingsLockSync(dir, () => beginStart(dir, key, now))
     if (!postgres && !fs.existsSync(dir)) return { rolledBack: false }

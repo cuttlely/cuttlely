@@ -186,7 +186,9 @@ Capacity depends on the number of API processes, worker processes, worker slots 
 
 ## Agent runtime recovery
 
-Use `/api/v1/ping/live` for liveness and `/api/v1/ping` for readiness. Restore database access and restart the service if it cannot reacquire its storage coordinator after losing the connection. If a required specialist fails, check its saved model, credentials and grants, then repeat a signed canary. See [rollback](../reference/kraken-native-runtime.md#rollback) for an upgrade failure and [Docker health checks](./docker.md#health-checks) for probe configuration.
+Use `/api/v1/ping/live` for liveness and `/api/v1/ping` for readiness. If the storage coordinator loses its PostgreSQL connection, Cuttlely restarts automatically as soon as the database is reachable. Both probes may fail to connect during the restart. Wait for readiness to return HTTP 200 before resuming work.
+
+If a required specialist fails, check its saved model, credentials and grants, then repeat a signed canary. See [rollback](../reference/kraken-native-runtime.md#rollback) for an upgrade failure and [Docker health checks](./docker.md#health-checks) for probe configuration.
 
 ## Analyst storage
 
