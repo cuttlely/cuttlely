@@ -24,6 +24,7 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Fixed
 
+-   Cuttlely restarts automatically after losing the PostgreSQL storage coordinator connection. Interrupted work follows the same recovery path as after a crash and restart.
 -   ETL search suggestions find matching nodes. Postgres shows **Block all tables** in settings, including Custom Assistant tools. On the top-level Chatflow and Agentflow canvas, cards keep free drop points in both canvas looks, and sticky notes avoid overlapping nearby cards. Query Lab uses the current saved-table action names. Dashboard Back and **+ New dashboard** stay in the app after autosave, and browser Back can reopen the saved dashboard. Starter cards explain when the provider can switch. Template notes list each model change as its own entry when there are multiple destinations.
 -   Add searchable node suggestions, clearer Postgres settings in both card looks, dismissible canvas starter guides with working examples, readable Query Lab setup guidance and open-space node placement (#886, #889). New harness Postgres cards in Studio and `project init --catalog` now start with team SQL datasets off; the switch stays disabled until a saved connection and selected tables exist. Existing saved settings stay unchanged.
 -   Vertex AI chat nodes with Region left blank use the global endpoint for newer Claude models, including custom model names. Older regional Claude models keep the provider default, and explicit Region selections take precedence.

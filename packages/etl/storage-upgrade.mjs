@@ -65,6 +65,7 @@ export async function startStorageUpgrade({
     blobTarget = 'postgres',
     versionHistory,
     onJobsStopped = () => {},
+    onCoordinatorLost,
     newPostgresApplication = false,
     heartbeatIntervalMs = 5 * 60 * 1000,
     heartbeatTimeoutMs = 10 * 1000
@@ -86,11 +87,35 @@ export async function startStorageUpgrade({
                 code: failure?.code || 'coordinator_closed'
             })
         pendingQueries++
+        // A long migration may still be running on the backend. Check from another
+        // connection so a dropped response cannot hide behind a pending query.
+        let finished = false
+        let deadline
+        const timedOut = () => connectionLost(Object.assign(new Error('Coordinator query timed out.'), { code: 'ETIMEDOUT' }))
+        const watch = async () => {
+            if (finished || memberLost || closing) return
+            if (!activity) return timedOut()
+            if (!member.queryActive) return
+            deadline = setTimeout(timedOut, heartbeatTimeoutMs)
+            deadline.unref?.()
+            const active = await member.queryActive().catch(() => false)
+            if (finished || memberLost || closing) return
+            clearTimeout(deadline)
+            if (!active) return timedOut()
+            deadline = setTimeout(watch, heartbeatTimeoutMs)
+            deadline.unref?.()
+        }
+        if (!closing) {
+            deadline = setTimeout(watch, heartbeatTimeoutMs)
+            deadline.unref?.()
+        }
         try {
             const result = await member.execute(sql, params)
             lastSuccessfulQueryAt = performance.now()
             return result
         } finally {
+            finished = true
+            clearTimeout(deadline)
             pendingQueries--
         }
     }
@@ -150,7 +175,7 @@ export async function startStorageUpgrade({
         log.error?.(`${code}: ${message}${diagnostics ? ` ${JSON.stringify(diagnostics)}` : ''}`)
     }
     function connectionLost(error) {
-        if (memberLost) return
+        if (closing || memberLost) return
         memberLost = true
         const now = performance.now()
         const observed = member.diagnostics?.(error)
@@ -171,6 +196,7 @@ export async function startStorageUpgrade({
             diagnostics
         )
         cancelHeartbeat?.(error || new Error('The reserved PostgreSQL session ended.'))
+        onCoordinatorLost?.()
     }
     member.onLost?.(() => connectionLost())
     function scheduleHeartbeat() {
@@ -838,7 +864,10 @@ export async function startStorageUpgrade({
     }
     try {
         if (!(await q('SELECT pg_try_advisory_lock_shared(' + lock + ') AS ok'))[0].ok)
-            refuse('Another instance is upgrading storage. Retry after it finishes.')
+            throw Object.assign(new Error('Another instance is upgrading storage. Retry after it finishes.'), {
+                status: 409,
+                coordinatorBusy: true
+            })
         if ((await q('SELECT to_regclass($1) AS control', [control]))[0].control) {
             const saved = (await q(`SELECT state FROM ${control} WHERE id=1`))[0]?.state
             if (!saved || !['sqlite', 'copying', 'retiring', 'postgres', 'restoring'].includes(saved.phase) || !Array.isArray(saved.files))
