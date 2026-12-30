@@ -1,6 +1,6 @@
 # Dashflows
 
-Open **Data & dashboards → Dashflows** in Classic or **Grasp → Dashflows** in New UI. Dashflows is on by default. Use a workspace role with dashboard design access to create a dashboard. Viewers can open dashboards shared with them.
+Open **Data & Dashboards → Dashflows** in Classic or **Grasp → Dashflows** in New UI. Dashflows is on by default. Use a workspace role with dashboard design access to create a dashboard. Viewers can open dashboards shared with them.
 
 ## Getting started
 
@@ -16,8 +16,9 @@ Administrators can [manage Dashflows availability](../reference/dashflows.md#get
 Before you start, you need dashboard design and SQL author permissions, [pinned queries enabled](./pinned-queries.md#turn-the-flag-on), and a published agent team in your workspace with an approved PostgreSQL connection. Ask the team owner to [publish an approved PostgreSQL connection](../reference/dashflows.md#publish-an-approved-postgresql-connection) if you don’t have one.
 
 1. On the empty canvas, choose **Build from PostgreSQL**. If you’re the organization owner, switch to **Team source**. In the **Team source** dropdown, select the team with the approved connection.
-2. If that team has more than one approved connection, choose one under **Connection**. Use **Find a table or view** to pick an approved relation, then select **Choose fields**. Keep **Count records**.
-3. Select **Preview dashboard**, review the values, then select **Create private draft**.
+2. If that team has more than one approved connection, choose one under **Connection**. Use **Find a table or view** to pick an approved relation, then select **Choose fields**.
+3. Keep **Count records** and choose **One total** under **Break it down by**.
+4. Select **Preview dashboard**, review the values, then select **Create private draft**.
 
 The [PostgreSQL reference](../reference/dashflows.md#build-from-postgresql) covers private snapshots, other measures and preview limits.
 

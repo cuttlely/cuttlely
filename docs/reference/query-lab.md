@@ -6,6 +6,8 @@ Query Lab is an opt-in mode inside Harness Studio, beside **Canvas**. It helps h
 
 ## Opt-in requirements
 
+Open Query Lab on a saved team with at least one specialist. Query Lab only creates a specialist when you ask it to.
+
 Query Lab starts off on each team. Viewers without update permission can open the harness, while setup and Query Lab actions require update permission. In [Harness Configuration](../how-to/query-lab.md#configuring-query-lab), choose **Enable without AI** for catalog browsing, scope edits and manual contract editing. Suggestions and **Propose** require an assistant. **Use workspace assistant** appears after the owner [sets the default in Server Settings](../how-to/server-settings.md#query-lab-assistant). A workspace assistant does not replace an existing harness model or grant access to tables.
 
 On a saved team, you can also reach these settings through **Settings → Configuration → Advanced → Query Lab**.

@@ -2,7 +2,7 @@
 
 [Open the Dashflows task guide](../how-to/dashflows.md) for the steps to get started.
 
-Open **Grasp → Dashflows**. In Classic, choose **Data & dashboards → Dashflows**. A new dashboard starts with a visual canvas. Type a question for the whole dashboard, or pick a chart and ask for just that chart.
+Open **Grasp → Dashflows**. In Classic, choose **Data & Dashboards → Dashflows**. A new dashboard starts with a visual canvas. Type a question for the whole dashboard, or pick a chart and ask for just that chart.
 
 ## Getting started
 
@@ -247,7 +247,7 @@ Visual Studio stages Data-tab edits locally and checks them after a 400 ms pause
 
 ### Reusable SQL datasets
 
-Open **SQL datasets** under **Grasp** in New UI or **Data & dashboards** in Classic. You need SQL author access, a published team with an approved connection, and pinned queries enabled to preview or save. Existing saved versions remain readable while pinned queries are off.
+Open **SQL datasets** under **Grasp** in New UI or **Data & Dashboards** in Classic. You need SQL author access, a published team with an approved connection, and pinned queries enabled to preview or save. Existing saved versions remain readable while pinned queries are off.
 
 Choose an **Agent team** and enter a **Dataset title**. Choose an **Approved connection** when more than one is available. Search for an approved table or view and open it to inspect the columns. Write a SELECT with a literal LIMIT in **Read-only SQL**. If the query takes parameters, add their definitions and sample values under **Optional inputs**. Select **Preview SQL** and review the typed columns, up to 20 rows, and the source observation date when available. **Test and save version** runs the query again and saves the verified SQL and parameter definitions. Sample input values and preview rows are transient. You can describe what one row represents, identify key columns, and declare numeric measures with units. The editor checks those declarations against the output columns.
 
@@ -258,7 +258,7 @@ Existing saved queries and spreadsheet dashboards work without enabling new SQL 
 1. In the same workspace, open the harness and select the specialist's **Postgres (MCP)** node.
 2. Select a saved read-only credential in **Database connection**. Under **Tables and views**, explicitly select at least one approved table or view. An empty selection provides no SQL dataset connection.
 3. Under **What it can see**, check **Allow team SQL datasets in Dashflows**. The switch starts off on new harness Postgres cards in Studio and `project init --catalog`, and stays disabled until a saved connection and at least one selected table or view exist, with **Block all tables** off. Existing saved grants stay unchanged; a saved on setting can still be turned off while setup is incomplete. The setting applies to every selected table and view. Use a separate node if authors need a narrower selection.
-4. Save the harness and publish if the save created a draft. Open **Grasp → SQL datasets** (Classic: **Data & dashboards → SQL datasets**), choose the harness and select **Check connections again** if the list was empty.
+4. Save the harness and publish if the save created a draft. Open **Grasp → SQL datasets** (Classic: **Data & Dashboards → SQL datasets**), choose the harness and select **Check connections again** if the list was empty.
 
 SQL authoring requires the team's **dashflows:author-sql** grant and the pinned-query feature. If no tables appear, have an admin verify the published node, workspace access to the saved credential and the server setting `CUTTLELY_PINNED_QUERIES`.
 
@@ -354,7 +354,7 @@ Use **Archive dashboard** to retire a dashboard. Archive is reversible: **Restor
 
 ## First harness acceptance test
 
-**Use GTM command center** creates a 12-card GTM view: open pipeline, YTD booked ACV, deals in motion, realized retention, forecast churn, unknown deal values, YTD gross renewal ACV, pipeline composition, quarterly booked trajectory, pipeline risk, recorded renewal drivers and the clickable watchlist. All cards bind to source fields; no hard-coded business values are included. The pipeline lens offers Next 30/60/90 days, This quarter, Next quarter and Custom dates. Refresh prepares all five periods across ALL, AMER, EMEA and APJ (20 combinations). Selecting a prepared period or region switches the pipeline cards locally in the browser, in the advanced builder, team views and legacy public views, without an API call or source execution. Custom dates remain a builder action that saves and refreshes the draft. Other cohorts retain their own periods. Compact KPI display is rounded for readability; ACV amounts display two decimal places in metrics, tables and hovers, while source evidence retains the original bytes. No currency code or conversion is inferred.
+In the advanced editor, **Use GTM command center** appears on an editable, empty dashboard when the team catalog includes the quarter account-risk saved query. The full 12-card GTM view requires all seven matching saved queries to pass template checks. It includes open pipeline, YTD booked ACV, deals in motion, realized retention, forecast churn, unknown deal values, YTD gross renewal ACV, pipeline composition, quarterly booked trajectory, pipeline risk, recorded renewal drivers and the clickable watchlist. All cards bind to source fields; no hard-coded business values are included. The pipeline lens offers Next 30/60/90 days, This quarter, Next quarter and Custom dates. Refresh prepares all five periods across ALL, AMER, EMEA and APJ (20 combinations). Selecting a prepared period or region switches the pipeline cards locally in the browser, in the advanced builder, team views and legacy public views, without an API call or source execution. Custom dates remain a builder action that saves and refreshes the draft. Other cohorts retain their own periods. Compact KPI display is rounded for readability; ACV amounts display two decimal places in metrics, tables and hovers, while source evidence retains the original bytes. No currency code or conversion is inferred.
 
 The four reviewed single-row aggregate queries (pipeline, YTD sales, realized retention and annual forecast churn) have exact statement-fingerprint contracts in `packages/harness/dashflow-source-contracts.mjs`. SQL or parameter-definition changes invalidate the exception. Pipeline totals and risk/type summaries cover the full cohort before pagination; paged deal details are a disclosed selection and cannot independently use this exception. Aggregate completeness does not establish business semantics, freshness or currency. The quarterly trajectory includes partial buckets and is labeled accordingly; the original source comparison certificate stays in evidence. Regional booking coverage is incomplete, so regional numbers must not be presented as a reconciled global allocation. Forecast churn is distinct from realized churn and pipeline ACV.
 
