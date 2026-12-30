@@ -14,7 +14,7 @@ Administrators can [manage Dashflows availability](../reference/dashflows.md#get
 ## Build from PostgreSQL
 
 1. On the empty canvas, choose **Build from PostgreSQL**. Select **Team source** to use a published connection, or **Private snapshot** for a one-time import if you’re the organization owner.
-2. Pick a table or view and select **Choose fields**. Choose a count or sum and an optional breakdown.
+2. If the **Team source** has more than one approved connection, select a **Connection** before using **Find a table or view**. Pick a table or view and select **Choose fields**. Choose a count or sum and an optional breakdown.
 3. Select **Preview dashboard**, review the values, then select **Create private draft**. A team source can refresh from the database.
 
 This path requires dashboard design and SQL author permissions and the pinned-query feature. See [source permissions and preview limits](../reference/dashflows.md#build-from-postgresql).

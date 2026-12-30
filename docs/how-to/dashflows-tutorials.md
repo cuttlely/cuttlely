@@ -175,4 +175,4 @@ Choose **Preview SQL**. Expect five rows, **d01** through **d05**. The last thre
 | A card is waiting for data               | Save and refresh the draft. If refresh fails, open its status before interpreting an older snapshot.                          |
 | Your teammate sees the old layout        | Open the draft as a publisher, confirm its refreshed contents, then publish the revision.                                     |
 
-[Dashflows reference and operating limits](./dashflows.md)
+[Dashflows reference and operating limits](../reference/dashflows.md#storage-and-operating-limits)

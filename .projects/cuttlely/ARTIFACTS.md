@@ -17,7 +17,7 @@
 -   `packages/ui/src/menu-items/settings.js` adds **Schedule** on a harness canvas. `packages/ui/src/views/settings/index.jsx` hides it until the canvas has an id.
 -   `packages/ui/src/views/canvas/CanvasHeader.jsx` opens `packages/ui/src/views/harnesses/HarnessScheduleDialog.jsx` with the saved harness name. The dialog reuses `HarnessSchedule.jsx` and the existing schedule API. A 404 from `getHarness` shows the publish-first message and does not load the schedule form.
 -   Focused tests: `packages/ui/src/views/settings/index.test.js`, `packages/ui/src/views/harnesses/HarnessScheduleDialog.test.js` and `packages/ui/src/views/canvas/CanvasHeader.schedule.test.js`. The two canvas Settings tests are listed in `architecture/inherited-files.txt`. `HarnessScheduleDialog.jsx` is an entry point of Harnesses and the Analyst in `architecture/boundaries.json`.
--   [Harnesses](../../docs/how-to/harnesses.md#run-it-on-a-schedule) describes the canvas Settings path. The harness page Schedule section is unchanged.
+-   [Harnesses](../../docs/reference/harnesses.md#run-it-on-a-schedule) describes the canvas Settings path. The harness page Schedule section is unchanged.
 
 ## Agent team delete confirmation
 
@@ -225,7 +225,7 @@
 -   `packages/components/src/handler.ts`: optional provider selection reuses credential/environment precedence without unrelated providers, usage counters or OTEL callbacks.
 -   `architecture/boundary-baseline.json`: three reviewed file-to-file tracing-helper dependencies with the shared credential-selection justification.
 -   `packages/components/nodes/harness/Harness/Harness.langsmith.test.ts`, existing Harness tests and `packages/components/src/langsmithCredentialDiagnostics.test.ts`: isolated SDK lifecycle, error/delivery, concurrency and credential regressions; selected by `scripts/verify.mjs` and Node CI.
--   `docs/reference/langsmith-tracing.md`, `docs/how-to/harnesses.md` and the 1.7.9 changelog: setup and in-process worker limits.
+-   `docs/reference/langsmith-tracing.md`, `docs/reference/harnesses.md` and the 1.7.9 changelog: setup and in-process worker limits.
 -   `packages/versioning/src/github.test.ts`: restart and teardown wait for active sync work before swapping instances or removing fixture repositories, and restart invokes server-equivalent sync startup; all 434 versioning tests and 15 repeated restart runs pass.
 
 ## 1.7.7 release
@@ -327,7 +327,7 @@
 -   `scripts/harness-per-run-auth.test.cjs` exercises actual gateway HTTP, Chatflow Tool and SQLite target grants, including signed-in Try it isolation, missing scope, queued caller selection, cross-workspace refusal and remote card credentials. It runs in the existing validation gate.
 -   `packages/harness/gateway-nested-flow.test.mjs` and `queue-nested-flow.test.mjs` exercise per-chat principal and callback isolation, active-chat collisions and exact queued-job selection. `scripts/hermes-analyst-scope.test.mjs` covers runtime scope replacement, including bridges without analyst tools.
 -   `packages/server/src/utils/nestedFlowCall.ts` is the shared in-process entry for flow and Harness targets. `packages/server/src/services/harnesses/index.ts` rebuilds its runner from the serialized parent caller and depth.
--   Nested grant rules: `docs/how-to/access-keys.md#calls-between-flows-and-harnesses`, `docs/reference/access-keys.md` (Nested same-server calls), FAQ harness access bullet, Swagger `POST /prediction/{id}` description, `docs/how-to/canvas.md` and `docs/how-to/harnesses.md` cross-links.
+-   Nested grant rules: `docs/how-to/access-keys.md#calls-between-flows-and-harnesses`, `docs/reference/access-keys.md` (Nested same-server calls), FAQ harness access bullet, Swagger `POST /prediction/{id}` description, `docs/how-to/canvas.md` and `docs/reference/harnesses.md` cross-links.
 -   `packages/harness/{queue,node-pool,gateway,run}.mjs` carries that caller through direct and queued Harness execution, reconstructs process-local functions, and keeps concurrent gateway principals isolated.
 -   `nestedFlowCall.test.ts`, `nestedFlowContext.test.ts`, `authorization.test.ts`, the Harness node suite, and the three `packages/harness/*-nested-flow.test.mjs` files cover the two directions, required target grants, serialization and isolation.
 
@@ -342,7 +342,7 @@
 -   `packages/components/src/handler.streaming.test.ts` and `nodes/agents/ToolAgent/ToolAgent.test.ts`: real serialized tool-name resolution and regular/MCP-named tool execution with offline model/executor seams; returned tool details remain intact.
 -   `packages/server/src/utils/buildChatflow.toolEvents.test.ts`: actual chatflow execution, real SSE encoding and message saves through a recording data source, with one stand-in ending node. `chatflowStream.test.ts` covers every flow type with default and explicit choices. `buildAgentflow.replay.test.ts` also exercises normal agentflow status suppression, the ordinary answer start, single-node and streaming-terminal-sibling answer deduplication, delivery of an unstreamed terminal Iteration aggregate after a streaming sibling, and a Post Processing case that must not append the transformed answer after the raw terminal text has already streamed. Public config and display sanitization tests cover the resolved flag.
 -   `packages/ui/src/ui-component/extended/ShowToolEvents.jsx` and its adjacent test: the setting's switch, helper, save, reload and section status. `packages/ui/src/utils/toolEvents.js` shares the server resolver; `views/chatmessage/ChatMessage.events.test.js` renders the actual message-status markup with leaf cards substituted and checks answer tokens without status events.
--   `packages/chat-widget/test/config.test.js` and `widget.test.js`: resolved public setting, ignored tool/step events and preserved Harness run behavior. User guidance is in `docs/api.md`, `docs/how-to/share-and-embed.md` and `docs/how-to/harnesses.md`; release notes are under `## [1.7.2] - 2026-11-10` in `CHANGELOG.md`.
+-   `packages/chat-widget/test/config.test.js` and `widget.test.js`: resolved public setting, ignored tool/step events and preserved Harness run behavior. User guidance is in `docs/api.md`, `docs/how-to/share-and-embed.md` and `docs/reference/harnesses.md`; release notes are under `## [1.7.2] - 2026-11-10` in `CHANGELOG.md`.
 
 ## Access-key maintenance, 1.7.1
 

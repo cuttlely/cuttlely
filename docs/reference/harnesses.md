@@ -179,13 +179,15 @@ When drafts are off on the server, an incomplete first save is refused with a cl
 
 While drafts are on, the incomplete team stays on **Agent Teams**. Open it to finish the canvas. Delete there removes the incomplete canvas. The dialog asks you to type the harness name, and Delete stays off until it matches (leading and trailing spaces are ignored, and capitals matter). A ready team still opens its harness page as before.
 
-After that first save, **Save Harness** writes a **Draft**. The header says **Draft, not live yet**, or **Live** when nothing is waiting. **Publish** puts the draft Live. **Discard draft**, in the Publish dialog, throws the draft away. The canvas chat and **Try it** run the draft when one exists, and Live otherwise. That try uses the draft roster: its specialists, tools, and models. `POST /api/v1/harnesses/:name/runs` stays on Live until you publish.
+With drafts enabled and **Publish instantly** off, later saves write a **Draft**. The header says **Draft, not live yet**, or **Live** when nothing is waiting. **Publish** puts the draft Live. **Discard draft**, in the Publish dialog, throws the draft away. The canvas chat and **Try it** run the draft when one exists, and Live otherwise. That try uses the draft roster, including its specialists, tools, and models. `POST /api/v1/harnesses/:name/runs` serves Live throughout.
+
+With **Publish instantly** on or drafts disabled, a successful save updates Live immediately. On a saved harness, find **Publish instantly** under **Settings → Configuration**. Publish or discard any waiting draft before turning it on.
 
 **Publish** lists what changed and can replay recent questions on Live and on the draft before you publish. Those questions are the full prompts from saved chats, not the short line on **Runs**. That replay uses the canvas team, and a harness saved for another team is not replayed. The same steps for every canvas, including which kinds get a replay and which get a change list only, are in [Drafts and Publish](../how-to/versioning.md#drafts-and-publish) and [Which canvases get a check](../how-to/versioning.md#which-canvases-get-a-check). **Roll back Live** is there too. See [Check recent questions before you publish](../how-to/versioning.md#check-recent-questions-before-you-publish).
 
-A harness that was saved before drafts is already Live. The next edit on the canvas starts a draft. The saved canvas and the roster runs serve do not change until you publish.
+A harness that was saved before drafts is already Live. When the canvas saves to a draft, the API continues serving the Live roster until you publish.
 
-The message `Draft saved` appears for an edit. A first save that goes live under the name you typed says `Harness saved`. A first save that changes the name, or that stores a draft because the harness cannot run yet, says what it saved. The header shows the name and `Last edited by` with your display name. The buttons at the top right are now **Version history**, **API Endpoint**, **Save Harness**, and **Settings**, and **Publish** when a draft is waiting.
+The message `Draft saved` appears when an edit goes to a draft. A first save that goes live under the name you typed says `Harness saved`. A first save that changes the name, or that stores a draft because the harness cannot run yet, says what it saved. The header shows the name and `Last edited by` with your display name. The buttons at the top right are now **Version history**, **API Endpoint**, **Save Harness**, and **Settings**, and **Publish** when a draft is waiting.
 
 ![The saved chief-of-staff canvas in the dark theme. The header shows Live and Last edited by Rosa Diaz, and a green Harness saved message is at the bottom. No card has an orange triangle and there is no Sync Nodes button, because the template nodes are current.](../images/harnesses/canvas-saved.png)
 
@@ -322,7 +324,7 @@ Build with AI works the same with classic cards. The team lands with each card a
 
 ![The same study team built with classic cards, in the dark theme, saved as Study-Team-Harness-2. Harness Prime, the OpenAI card and two specialists are drawn with every setting on the card.](../images/harnesses/build-with-ai-classic.png)
 
-Change anything you like afterwards, the same as a harness you built by hand. The first save is Live. Later saves are a draft until you publish, and Publish records that version in [Version history](../how-to/versioning.md). Pipelines and chatflows have the same button: see [Build a pipeline with AI](../how-to/etl.md#build-a-pipeline-with-ai) and [Build a chatflow with AI](../how-to/canvas.md#build-a-chatflow-with-ai). A chatflow built that way uses the **Harness** tool only when you name one of your saved harnesses.
+After the build, edit the canvas using the same [save and publish rules](#drafts-and-publish) as a harness you built by hand. Publish records that version in [Version history](../how-to/versioning.md). Pipelines and chatflows have the same button. See [Build a pipeline with AI](../how-to/etl.md#build-a-pipeline-with-ai) and [Build a chatflow with AI](../how-to/canvas.md#build-a-chatflow-with-ai). A chatflow built that way uses the **Harness** tool only when you name one of your saved harnesses.
 
 ## Run it from the harness page
 
