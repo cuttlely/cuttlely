@@ -22,7 +22,7 @@ Open a guide to watch its walkthrough in the 2.7.3 interface, with English capti
 -   [Build an Agent Team](./first-agent-team.md#agent-team-video) and [connect an Analyst node](./analyst.md#analyst-node-video).
 -   [Set up Query Lab, map tables, and test the scope](./query-lab.md#video-tutorials-and-usage-guides).
 -   [Build a Dashflow from sample sales](./dashflows-tutorials.md#dashflow-video) and [explore Grasp](../products/grasp.md#watch-demonstrations).
--   [Turn an answer into a test](./tests-from-answers.md#testing-walkthrough), [run an evaluation](./evaluations.md#testing-walkthrough), [compare drafts with Live](./ab-testing.md#testing-walkthrough), and [publish a checked version](./versioning.md#testing-walkthrough).
+-   [Turn an answer into a test](./tests-from-answers.md#testing-walkthrough), [run the Publish check](./evaluations.md#testing-walkthrough), [compare drafts with Live](./ab-testing.md#testing-walkthrough), and [publish a checked version](./versioning.md#testing-walkthrough).
 
 ## Task guides
 

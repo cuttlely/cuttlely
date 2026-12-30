@@ -4,21 +4,21 @@ WEBVTT
 Each specialist can have its own
 list of approved tables and views.
 
-00:00:05.120 --> 00:00:10.280
-Choose analyst. Keep the daily revenue view
-checked and leave customers unchecked.
+00:00:05.120 --> 00:00:14.456
+If the daily revenue view is already checked under Set on Canvas, clear it
+and check it again. That stages the mapping. Leave customers unchecked.
 
-00:00:10.920 --> 00:00:16.416
+00:00:15.120 --> 00:00:20.616
 Select Review changes. Check that the proposed
 scope contains only the daily revenue view.
 
-00:00:17.087 --> 00:00:22.895
+00:00:21.287 --> 00:00:27.095
 Apply changes updates the canvas. Select Save
 to keep the mapped scope in the agent team.
 
-00:00:23.553 --> 00:00:29.361
+00:00:27.753 --> 00:00:33.561
 Return to Canvas. This scope is saved as a
 draft, ready to check in Chat before Publish.
 
-00:00:30.020 --> 00:00:33.596
+00:00:34.220 --> 00:00:37.796
 Test a saved draft in chat before publishing it to Live.

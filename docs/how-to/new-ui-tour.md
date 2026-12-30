@@ -8,10 +8,10 @@ For the full author tour, use the workspace owner account or a role with permiss
 
 <figure class="cl-doc-video" id="new-ui-tour-video">
   <video controls playsinline preload="metadata" width="1280" height="720" poster="/media/onboarding/new-ui-tour.webp?v=4d6d84cb" aria-label="Tour the New UI">
-    <source src="/media/onboarding/new-ui-tour.mp4?v=973b0df9" type="video/mp4" />
-    <track kind="captions" src="/media/onboarding/new-ui-tour.vtt?v=54c9a512" srclang="en" label="English" />
+    <source src="/media/onboarding/new-ui-tour.mp4?v=b2835bec" type="video/mp4" />
+    <track kind="captions" src="/media/onboarding/new-ui-tour.vtt?v=db568360" srclang="en" label="English" />
   </video>
-  <figcaption>Tour the New UI (58 s) · <a href="https://cuttlely.com/media/onboarding/new-ui-tour.mp4?v=973b0df9">Open video</a> · <a href="https://cuttlely.com/media/onboarding/new-ui-tour.vtt?v=54c9a512">English captions</a></figcaption>
+  <figcaption>Tour the New UI (60 s) · <a href="https://cuttlely.com/media/onboarding/new-ui-tour.mp4?v=b2835bec">Open video</a> · <a href="https://cuttlely.com/media/onboarding/new-ui-tour.vtt?v=db568360">English captions</a></figcaption>
 </figure>
 
 ## Switch layouts

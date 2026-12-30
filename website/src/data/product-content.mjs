@@ -27,7 +27,7 @@ export const demoLibrary = {
         file: '/media/onboarding/new-ui-tour.mp4',
         poster: '/media/onboarding/new-ui-tour.webp',
         captions: '/media/onboarding/new-ui-tour.vtt',
-        duration: '0:58',
+        duration: '1:00',
         summary: 'Switch layouts, visit the five areas and return to your workspace home.',
         guide: '/docs/how-to/new-ui-tour/#new-ui-tour-video'
     },
@@ -72,7 +72,7 @@ export const demoLibrary = {
         file: '/media/query-lab/mapping-and-scope.mp4',
         poster: '/media/query-lab/mapping-and-scope.webp',
         captions: '/media/query-lab/mapping-and-scope.vtt',
-        duration: '0:35',
+        duration: '0:39',
         summary: 'Choose the approved tables for a specialist, review and apply the change, then save the scope.',
         guide: '/docs/how-to/query-lab/#mapping-relations-per-specialist'
     },
@@ -90,8 +90,9 @@ export const demoLibrary = {
         file: '/media/query-lab/dashflows-from-scope.mp4',
         poster: '/media/query-lab/dashflows-from-scope.webp',
         captions: '/media/query-lab/dashflows-from-scope.vtt',
-        duration: '1:21',
-        summary: 'Approve and publish a PostgreSQL scope, save a tested SQL dataset and use it in a Dashflow chart.',
+        duration: '1:27',
+        summary:
+            'With pinned queries enabled, publish an approved PostgreSQL scope, save a tested SQL dataset and use it in a Dashflow chart.',
         guide: '/docs/how-to/query-lab/#using-mapped-scopes-with-pinned-queries-and-dashflows'
     },
     'visual-canvas': {
@@ -108,7 +109,7 @@ export const demoLibrary = {
         file: '/media/grasp/renewal-review.mp4',
         poster: '/media/grasp/renewal-review.webp',
         captions: '/media/grasp/renewal-review.vtt',
-        duration: '0:36',
+        duration: '0:49',
         summary: 'Ask for renewals due in the next 30 days. Review the proposed cards and refine the draft before saving.',
         guide: '/docs/how-to/dashflows-tutorials/#lead-a-renewal-review'
     },
@@ -117,7 +118,7 @@ export const demoLibrary = {
         file: '/media/grasp/investigate.mp4',
         poster: '/media/grasp/investigate.webp',
         captions: '/media/grasp/investigate.vtt',
-        duration: '0:47',
+        duration: '0:51',
         summary: 'See who owns a critical renewal. Open the calculation, then ask for a regional breakdown.',
         guide: '/docs/how-to/dashflows-tutorials/#lead-a-renewal-review'
     },
@@ -126,7 +127,7 @@ export const demoLibrary = {
         file: '/media/grasp/file-dashboard.mp4',
         poster: '/media/grasp/file-dashboard.webp',
         captions: '/media/grasp/file-dashboard.vtt',
-        duration: '0:43',
+        duration: '0:50',
         summary: 'Build a private sales dashboard from a file without a model. Select Europe to check the three sales behind its total.',
         guide: '/docs/how-to/dashflows/#start-with-your-data'
     },
@@ -135,7 +136,7 @@ export const demoLibrary = {
         file: '/media/grasp/prompt-dashboard.mp4',
         poster: '/media/grasp/prompt-dashboard.webp',
         captions: '/media/grasp/prompt-dashboard.vtt',
-        duration: '0:35',
+        duration: '0:55',
         summary: 'Ask for median sales by region and total sales. Review the proposed fields and calculations before saving.',
         guide: '/docs/how-to/dashflows/#design-a-file-dashboard-in-your-own-words'
     },

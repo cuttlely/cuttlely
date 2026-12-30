@@ -30,9 +30,9 @@ For approved metrics and joins, see [semantic contracts](../reference/query-lab.
 These recordings use the Cuttlely 2.7.3 interface and a fictional PostgreSQL sample shop.
 
 -   [Enable Query Lab and inspect a live catalog](#query-lab-setup-video) (41 s).
--   [Review and save a specialist’s scope](#mapping-and-scope-video) (35 s).
+-   [Review and save a specialist’s scope](#mapping-and-scope-video) (39 s).
 -   [Request bounded suggestions and try scoped Q&A](#requesting-bounded-model-suggestions) (55 s).
--   [Turn a published scope into a SQL dataset and Dashflow card](#using-mapped-scopes-with-pinned-queries-and-dashflows) (81 s).
+-   [Turn a published scope into a SQL dataset and Dashflow card](#using-mapped-scopes-with-pinned-queries-and-dashflows) (87 s).
 
 ### Query Lab setup video
 
@@ -48,10 +48,10 @@ These recordings use the Cuttlely 2.7.3 interface and a fictional PostgreSQL sam
 
 <figure class="cl-doc-video">
   <video controls playsinline preload="metadata" width="1280" height="720" poster="/media/query-lab/mapping-and-scope.webp?v=fa96df5f" aria-label="Review and save a specialist’s Query Lab table scope">
-    <source src="/media/query-lab/mapping-and-scope.mp4?v=3b546636" type="video/mp4" />
-    <track kind="captions" src="/media/query-lab/mapping-and-scope.vtt?v=1dfe49ee" srclang="en" label="English" />
+    <source src="/media/query-lab/mapping-and-scope.mp4?v=edc9464d" type="video/mp4" />
+    <track kind="captions" src="/media/query-lab/mapping-and-scope.vtt?v=feb5f675" srclang="en" label="English" />
   </video>
-  <figcaption>Review and save a specialist’s Query Lab table scope (35 s) · <a href="https://cuttlely.com/media/query-lab/mapping-and-scope.mp4?v=3b546636">Open video</a> · <a href="https://cuttlely.com/media/query-lab/mapping-and-scope.vtt?v=1dfe49ee">English captions</a></figcaption>
+  <figcaption>Review and save a specialist’s Query Lab table scope (39 s) · <a href="https://cuttlely.com/media/query-lab/mapping-and-scope.mp4?v=edc9464d">Open video</a> · <a href="https://cuttlely.com/media/query-lab/mapping-and-scope.vtt?v=feb5f675">English captions</a></figcaption>
 </figure>
 
 ### Requesting bounded model suggestions
@@ -72,10 +72,10 @@ Before following the SQL dataset walkthrough, ask a server administrator to [ena
 
 <figure class="cl-doc-video">
   <video controls playsinline preload="metadata" width="1280" height="720" poster="/media/query-lab/dashflows-from-scope.webp?v=a0c26ff3" aria-label="Use a published Query Lab scope in SQL datasets and Dashflows">
-    <source src="/media/query-lab/dashflows-from-scope.mp4?v=d75c1172" type="video/mp4" />
-    <track kind="captions" src="/media/query-lab/dashflows-from-scope.vtt?v=63e6edf6" srclang="en" label="English" />
+    <source src="/media/query-lab/dashflows-from-scope.mp4?v=4a522d56" type="video/mp4" />
+    <track kind="captions" src="/media/query-lab/dashflows-from-scope.vtt?v=37df5a5c" srclang="en" label="English" />
   </video>
-  <figcaption>Use a published Query Lab scope in SQL datasets and Dashflows (81 s) · <a href="https://cuttlely.com/media/query-lab/dashflows-from-scope.mp4?v=d75c1172">Open video</a> · <a href="https://cuttlely.com/media/query-lab/dashflows-from-scope.vtt?v=63e6edf6">English captions</a></figcaption>
+  <figcaption>Use a published Query Lab scope in SQL datasets and Dashflows (87 s) · <a href="https://cuttlely.com/media/query-lab/dashflows-from-scope.mp4?v=4a522d56">Open video</a> · <a href="https://cuttlely.com/media/query-lab/dashflows-from-scope.vtt?v=37df5a5c">English captions</a></figcaption>
 </figure>
 
 [Read the steps](../reference/query-lab.md#using-mapped-scopes-with-pinned-queries-and-dashflows).
