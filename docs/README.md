@@ -15,6 +15,14 @@ The first save of a runnable agent team goes Live under the [Agent Team save and
 
 [Check the renewal total](./how-to/dashflows-tutorials.md#check-the-renewal-total) on the Grasp canvas or [try a sample spreadsheet](./how-to/dashflows-tutorials.md#try-the-sample-file). Follow the [customer care demo](./how-to/try-the-demo.md) when you only have a model key. To connect a published team to your application, use the [API guide](./api.md).
 
+## Tutorials
+
+-   [Sign in for the first time](./how-to/first-sign-in.md).
+-   [Build your first Agent Team](./how-to/first-agent-team.md).
+-   [Set up Query Lab from scratch](./how-to/query-lab-from-scratch.md).
+-   [Build your first Dashflow](./how-to/dashflows-tutorials.md).
+-   [Find your way around the New UI](./how-to/new-ui-tour.md).
+
 ## Cuttlely CLI
 
 -   [Use Claude Code, Codex or Grokbot](./how-to/cli-coding-agents.md). Try a local edit and connect to a workspace from your agent’s terminal.
@@ -43,7 +51,6 @@ _Specialized by design. United by Cuttlely._ CUTTLELY is the Native Agentic Appl
 -   [Agent Teams](./how-to/harnesses.md). Start from a template, connect a model and try the team in chat.
 -   [How the customer care demo works](./how-to/customer-care-demo.md). Specialists that each own one system, a step that waits for another's finding, and amounts that come from code, so you can build the same kind of team on your own data.
 -   [Context and tokens](./how-to/context-and-tokens.md). How a team keeps each prompt to the job in front of it, where a run shows the tokens it used, and [usage over time](./how-to/context-and-tokens.md#usage-over-time).
--   [Build a Grasp dashboard](./how-to/dashflows-tutorials.md). Practice with a tested sales dataset, edit the dashboard with AI, and inspect the evidence behind a chart.
 -   [Dashflows](./how-to/dashflows.md). Open sample sales data or create a chart from PostgreSQL.
 -   [Analyst nodes](./how-to/analyst.md). Give a specialist read-only access to selected PostgreSQL tables and views.
 -   [Pinned queries](./how-to/pinned-queries.md). Saved SQL with typed parameters on the Postgres (MCP) node, off unless `CUTTLELY_PINNED_QUERIES` is `1` or `true`. Tested is not an approval.

@@ -1,6 +1,6 @@
 ## Start here and task guides
 
-[PR #905](https://github.com/cuttlely/cuttlely/pull/905) addresses [#892](https://github.com/cuttlely/cuttlely/issues/892). [Start here](../../docs/how-to/README.md) leads to short task guides for Agent Teams, Analyst nodes, Query Lab and Dashflows. Detailed setup, behavior and limits are in the matching reference pages. [Release highlights](../../docs/release-highlights.md) carries the former how-to index's release history. Existing guide URLs and legacy anchors lead to links for the moved sections. Query Lab keeps its four walkthroughs.
+[PR #905](https://github.com/cuttlely/cuttlely/pull/905) addresses [#892](https://github.com/cuttlely/cuttlely/issues/892). [Start here](../../docs/how-to/README.md) leads to short task guides for Agent Teams, Analyst nodes, Query Lab and Dashflows. Its Tutorials section and the docs sidebar also link to [first sign-in](../../docs/how-to/first-sign-in.md), [a sample Agent Team](../../docs/how-to/first-agent-team.md), [Query Lab with the bakery sample](../../docs/how-to/query-lab-from-scratch.md), [a Dashflow from sample sales](../../docs/how-to/dashflows-tutorials.md) and [the New UI tour](../../docs/how-to/new-ui-tour.md) for [#893](https://github.com/cuttlely/cuttlely/issues/893). Detailed setup, behavior and limits are in the matching reference pages. [Release highlights](../../docs/release-highlights.md) carries the former how-to index's release history. Existing guide URLs and legacy anchors lead to links for the moved sections. Query Lab keeps its four walkthroughs.
 
 The task guides use the 2.7.3 interface. The stable launcher still installs 2.7.2. Start here and each task guide link to the tagged 2.7.2 docs. The enterprise evaluation lists the controls for both versions.
 
@@ -256,7 +256,7 @@ The stable baseline is [2.3.1](https://github.com/cuttlely/cuttlely/releases/tag
 
 Branch checks on the 2.3.1 source with the starter fixes cover the [customer care team](../../docs/how-to/customer-care-demo.md), bakery sales and [Grasp sales dashboard](../../docs/how-to/grasp-sales-demo.md). A local scripted provider requested the actual assigned playbooks, including the paged policy, and checked the evidence before answering. Browser tests saw one request per starter and recovery from a simulated 503. All six starter questions completed against the local provider on `5e072408`, and the network observer recorded only loopback calls. New demos use snapshots generated from the bundled samples with `python3 scripts/demo-playbooks.py`. The generator's `--check` mode verifies the checked-in files. Existing saved teams stay unchanged.
 
-This evidence supports local CLI development. Live model quality, an updated published image, exact candidate CI, merge integration and release approval remain separate. See the [plan](PLAN.md#developer-cli-roadmap) for the remaining gates.
+This evidence supports local CLI development. Live model quality, an updated published image, exact candidate CI, merge integration and release approval remain separate. See the [plan](PLAN.md#developer-cli-milestones-for-240) for the remaining gates.
 
 ## Grasp business dashboard authoring
 
