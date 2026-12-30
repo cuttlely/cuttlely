@@ -97,7 +97,7 @@ With no key saved yet, the template's xAI Grok node has no credential. The first
 
 The template stores no action on Postgres (MCP). Until you pick one, the analyst has no database tool. For a local Native template copy without a reporting connection, remove the Postgres (MCP) card before testing the researcher's sample note. To keep the card, configure it before testing the team.
 
-1. On the existing **Postgres (MCP)** card, select a saved read-only connection and at least one table or view. See the [Analyst quickstart](../how-to/analyst.md#quick-start).
+1. On the existing **Postgres (MCP)** card, select a saved read-only connection. For a manual scope, select at least one table or view in [**Tables and views**](./analyst.md#tick-tables-and-views). For a managed scope, [select, review, apply and save the relations in Query Lab](../how-to/query-lab.md#mapping-relations-per-specialist), then return to **Canvas** and select the card wired to the specialist.
 2. Under **Tools it can use**, select **Run SQL queries (QUERY)**.
 
 This historical screenshot shows the practice store with `CUTTLELY_ANALYST=auto`. The description under the field starts with `Run one SQL statement in the isolated analyst store`, and **Database connection** reads `Auto mode: isolated analyst store, no credential needed`. See the [Postgres (MCP) card reference](./analyst.md#the-postgres-mcp-card) for data source modes and Native requirements.

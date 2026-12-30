@@ -8,7 +8,7 @@ This guide uses the Cuttlely 2.7.3 interface. On 2.7.2, use the [Cuttlely 2.7.2 
 
 ## Configuring Query Lab
 
-1. If Query Lab is off, select **Set up Query Lab**. Turn on **Enable Query Lab**, choose **Enable without AI**, then close settings. You can browse and choose tables without sending anything to a model.
+1. If Query Lab is off, select **Set up Query Lab** and turn on **Enable Query Lab**. If the harness has a saved model override and you want to resume it, select **Save and enable** under **Harness model override**. If there’s no saved override, choose **Enable without AI** to browse and choose tables without sending anything to a model. Then close settings.
 2. Select **Query Lab** beside **Canvas**. Under **Specialists**, select the specialist wired to your database. In **Chief of Staff Harness**, this is **analyst**. Its connection appears under **Databases**.
 
 See the [setup options](../reference/query-lab.md#opt-in-requirements) for an assistant or other data sources.

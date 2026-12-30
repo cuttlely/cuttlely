@@ -59,7 +59,7 @@ On the canvas (`/harnesscanvas/:id`):
 1. The sample Harness Prime model is **xAI Grok**, model `grok-4.7`, with no credential. If you saved an OpenAI key first, the template already shows **ChatOpenAI** with your key instead (see [Connect a chat model](./harnesses.md#connect-a-chat-model-to-harness-prime)); go to step 3. Otherwise delete that node. Until you do, the first save stays a draft and **Publish** is refused.
 2. Add **OpenAI** from Chat Models. Under **Model Name**, choose a model. Under **Connect Credential**, select the OpenAI credential. Connect the node to **Harness Prime**.
 3. Open the **Postgres (MCP)** card wired to **analyst**. Under **Data source → Database connection**, choose a saved read-only PostgreSQL reporting connection. To add one, select **Create New** and enter the reporting database's **Postgres URL**. The card shows **Read-only database**.
-4. Under **What it can see → Tables and views**, select at least one table or view. The template has no saved query action, so under **Tools it can use**, select **Run SQL queries (QUERY)**.
+4. For a manual scope, select at least one table or view under [**What it can see → Tables and views**](#tick-tables-and-views). For a managed scope, [select, review, apply and save the relations in Query Lab](../how-to/query-lab.md#mapping-relations-per-specialist), then return to **Canvas** and select the card wired to the specialist. The template has no saved query action, so under **Tools it can use**, select **Run SQL queries (QUERY)**.
 5. Select **Save Harness**, then open **Chat**. Ask a read-only question about a table you selected, such as “How many orders are in the orders table?” Expand **analyst** on the **Run** card to check the query tool result.
 
 A harness saved before the handle-id repair still has the old edge ids in stored JSON. The canvas repairs those ids when it loads, and **Try it** and the runs API already accept them. You do not have to re-save before a run. Saving the canvas writes the new ids.
@@ -95,7 +95,7 @@ The settings panel puts the fields in groups:
 
 **Allow team SQL datasets in Dashflows** starts off on new harness Postgres cards in Studio and `project init --catalog`. The switch stays disabled until a saved database connection and at least one selected table or view exist, with **Block all tables** off. Existing saved settings stay unchanged, and a saved on setting can still be turned off while setup is incomplete.
 
-If your role can create credentials, choose **Create New** in **Database connection**, enter a name and the read-only **Postgres URL**, and select **Add**. With [Classic cards](../how-to/canvas.md#switch-between-compact-and-classic-cards) on, use **Connect Credential** and **Tables and views** on the card itself, and select **Run SQL queries (QUERY)** under **Available Actions**.
+If your role can create credentials, choose **Create New** in **Database connection**, enter a name and the read-only **Postgres URL**, and select **Add**. With [Classic cards](../how-to/canvas.md#switch-between-compact-and-classic-cards) on, use **Connect Credential** on the card itself, and select **Run SQL queries (QUERY)** under **Available Actions**. Edit manual scopes in **Tables and views** on the card and [managed scopes in Query Lab](../how-to/query-lab.md#mapping-relations-per-specialist).
 
 The badge asks the server and shows one of these:
 
@@ -250,13 +250,15 @@ The row cap itself is the **Row cap** rule under [Safety](#safety). The default 
 
 ## Pick the tables and views the analyst sees
 
-A database description pasted into the specialist's instructions travels with every prompt, whatever the question. The table picker replaces it. You tick the tables and views the analyst may use. The analyst gets one short line for each with its column names, reads the column types and keys of one when it needs them, and cannot query anything else.
+A database description pasted into the specialist's instructions travels with every prompt, whatever the question. Set the scope to the tables and views the analyst may use. The analyst gets one short line for each with its column names, reads the column types and keys of one when it needs them, and cannot query anything else.
 
 This works on a database the node connects to by URL: a Postgres URL credential on the node, or `CUTTLELY_POSTGRES_URL`. Isolated analyst storage (`CUTTLELY_ANALYST=auto`) holds only the analyst's own tables, so there is nothing to pick and the panel does not show the field. The examples below use the made-up bakery database in `samples/demo/bakery/bakery-postgres.sql`.
 
 ### Tick tables and views
 
-Open the **Postgres (MCP)** card. **Tables and views** lists every table, view and materialized view the credential's login can read. Materialized views come first, then views, then tables, because a view usually answers a question in one step. Each row has the name, the kind, the column count, and the comment from `COMMENT ON`, when there is one. With eight or more rows there is a filter box. **Tick All** ticks every row; with a filter typed it reads **Tick All Shown** and ticks the rows the filter shows. **Clear** unticks everything. The refresh button lists the database again.
+Open the **Postgres (MCP)** card. If it shows **Inherited Query Lab scope** or **Saved mapped scope**, the picker is read-only. [Open Query Lab and select the specialist](../how-to/query-lab.md#configuring-query-lab), then [change the checked relations, review, apply and save](../how-to/query-lab.md#mapping-relations-per-specialist).
+
+For a manual scope with **Block all tables** on, turn it off under **Advanced** and select **Refresh** in **Tables and views**. The picker lists every table, view and materialized view the credential's login can read. Materialized views come first, then views, then tables, because a view usually answers a question in one step. Each row has the name, the kind, the column count, and the comment from `COMMENT ON`, when there is one. With eight or more rows there is a filter box. **Tick All** ticks every row; with a filter typed it reads **Tick All Shown** and ticks the rows the filter shows. **Clear** unticks everything. The refresh button lists the database again.
 
 ![The Tables and views field on the PostgreSQL MCP card in the dark theme. A filter box, Clear, Tick All and a refresh button sit above the list. public.monthly_sales and public.top_products are materialized views with 6 and 3 columns, public.account_balances is a view with 6 columns, and all three are ticked with their comments under the names. public.open_orders is a view and is not ticked. The line under the list reads 6 of 20 ticked. Queries that read anything else are refused.](../images/analyst/postgres-mcp-table-picker.png)
 
@@ -388,7 +390,7 @@ When a query fails because a column does not exist or is ambiguous, the error en
 
 A relation counts when the statement names it, with the schema or without, quoted or not. That list stops at 60 names. Other errors, such as a syntax error, come back as Postgres wrote them.
 
-A ticked view is the gate. Its own definition is not expanded, so `account_balances` can read `invoices` while `invoices` stays unticked and `SELECT * FROM invoices` is refused. Tick views and leave their base tables unticked when the view is all the analyst should see.
+A ticked view is the gate. Its own definition is not expanded, so `account_balances` can read `invoices` while `invoices` stays unticked and `SELECT * FROM invoices` is refused. When the analyst needs only a view, select it in [the card’s picker or Query Lab](#tick-tables-and-views) and leave its base tables unselected.
 
 Why not a separate login or `search_path`: a `search_path` does not stop a schema-qualified name, and a login with grants on only the ticked relations would need Cuttlely to create roles in your database, which a read-only credential usually cannot do. The check above uses the credential's existing read access and creates no database objects.
 
@@ -458,7 +460,7 @@ Rules are instructions to the model, not permissions. They cannot widen **Tables
 
 > Cuttlely refused this query: it reads public.payroll_notes, which this node's table selection does not include. Selected: public.monthly_sales, public.top_products, public.account_balances, public.weekly_store_revenue, public.wholesale_accounts, public.stores.
 
-To let the analyst read a relation, tick it.
+To let the analyst read a relation, [add it to the scope on the card or in Query Lab](#tick-tables-and-views).
 
 The same pattern fits any database: name the relation that answers each kind of question, name the lookup that has to come first (an id from a code, a date range from a week name), say how names and units are written, and leave the columns to `describe`. The specialist's **Instructions** still say what the analyst is for. A rule that is long or only matters for some questions can be a [playbook](../how-to/context-and-tokens.md#playbooks-load-when-a-question-needs-them) instead, so it loads only when a question needs it. The rules count toward the prompt on every question: the five bakery rules above are 115 o200k tokens, and 163 with the line before them and the two tags.
 
@@ -527,7 +529,7 @@ With the box empty, every figure was correct, but none of the 9 questions passed
 
 ## Several analysts in one harness
 
-A harness can have more than one analyst specialist, each with its own **Postgres (MCP)** node and database. For example, one analyst on the made-up bakery database and one on a made-up household budget database. Give each a **Routing summary** that says what its database holds, and tick its tables and views, because those are what Harness Prime reads when it picks one.
+A harness can have more than one analyst specialist, each with its own **Postgres (MCP)** node and database. For example, one analyst on the made-up bakery database and one on a made-up household budget database. Give each a **Routing summary** that says what its database holds, and [select its tables and views on the card or in Query Lab](#tick-tables-and-views). Harness Prime uses both to choose a specialist.
 
 With one analyst, nothing below changes. With two or more:
 
@@ -701,7 +703,7 @@ Encode the password, restart, and select **QUERY** again.
 
 **The node runs nothing.** Select **QUERY** under **Tools it can use** and save. An empty action list means the `query` tool is filtered out.
 
-**Cuttlely refused this query: it reads ..., which this node's table selection does not include.** The statement reads a relation that is not ticked on the node. Tick it, or point the analyst at a ticked view that covers it. [Pick the tables and views the analyst sees](#pick-the-tables-and-views-the-analyst-sees).
+**Cuttlely refused this query: it reads ..., which this node's table selection does not include.** The statement reads a relation outside the scope. If the analyst should have access, [add it to the scope on the card or in Query Lab](#tick-tables-and-views). You can also direct the analyst to a selected view that covers it.
 
 **Tables and views says Could not list tables and views.** The node could not reach the database with that credential. The description under it is the database error, with the password removed. Fix the URL and select the refresh button.
 

@@ -256,7 +256,11 @@ Choose an **Agent team** and enter a **Dataset title**. Choose an **Approved con
 Existing saved queries and spreadsheet dashboards work without enabling new SQL datasets. To let team SQL authors write their own queries, the harness owner can follow these steps.
 
 1. In the same workspace, open the harness and select the specialist's **Postgres (MCP)** node.
-2. Select a saved read-only credential in **Database connection**. Under **Tables and views**, explicitly select at least one approved table or view. An empty selection provides no SQL dataset connection.
+2. Confirm that **Database connection** uses a saved read-only credential. Set the scope to include at least one approved table or view. An empty selection provides no SQL dataset connection.
+
+    - For a manual scope, select the approved tables or views in the [**Tables and views** picker](./analyst.md#tick-tables-and-views) on the card.
+    - If the card shows **Inherited Query Lab scope** or **Saved mapped scope**, [open Query Lab and select the specialist](../how-to/query-lab.md#configuring-query-lab). To change the scope, select the approved tables or views, then select **Review changes**, **Apply changes** and **Save**. Return to **Canvas** and select the **Postgres (MCP)** card wired to that specialist.
+
 3. Under **What it can see**, check **Allow team SQL datasets in Dashflows**. The switch starts off on new harness Postgres cards in Studio and `project init --catalog`, and stays disabled until a saved connection and at least one selected table or view exist, with **Block all tables** off. Existing saved grants stay unchanged; a saved on setting can still be turned off while setup is incomplete. The setting applies to every selected table and view. Use a separate node if authors need a narrower selection.
 4. Save the harness and publish if the save created a draft. Open **Grasp → SQL datasets** (Classic: **Data & Dashboards → SQL datasets**), choose the harness and select **Check connections again** if the list was empty.
 
