@@ -199,7 +199,7 @@ An orange triangle on a card means that node was saved with an older version of 
 
 ## Credentials on import
 
-An imported harness reattaches a credential that already exists on this server with the same name and type. The export file names that credential. It does not contain the credential id, a secret, a password, a file, or a folder input, including on a card whose pack is not loaded. That card stays in the file. **QUERY** and other non-secret fields, such as rules text, stay in the file. An empty credential slot stays empty. If this server has no credential with that name and type, the import stops and names it. Add that credential, then import again. If several credentials match, the import stops. Keep exactly one credential with that name and type, then import again. The import does not create a credential. **Import All** uses the same check before it saves the file.
+An imported harness reattaches a credential that already exists on this server with the same name and type. The export file names that credential. It does not contain the credential id, a secret, a password, a file, or a folder input, including on a card whose pack is not loaded. That card stays in the file. **QUERY** and other non-secret fields, such as rules text, stay in the file. An empty credential slot stays empty. If this server has no credential with that name and type, the import stops and names it. Add that credential, then import again. If more than one credential has that name and type, the import stops. Keep exactly one credential with that name and type, then import again. The import does not create a credential. **Import All** uses the same check before it saves the file.
 
 ## Test it in the canvas chat
 
