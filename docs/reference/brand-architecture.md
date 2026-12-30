@@ -157,7 +157,7 @@ Reusable copy for demonstrations, social posts, promotion and release preparatio
 
 Each product page includes capability highlights, existing UI screenshots, relevant playable demonstrations, a practical starting walkthrough, six tutorial links and connections to the wider platform. `website/src/data/product-content.mjs` maps those resources to the canonical identities; `product-screenshots.mjs` imports existing guide images. The [product documentation](../products/studio.md) starts from the same capabilities and preserves actual UI labels and availability.
 
-The website learning hub at `/learn/` exposes all nine narrated demonstrations and builds its complete how-to index directly from `docs/how-to/`. Recordings retain their original interface labels and link to current feature guides. Extend the media library with additional native runtime, GRASP and infrastructure walkthroughs as needed. Product pages expose videos and tutorials in their local navigation, and the main header and footer link to the complete library.
+The website learning hub at `/learn/` exposes all nine narrated demonstrations and builds its complete how-to index directly from `docs/how-to/`. The onboarding, Query Lab and Grasp walkthroughs show the Cuttlely 2.7.3 interface. Historical demonstrations retain their original version context and link to current feature guides. Extend the media library with additional native runtime, GRASP and infrastructure walkthroughs as needed. Product pages expose videos and tutorials in their local navigation, and the main header and footer link to the complete library.
 
 ## GRASP name and launch presentation
 

@@ -116,7 +116,7 @@ See [release highlights](../release-highlights.md) for feature changes and [Upgr
 -   Let signed-in team readers [change permitted dashboard filters](../reference/dashflows.md#let-readers-change-filters) when the publisher opts in. Public links stay frozen. Search tested sources and edit exact parameters with [schema-aware card controls](../reference/dashflows.md#build-with-a-wizard-a-visual-measure-or-sql).
 -   Cuttlely [restarts automatically](./postgres-side-stores.md#coordinator-connection-health) when PostgreSQL is reachable again after the storage coordinator loses its connection.
 -   [Review GitHub copy clashes](./versioning.md#review-version-file-changes) before approving Version History copy recovery. Run the [self-serve enterprise renewal evaluation](./enterprise-evaluation.md) with synthetic PostgreSQL data and traceable dashboard evidence.
--   Review [capability maturity and operational proof](../reference/capability-maturity.md), the [model catalog updates](../reference/model-list.md) and [fixes and dependency security updates](../../CHANGELOG.md#273---unreleased).
+-   Review [capability maturity and operational proof](../reference/capability-maturity.md), the [model catalog updates](../reference/model-list.md) and [fixes and dependency security updates](../../CHANGELOG.md).
 
 ## New in 2.7.2
 
