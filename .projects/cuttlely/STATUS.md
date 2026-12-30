@@ -4,7 +4,7 @@
 
 The task guides use the 2.7.3 interface. The stable launcher still installs 2.7.2. Start here and each task guide link to the tagged 2.7.2 docs. The enterprise evaluation lists the controls for both versions.
 
-The Agent Teams guide explains that a runnable team's first save makes it Live. The template's sample-note walkthrough removes the unconfigured database card before testing the researcher. The Analyst guide uses a saved read-only PostgreSQL connection and selected tables for Native team chat.
+The Agent Teams guide explains that a runnable team's first save makes it Live. The template's sample-note walkthrough removes the unconfigured database card before testing the researcher. The Analyst guide uses a saved read-only PostgreSQL connection and selected tables for Native team chat. Both guides require `credentials:view` to select a saved credential.
 
 ## Navigation, starter examples, setup code help and dialog Cancel
 
@@ -202,7 +202,7 @@ The Calculator Harness sample in `samples/harnesses/calculator.canvas.json` incl
 
 ## Password-protected public Dashflow links and table pagination
 
-Public Dashflow links now support optional password protection (`scrypt` hash and per-password version stored in `published` JSON in both SQLite and PostgreSQL, never exposed in API responses). Protected links gate `GET /api/v1/public-dashflows/:token` and public report endpoints behind a signed `HttpOnly` unlock cookie issued by `POST /api/v1/public-dashflows/:token/unlock` (rate-limited at 10 attempts per 15 minutes per IP+token). Unlocked password-protected links serve the full snapshot and account reports, while anonymous public links remain on `displayPublication`. `SourceTable` supports client-side pagination with a default page size of 100 rows and a sticky scrollable header on canvas cards and `EvidencePanel`.
+Public Dashflow links now support optional password protection (`scrypt` hash and per-password version stored in `published` JSON in both SQLite and PostgreSQL, never exposed in API responses). Protected links gate the snapshot and public report endpoints behind a signed `HttpOnly` unlock cookie issued by `POST /api/v1/public-dashflows/:token/unlock` (rate-limited at 10 attempts per 15 minutes per IP+token). Before unlock, `GET /api/v1/public-dashflows/:token` returns the dashboard title and password requirement. Unlocked links serve the full snapshot and support account reports. New public links without a password use `displayPublication`. `SourceTable` supports client-side pagination with a default page size of 100 rows and a sticky scrollable header on canvas cards and `EvidencePanel`.
 
 ## Agent team delete confirmation
 
