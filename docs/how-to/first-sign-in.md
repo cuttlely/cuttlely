@@ -8,7 +8,7 @@ The [stable launcher](./self-host.md) installs 2.7.2. For that release, follow t
 
 ## Create your account
 
-1. Open the Cuttlely address in your browser. On the setup page, find **Setup code**. If you haven’t opened the startup logs yet, the page gives separate instructions for **Docker Compose**, **npx / CLI**, and **Render**.
+1. Open the address in Cuttlely’s startup message (usually `http://localhost:43117` for a local install). On the setup page, find **Setup code**. If you haven’t opened the startup logs yet, the page gives separate instructions for **Docker Compose**, **npx / CLI**, and **Render**.
 2. Copy the value after `Setup code:` from the startup logs into **Setup code** and select **Continue**. The code works once and expires after 60 minutes. Keep it private.
 3. On **Create the owner account**, enter **Your name**, **Email**, **Password**, and **Password again**. Use at least eight characters with an uppercase letter, a lowercase letter, a digit and a symbol.
 4. Select **Create Account**. The new account signs you in and opens **Chatflows** in Classic.
@@ -21,14 +21,14 @@ After creating the owner account, continue to the [workspace tour](#tour-the-wor
 
 Open the one-time invite link you received and follow the option your workspace shows.
 
--   On **Set a password**, fill in **Password** and **Password again**, select **Save password**, then follow **Sign in**. Use the email that received the invitation and the password you just saved.
--   On **Accept your invite**, select **Accept invite with WorkOS** or **Accept invite with OIDC**. Sign in with the provider using the email that received the invitation.
+-   On **Set a password**, fill in **Password** and **Password again**, select **Save password**, then follow **Sign in**. Use the email address your workspace admin invited and the password you just saved.
+-   On **Accept your invite**, select **Accept invite with WorkOS** or **Accept invite with OIDC**. Sign in with the provider using the email address your workspace admin invited.
 
 Once you’re signed in, continue to the [workspace tour](#tour-the-workspace).
 
 ## Tour the workspace
 
-In Classic, find the groups in the left sidebar. Select **Use the New UI** in the **Account menu** at the top right to see the same workspace with the New UI navigation.
+In Classic, find the groups in the left sidebar. To switch from Classic, open the **Account menu** at the top right and turn on **Use the New UI**. Keep it on if you’re already in the New UI. Use **Toggle workspace navigation** in the header if the sidebar is closed. Your permissions determine which links appear.
 
 | To open…          | Classic                                 | New UI                                  |
 | ----------------- | --------------------------------------- | --------------------------------------- |
@@ -36,12 +36,14 @@ In Classic, find the groups in the left sidebar. Select **Use the New UI** in th
 | The dashboards    | **Data & Dashboards → Dashflows**       | **Grasp → Dashflows**                   |
 | Learning material | **Help → Docs** or **Help → Tutorials** | **Help → Docs** or **Help → Tutorials** |
 
-On a fresh install, the agent team page offers working examples and Dashflows opens a blank canvas. Use **Toggle workspace navigation** in the header if the sidebar is closed.
+As the owner of a fresh install, open **Harness · Agent Team** to see the templates and **Dashflows** to find the blank dashboard canvas. Dashflows is enabled by default.
+
+If you were invited as a Viewer, open **Dashflows** to check for the **Team dashboards** heading. This page lists published dashboards you can open. On a fresh install it can say **No published dashboards are available to you in this team.**
 
 ## Check that you can sign back in
 
-1. If you opened Dashflows, use your browser’s Back button to leave the editor. Open the **Account menu** and select **Logout**.
+1. If you’re in the full-screen Dashflows editor, use your browser’s Back button to return to the workspace. Open the **Account menu** and select **Logout**.
 2. Use the same sign-in method you used to join. If you use a Cuttlely password, enter your **Email** and **Password**, then select **Sign in**. If your workspace uses single sign-on, select **Sign in with WorkOS** or **Sign in with OIDC**, then follow the provider’s sign-in steps.
-3. Open the **Account menu** again and check that it shows your name. Your workspace is ready for the other tutorials.
+3. Open the **Account menu** again and check that it shows your name.
 
-See [Sign in](./sign-in.md) for host setup, account recovery and invitations. Next, [build your first Agent Team](./first-agent-team.md) or [make a dashboard from sample sales](./dashflows-tutorials.md).
+See [Sign in](./sign-in.md) for host setup, account recovery and invitations. For more navigation practice, take the [New UI tour](./new-ui-tour.md). With author permissions, [build your first Agent Team](./first-agent-team.md) or [make a dashboard from sample sales](./dashflows-tutorials.md).

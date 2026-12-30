@@ -1,5 +1,7 @@
 # Build your first Dashflow
 
+<a id="grasp-dashflows-tutorials"></a>
+
 Turn six fictional sales records into a private dashboard and check the numbers behind a chart.
 
 [Sign in](./first-sign-in.md) to Cuttlely using the 2.7.3 interface. You need dashboard design access and Dashflows enabled (the default). The sample is built in. You can complete this tutorial without a file, a database connection or a model key.
@@ -8,7 +10,7 @@ Turn six fictional sales records into a private dashboard and check the numbers 
 
 ## Build from sample sales
 
-1. In Classic, select **Data & Dashboards → Dashflows**. In the New UI, select **Grasp → Dashflows** from the sidebar.
+1. In Classic, select **Data & Dashboards → Dashflows**. In the New UI, select **Grasp → Dashflows** from the sidebar. If you’re already in a saved dashboard, select **Back to Dashflows**. From the dashboard list, select **+ New dashboard** to reach the blank canvas.
 2. On the empty canvas, select **Use a spreadsheet or try sample data**. In **Start with your data**, select **Try sample sales data**.
 3. Under **Shape your dashboard**, change **Dashboard name** to `Sample sales review`. In the **Internal** column, change **Column type** to **Exclude**. The selection now shows **6 rows · 3 columns selected**.
 4. Keep **Sales** for **Measure**, **Total** for **Calculation**, **Region** for **Break down by**, and **Date** for **Trend by**. Set **Compare with** to **Donut chart** and select **Preview charts**.
@@ -30,10 +32,10 @@ For your own spreadsheet, see [file formats and limits](../reference/dashflows.m
 
 ### Check the renewal total
 
-To follow along with your team’s data, use an approved source with renewal dates, annual contract values (ACV), risk levels, regions and owners. You also need a model on the team or in [Grasp designer settings](../reference/dashflows.md#choose-a-workspace-ai-designer). See [Design on the canvas](../reference/dashflows.md#design-on-the-canvas) for source selection.
+To follow along with your team’s data, use dashboard design access and a published agent team you can access with an approved source for renewal dates, annual contract values (ACV), risk levels, regions and owners. You also need a model on the team or in [Grasp designer settings](../reference/dashflows.md#choose-a-workspace-ai-designer).
 
-1. Open Dashflows using the [navigation for your layout](#build-from-sample-sales). If you’re on a saved dashboard, select **Back to Dashflows**, then **+ New dashboard**.
-2. On the blank canvas, ask “Which renewals are due in the next 30 days? Show risk by region and next steps.” Review the proposed cards and any coverage warnings.
+1. Open a blank canvas using the [first step for your layout](#build-from-sample-sales).
+2. Use the source selector beside the dashboard title to choose the approved renewal source. Ask “Which renewals are due in the next 30 days? Show risk by region and next steps.” Review the proposed cards and any coverage warnings.
 3. After the snapshot time appears, select **Preview**. If the toolbar offers **Reading view**, select it. **Canvas view (auto-fit: Reading)** means you’re already in Reading view. On a narrow screen, scroll through the stacked cards. Compare the renewal total with the amount at risk.
 
 The recorded example has six renewals totaling **$3.2m**, with **$1.6m** at risk. Larkspur contributes $960k and Orchard contributes $640k. Orchard is critical, so it comes first in **Next actions**.
@@ -46,19 +48,19 @@ Choose **Inspect evidence** on the risk chart and expand **Calculation and input
 
 ## Lead a renewal review
 
-The **Build a renewal dashboard** and **Investigate a risk** recordings use a prepared renewal source. Use an agent team with an approved renewal source and a configured model to try the same exercise.
+The **Build a renewal dashboard** and **Investigate a risk** recordings use a prepared renewal source. To try the same exercise, use dashboard design access and a published agent team you can access with an approved renewal source and a configured model.
 
 1. Start on a blank Dashflows canvas. From the saved dashboard or its Preview, select **Back to Dashflows**, then **+ New dashboard**. If you’re starting here, [open Dashflows for your layout](#build-from-sample-sales).
-2. On the blank canvas, select **Settings → Open advanced editor**. Select your team and choose **Weekly GTM review**. Ask for the total ACV and count of renewals due in the next 30 days, the count by region, monthly at-risk ACV and the next action and owner for each contract.
+2. On the blank canvas, select **Settings → Open advanced editor**. Select the agent team that provides your renewal data and choose **Weekly GTM review**. Ask for the total ACV and count of renewals due in the next 30 days, the count by region, monthly at-risk ACV and the next action and owner for each contract.
 3. Select **Preview dashboard**. Check which sources responded and which cards they support. Under **Refine this preview**, ask for a change such as “Call it Renewal briefing” and select **Update preview**. When ready, select **Save personal draft & load**.
-4. In the saved draft, open a warning in **Worth a look**. In the example, Orchard is critical and Sam owns the next action. On the total ACV card, use **Inspect evidence → Calculation and inputs** to check the six underlying contracts and the source date.
+4. If the saved draft shows a warning in **Worth a look**, open it. In the example, Orchard is critical and Sam owns the next action. On the total ACV card, use **Inspect evidence → Calculation and inputs** to check the underlying contracts and the source date. The sample has six contracts.
 5. If the dashboard is filtered, select **Reset filters**. If you’re viewing a prepared range, reopen the draft to return to its original snapshot. On the total ACV card, choose **Explore**, enter “Break that down by region” and choose **Preview breakdown**. Select **Add alongside original**, then **Save & load data** and **View dashboard**. Select a region bar to check which contracts it counts. The sample regional values of $1,735,000, $1,020,000 and $445,000 add up to the original $3,200,000.
 
 **Explore** requires edit access, room for another card and a calculated card that uses a single source. See [Start with a report](../reference/dashflows.md#start-with-a-report) for guided renewal windows.
 
 ## Check three orders
 
-The [three-order practice dataset](../reference/query-lab.md#test-a-revenue-total) contains three amounts: 11, 12 and 12. A [PostgreSQL dashboard preview](./dashflows.md#build-from-postgresql) over `fixture.orders` returns **3** for the record count and **35** for the sum of `net`. Both orders worth 12 contribute to the total.
+The [three-order practice dataset](../reference/query-lab.md#test-a-revenue-total) contains three amounts of 11, 12 and 12. To reproduce the example, have the database owner create `fixture.orders` using the SQL in that exercise and grant your read-only connection access to the view. Follow the [PostgreSQL dashboard preview](./dashflows.md#build-from-postgresql) prerequisites and select that connection and `fixture.orders`. Expect **3** for the record count and **35** for the sum of `net`. Both orders worth 12 contribute to the total.
 
 ## Build a chart with the wizard
 
@@ -79,11 +81,11 @@ AI-assisted charts need edit access, a ready data source, and a [configured desi
 
 ## Inspect a published number
 
-Use the [signed-in sharing guide](../reference/dashflows.md#sharing-a-snapshot) to make a team snapshot available to the intended audience. On the signed-in version of the SQL example, the **AMER** bar is backed by records **d01** and **d02**. Their values, **20.25** and **12.50**, explain the displayed **32.75**. Review what each type of [public dashboard link](../reference/dashflows.md#public-dashboard-links) exposes before sharing.
+Follow the [signed-in sharing guide](../reference/dashflows.md#sharing-a-snapshot) to publish a team snapshot if you have publishing permission. If you’re in the audience, open the link from the publisher. If you’re signed in as a Viewer, you can also find the snapshot under **Team dashboards**. On the signed-in version of the SQL example, the **AMER** bar is backed by records **d01** and **d02**. Their values, **20.25** and **12.50**, explain the displayed **32.75**. Review what each type of [public dashboard link](../reference/dashflows.md#public-dashboard-links) exposes before sharing.
 
 ## Prepare the practice dataset
 
-This optional SQL example is the source of the five closed-won deals in the website’s regional sales chart. It uses a separate training database, a published agent team with an approved read-only PostgreSQL connection, and SQL dataset author access. See [Reusable SQL datasets](./dashflows.md#reusable-sql-datasets) for the setup.
+This optional SQL example is the source of the five closed-won deals in the website’s regional sales chart. It uses a separate training database, a published agent team with an approved read-only PostgreSQL connection, and SQL dataset author access. Have the database owner run the SQL below and grant the team’s connection permission to read `public.grasp_tutorial_deals`. See [Reusable SQL datasets](./dashflows.md#reusable-sql-datasets) for the setup.
 
 ```sql
 CREATE TABLE public.grasp_tutorial_deals (

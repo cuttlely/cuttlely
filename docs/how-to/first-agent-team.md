@@ -2,7 +2,7 @@
 
 Build a team that answers a question about a built-in sample note. The lead agent, **Harness Prime**, coordinates the work and the **Harness Specialist** called `researcher` reads the note.
 
-[Sign in](./first-sign-in.md) to Cuttlely using the 2.7.3 interface. You need permission to create agent teams, use templates and add or select a model credential. This tutorial uses an OpenAI API key with access to `gpt-4.1-mini`. The template includes the sample note. Cuttlely builds the search index in memory from the note using **Local Hash Embeddings**, so there’s no database to set up.
+[Sign in](./first-sign-in.md) to Cuttlely using the 2.7.3 interface. You need permission to view, create and run agent teams, use marketplace templates, and select a saved model credential. If you need a new credential, you also need permission to create it. Use a credential with access to `gpt-4.1-mini` or get an OpenAI API key from your provider account. The template includes the sample note. Cuttlely builds the search index in memory from the note using **Local Hash Embeddings**.
 
 ## Open the starter team
 
@@ -14,7 +14,7 @@ Build a team that answers a question about a built-in sample note. The lead agen
 
 1. If **OpenAI** is already connected to **Harness Prime**, keep it and skip to step 3. If a different model card is connected, such as **xAI Grok**, select that card and use **Delete**. Open **Add Nodes** (the **+** button), type `OpenAI` in **Search nodes** and select **OpenAI**. Close **Add Nodes** with the **+** button if it stays open.
 2. Use **Fit view** in the canvas controls if the cards are far apart. Drag from the output dot on the right edge of **OpenAI** to the **Chat Model** input dot on the left edge of **Harness Prime**. A line should connect the two cards.
-3. Select **OpenAI** and check **Connect Credential**. If your saved credential is already selected, keep it. Otherwise pick it or choose **Create New**. For a new credential, enter **Credential Name** and your key in **OpenAI Api Key**, then select **Add**. Keep the key in the credential form.
+3. Select **OpenAI** and check **Connect Credential**. If your saved credential is already selected, keep it. Otherwise pick it or choose **Create New**. For a new credential, enter a name such as `Sample note model` in **Credential Name** and your key in **OpenAI Api Key**, then select **Add**. Keep the key in the credential form.
 4. If **Model Name** shows a different model or is blank, enter `gpt-4.1-mini` and press Enter. Select **Close settings**, then **Save Harness**. Name the team `sample-note-team` and select **Save**. Check for **Live** in the header. The first save of a runnable team makes it available to authorized callers.
 
 ## Ask about the note
