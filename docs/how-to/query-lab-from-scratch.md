@@ -39,7 +39,7 @@ Give one specialist access to the bakery’s products table. You’ll load the s
     Replace `[encoded password]`, including the brackets, with the password you set in step 2 after percent-encoding it. For example, `@` becomes `%40`, `:` becomes `%3A`, `/` becomes `%2F`, and `%` becomes `%25`. To encode the password in a private terminal with Bash and Node.js, run the following and copy the output into the password part of the URL.
 
     ```bash
-    read -r -s -p 'Reader password: ' reader_password
+    IFS= read -r -s -p 'Reader password: ' reader_password
     printf '\n'
     printf '%s' "$reader_password" | node -e 'console.log(encodeURIComponent(require("node:fs").readFileSync(0, "utf8")))'
     unset reader_password
