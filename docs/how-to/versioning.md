@@ -264,10 +264,10 @@ The Publish dialog can ask a few questions people really asked this flow again, 
 
 <figure class="cl-doc-video" id="testing-walkthrough">
   <video controls playsinline preload="metadata" width="1280" height="720" poster="/media/walkthroughs/compare-and-publish.webp?v=ab9a8522" aria-label="Turn an answer into a test, compare the draft with Live, and publish">
-    <source src="/media/walkthroughs/compare-and-publish.mp4?v=9d143c74" type="video/mp4" />
-    <track kind="captions" src="/media/walkthroughs/compare-and-publish.vtt?v=2a89f579" srclang="en" label="English" />
+    <source src="/media/walkthroughs/compare-and-publish.mp4?v=09107291" type="video/mp4" />
+    <track kind="captions" src="/media/walkthroughs/compare-and-publish.vtt?v=46857291" srclang="en" label="English" />
   </video>
-  <figcaption>Turn an answer into a test, compare the draft with Live, and publish (51 s) · <a href="https://cuttlely.com/media/walkthroughs/compare-and-publish.mp4?v=9d143c74">Open video</a> · <a href="https://cuttlely.com/media/walkthroughs/compare-and-publish.vtt?v=2a89f579">English captions</a></figcaption>
+  <figcaption>Turn an answer into a test, compare the draft with Live, and publish (76 s) · <a href="https://cuttlely.com/media/walkthroughs/compare-and-publish.mp4?v=09107291">Open video</a> · <a href="https://cuttlely.com/media/walkthroughs/compare-and-publish.vtt?v=46857291">English captions</a></figcaption>
 </figure>
 
 1. Select **Publish** on the canvas. Under **Check recent questions**, choose **Past questions**. The choices are the counts this server sends for the question cap. With the cap at 100 those are 4, 10, 25, 50, and 100, and 4 is selected first. A lower cap leaves out any choice above it and adds the cap when it was not already a choice. A higher cap keeps 4, 10, 25, 50, and 100, and adds the cap. The first selection is the default count (`CUTTLELY_CHECK_COUNT_DEFAULT`, 4 by default).

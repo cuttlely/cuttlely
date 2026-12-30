@@ -6,10 +6,10 @@ A change on a chatflow, agentflow, or harness canvas saves to a draft. Live keep
 
 <figure class="cl-doc-video" id="testing-walkthrough">
   <video controls playsinline preload="metadata" width="1280" height="720" poster="/media/walkthroughs/compare-and-publish.webp?v=ab9a8522" aria-label="Turn an answer into a test, compare the draft with Live, and publish">
-    <source src="/media/walkthroughs/compare-and-publish.mp4?v=9d143c74" type="video/mp4" />
-    <track kind="captions" src="/media/walkthroughs/compare-and-publish.vtt?v=2a89f579" srclang="en" label="English" />
+    <source src="/media/walkthroughs/compare-and-publish.mp4?v=09107291" type="video/mp4" />
+    <track kind="captions" src="/media/walkthroughs/compare-and-publish.vtt?v=46857291" srclang="en" label="English" />
   </video>
-  <figcaption>Turn an answer into a test, compare the draft with Live, and publish (51 s) · <a href="https://cuttlely.com/media/walkthroughs/compare-and-publish.mp4?v=9d143c74">Open video</a> · <a href="https://cuttlely.com/media/walkthroughs/compare-and-publish.vtt?v=2a89f579">English captions</a></figcaption>
+  <figcaption>Turn an answer into a test, compare the draft with Live, and publish (76 s) · <a href="https://cuttlely.com/media/walkthroughs/compare-and-publish.mp4?v=09107291">Open video</a> · <a href="https://cuttlely.com/media/walkthroughs/compare-and-publish.vtt?v=46857291">English captions</a></figcaption>
 </figure>
 
 ## Compare Live and your draft

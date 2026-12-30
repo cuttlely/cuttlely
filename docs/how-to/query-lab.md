@@ -32,7 +32,7 @@ These recordings use the Cuttlely 2.7.3 interface and a fictional PostgreSQL sam
 -   [Enable Query Lab and inspect a live catalog](#query-lab-setup-video) (41 s).
 -   [Review and save a specialist’s scope](#mapping-and-scope-video) (35 s).
 -   [Request bounded suggestions and try scoped Q&A](#requesting-bounded-model-suggestions) (55 s).
--   [Turn a published scope into a SQL dataset and Dashflow card](#using-mapped-scopes-with-pinned-queries-and-dashflows) (60 s).
+-   [Turn a published scope into a SQL dataset and Dashflow card](#using-mapped-scopes-with-pinned-queries-and-dashflows) (81 s).
 
 ### Query Lab setup video
 
@@ -67,6 +67,8 @@ These recordings use the Cuttlely 2.7.3 interface and a fictional PostgreSQL sam
 [Read the steps](../reference/query-lab.md#requesting-bounded-model-suggestions).
 
 ### Using mapped scopes with pinned queries and Dashflows
+
+Before following the SQL dataset walkthrough, ask a server administrator to [enable pinned queries](./pinned-queries.md#turn-the-flag-on). Pinned queries are off by default. SQL dataset authoring needs them enabled to load columns, preview a query, and save a version.
 
 <figure class="cl-doc-video">
   <video controls playsinline preload="metadata" width="1280" height="720" poster="/media/query-lab/dashflows-from-scope.webp?v=a0c26ff3" aria-label="Use a published Query Lab scope in SQL datasets and Dashflows">

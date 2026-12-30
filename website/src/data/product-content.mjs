@@ -54,8 +54,8 @@ export const demoLibrary = {
         file: '/media/walkthroughs/compare-and-publish.mp4',
         poster: '/media/walkthroughs/compare-and-publish.webp',
         captions: '/media/walkthroughs/compare-and-publish.vtt',
-        duration: '0:51',
-        summary: 'Save an expected answer, compare Live with the draft and check the passing test set.',
+        duration: '1:16',
+        summary: 'Save an expected answer, compare Live with the draft and require a passing test set before publishing.',
         guide: '/docs/how-to/tests-from-answers/#testing-walkthrough'
     },
     'query-lab-beta-catalog': {

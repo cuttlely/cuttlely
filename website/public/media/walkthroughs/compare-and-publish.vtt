@@ -13,21 +13,37 @@ Select Add to test set. Review the question and enter
 the intended answer before saving it to the dataset.
 
 00:00:18.720 --> 00:00:23.256
-After saving a draft, open Publish and
-run the check on recent questions.
+After saving a draft, open Publish
+and run the check on recent questions.
 
 00:00:23.920 --> 00:00:31.336
-Changed tells you that the two answers differ.
-Compare the 8 AM Live answer with 7 AM on the draft.
+Changed tells you that the two answers differ. Compare
+the 8 AM Live answer with 7 AM on the draft.
 
-00:00:31.987 --> 00:00:39.067
-With a passing test set required, Publish is disabled.
-Select Run the test set to score this saved draft.
+00:00:31.987 --> 00:00:38.443
+Choose Keep editing. Open Settings, then
+Configuration, and select Passing test set.
 
-00:00:39.720 --> 00:00:45.528
+00:00:39.087 --> 00:00:46.167
+Choose the Bakery opening hours dataset and tick
+Mentions 7 AM. Leave Pass at 100%.
+
+00:00:46.820 --> 00:00:52.628
+Turn on Require a passing test set before Publish.
+The setting saves as soon as you tick the box.
+
+00:00:53.287 --> 00:00:59.095
+Close Configuration and reopen Publish.
+Publish stays disabled until this draft passes.
+
+00:00:59.753 --> 00:01:03.953
+Select Run the test set to score
+the draft against the saved dataset.
+
+00:01:04.620 --> 00:01:10.428
 The draft passes. Review the result, then
 select Publish to put the new answer on Live.
 
-00:00:46.187 --> 00:00:50.387
+00:01:11.087 --> 00:01:15.287
 Keep the test set so you can verify the
 next draft against the same question.
