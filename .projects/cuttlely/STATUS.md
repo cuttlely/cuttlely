@@ -256,7 +256,7 @@ The stable baseline is [2.3.1](https://github.com/cuttlely/cuttlely/releases/tag
 
 Branch checks on the 2.3.1 source with the starter fixes cover the [customer care team](../../docs/how-to/customer-care-demo.md), bakery sales and [Grasp sales dashboard](../../docs/how-to/grasp-sales-demo.md). A local scripted provider requested the actual assigned playbooks, including the paged policy, and checked the evidence before answering. Browser tests saw one request per starter and recovery from a simulated 503. All six starter questions completed against the local provider on `5e072408`, and the network observer recorded only loopback calls. New demos use snapshots generated from the bundled samples with `python3 scripts/demo-playbooks.py`. The generator's `--check` mode verifies the checked-in files. Existing saved teams stay unchanged.
 
-This evidence supports local CLI development. Live model quality, an updated published image, exact candidate CI, merge integration and release approval remain separate. See the [plan](PLAN.md#developer-cli-roadmap) for the remaining gates.
+This evidence supports local CLI development. Live model quality, an updated published image, exact candidate CI, merge integration and release approval remain separate. See the [plan](PLAN.md#developer-cli-milestones-for-240) for the remaining gates.
 
 ## Grasp business dashboard authoring
 
