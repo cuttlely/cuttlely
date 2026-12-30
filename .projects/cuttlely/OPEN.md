@@ -40,7 +40,7 @@ Enforced named runs, prediction Harness canvases, Harness cards/tools and accoun
 
 ## Release preparation evidence
 
-Draft [#883](https://github.com/cuttlely/cuttlely/pull/883) puts the SQL dataset switch guidance under [Upgrading to 2.7.3](../../docs/upgrading.md#upgrading-to-273). [Start here](../../docs/how-to/README.md), its four task guides and [Enterprise evaluation](../../docs/how-to/enterprise-evaluation.md) still identify the 2.7.2 navigation for people using that release. Publication and launcher activation remain pending.
+Merged [#883](https://github.com/cuttlely/cuttlely/pull/883) puts the SQL dataset switch guidance under [Upgrading to 2.7.3](../../docs/upgrading.md#upgrading-to-273). [Start here](../../docs/how-to/README.md), its four task guides and [Enterprise evaluation](../../docs/how-to/enterprise-evaluation.md) still identify the 2.7.2 navigation for people using that release. 2.7.3 is published and available through the npm launcher.
 
 Seven public sanitized access-key/operator PNGs are wired for the 1.7.0 security-exception release features. AK02 enforcement review, AK08 rotation/usage and AK09 revoke remain explicit SCREENSHOT PENDING comments in `docs/how-to/access-keys.md`: those action-only shots were not captured. The 1.7.1 private endpoint, preset and validation figures use the actual UI against a local throwaway SQLite route fixture, with IDs/secrets redacted; they establish no deployment or live activation. The figures show Off and an unsubmitted create preview with Add disabled; they do not establish On activation, key creation, rotation or revocation. Publication, live rollout and current remote issue status were not checked in local preparation. Existing technical follow-ons above remain unchanged.
 
