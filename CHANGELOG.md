@@ -4,7 +4,7 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
-## [2.7.3] - Unreleased
+## [2.7.3] - 2026-12-30
 
 ### Added
 
@@ -1732,7 +1732,8 @@ Back up your data directory, including its encryption key, before any upgrade. [
 -   **Node 24.** Running from source needs Node 24 (`.nvmrc`).
 -   **Data directory.** Data lives in `~/.cuttlely`, or `/var/cuttlely/data` in Docker and on Render. Keep the encryption key with the database.
 
-[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.7.2...HEAD
+[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.7.3...HEAD
+[2.7.3]: https://github.com/cuttlely/cuttlely/compare/v2.7.2...v2.7.3
 [2.7.2]: https://github.com/cuttlely/cuttlely/compare/v2.7.1...v2.7.2
 [2.7.1]: https://github.com/cuttlely/cuttlely/compare/v2.7.0...v2.7.1
 [2.7.0]: https://github.com/cuttlely/cuttlely/compare/v2.6.0...v2.7.0
