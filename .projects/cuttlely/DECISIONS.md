@@ -581,3 +581,7 @@ Build the exact head once. Split the slow script tests across disposable runners
 ## D139. Present four active pillars and planned managed hosting
 
 The homepage lifecycle trail and Platform menu present Studio, Chromata, Anchor and Grasp as the four active pillars. SQWD remains the Managed Agent Infrastructure domain, shown as planned managed hosting in a separate infrastructure note and menu footer. Self-hosting is available through Docker, Render Blueprint or Node. The five official identities, actions and taglines remain intact, and the SQWD product and documentation routes remain reachable. This narrows the equal five-tower website presentation in D130 and D131 to make current availability clear. The presentation is on main through [#863](https://github.com/cuttlely/cuttlely/pull/863), squash-merged as `10e89c59`.
+
+## D140. Freeze release scope and narrow designs after two failed reviews
+
+Freeze the scope before cutting a release. If a design fails two review rounds, narrow it before the next review. The broader PostgreSQL coordinator recovery PR [#904](https://github.com/cuttlely/cuttlely/pull/904) closed after eight failed review rounds and was replaced by the narrower [#908](https://github.com/cuttlely/cuttlely/pull/908), which shipped in 2.7.3.
