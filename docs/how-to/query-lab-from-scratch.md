@@ -2,18 +2,19 @@
 
 Give one specialist access to the bakery’s products table. You’ll load the sample bakery, connect it to an Agent Team and check that Query Lab saves the specialist’s table selection.
 
-[Sign in](./first-sign-in.md) as the owner on a fresh Cuttlely install using the 2.7.3 interface. You need a disposable PostgreSQL server that Cuttlely can reach, permission to create a database and login there, and the built-in [bakery sample SQL file](../../samples/demo/bakery/bakery-postgres.sql). You can finish the catalog and scope exercise without a model key.
+[Sign in](./first-sign-in.md) as the owner on a fresh Cuttlely install using the 2.7.3 interface. You need a disposable PostgreSQL server that Cuttlely can reach, permission to create a database and login there, and the PostgreSQL client tools `createdb` and `psql`. You can finish the catalog and scope exercise without a model key.
 
 ## Load the bakery sample
 
-1. On your disposable PostgreSQL server, create an empty database named `bakery` and load `bakery-postgres.sql` into it. From the Cuttlely checkout, use `psql` with the sample file and your database administrator’s connection settings.
+1. Open the built-in [bakery sample SQL file](../../samples/demo/bakery/bakery-postgres.sql) on GitHub and select **Download raw file**. Save it as `bakery-postgres.sql`. In a terminal in the folder where you saved it, set the host, port and administrator username for your disposable PostgreSQL server. Replace the example values with the settings your PostgreSQL client uses to connect.
 
     ```bash
+    export PGHOST=your-postgres-host PGPORT=5432 PGUSER=your-admin-user
     createdb bakery
-    psql -X -v ON_ERROR_STOP=1 -d bakery -f samples/demo/bakery/bakery-postgres.sql
+    psql -X -v ON_ERROR_STOP=1 -d bakery -f bakery-postgres.sql
     ```
 
-2. In `psql`, connected to `bakery` as the database owner, create a dedicated read-only login for two sample tables. Set its password when `\password` prompts, then keep the resulting connection URL private.
+2. In the same terminal, run `psql -X -d bakery` to connect as the database owner. Create a dedicated read-only login for two sample tables. Set its password when `\password` prompts, then keep the resulting connection URL private.
 
     ```sql
     CREATE ROLE bakery_reader LOGIN;

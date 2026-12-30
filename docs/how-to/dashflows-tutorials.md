@@ -26,12 +26,14 @@ For your own spreadsheet, see [file formats and limits](../reference/dashflows.m
 
 ## Review renewal risk on the canvas
 
-[Watch the 48-second narrated walkthrough](../../website/public/media/grasp/visual-canvas.mp4) or [read the English captions](../../website/public/media/grasp/visual-canvas.vtt). The recording uses an earlier interface and a prepared sample renewal source. To follow along with your team’s data, use an approved source with renewal dates, annual contract values (ACV), risk levels, regions and owners. You also need a model on the team or in [Grasp designer settings](../reference/dashflows.md#choose-a-workspace-ai-designer). See [Design on the canvas](../reference/dashflows.md#design-on-the-canvas) for source selection.
-
-1. On a new canvas, ask “Which renewals are due in the next 30 days? Show risk by region and next steps.” Review the proposed cards and any coverage warnings.
-2. After the snapshot time appears, select **Preview → Reading view**. On a narrow screen, scroll through the stacked cards. Compare the renewal total with the amount at risk.
+[Watch the 48-second narrated walkthrough](../../website/public/media/grasp/visual-canvas.mp4) or [read the English captions](../../website/public/media/grasp/visual-canvas.vtt). The recording uses an earlier interface and a prepared sample renewal source.
 
 ### Check the renewal total
+
+To follow along with your team’s data, use an approved source with renewal dates, annual contract values (ACV), risk levels, regions and owners. You also need a model on the team or in [Grasp designer settings](../reference/dashflows.md#choose-a-workspace-ai-designer). See [Design on the canvas](../reference/dashflows.md#design-on-the-canvas) for source selection.
+
+1. On a new canvas, ask “Which renewals are due in the next 30 days? Show risk by region and next steps.” Review the proposed cards and any coverage warnings.
+2. After the snapshot time appears, select **Preview**. If the toolbar offers **Reading view**, select it. **Canvas view (auto-fit: Reading)** means you’re already in Reading view. On a narrow screen, scroll through the stacked cards. Compare the renewal total with the amount at risk.
 
 The recorded example has six renewals totaling **$3.2m**, with **$1.6m** at risk. Larkspur contributes $960k and Orchard contributes $640k. Orchard is critical, so it comes first in **Next actions**.
 
@@ -48,9 +50,9 @@ The **Build a renewal dashboard** and **Investigate a risk** recordings use a pr
 1. From the canvas, select **Settings → Open advanced editor**. Select your team and choose **Weekly GTM review**. Ask for the total ACV and count of renewals due in the next 30 days, the count by region, monthly at-risk ACV and the next action and owner for each contract.
 2. Select **Preview dashboard**. Check which sources responded and which cards they support. Under **Refine this preview**, ask for a change such as “Call it Renewal briefing” and select **Update preview**. When ready, select **Save personal draft & load**.
 3. In the saved draft, open a warning in **Worth a look**. In the example, Orchard is critical and Sam owns the next action. On the total ACV card, use **Inspect evidence → Calculation and inputs** to check the six underlying contracts and the source date.
-4. On the total ACV card, choose **Explore**, enter “Break that down by region” and choose **Preview breakdown**. Select **Add alongside original**, then **Save & load data** and **View dashboard**. Select a region bar to check which contracts it counts. The sample regional values of $1,735,000, $1,020,000 and $445,000 add up to the original $3,200,000.
+4. If the dashboard is filtered, select **Reset filters**. If you’re viewing a prepared range, reopen the draft to return to its original snapshot. On the total ACV card, choose **Explore**, enter “Break that down by region” and choose **Preview breakdown**. Select **Add alongside original**, then **Save & load data** and **View dashboard**. Select a region bar to check which contracts it counts. The sample regional values of $1,735,000, $1,020,000 and $445,000 add up to the original $3,200,000.
 
-**Explore** requires edit access and a calculated card that uses a single source. See [Start with a report](../reference/dashflows.md#start-with-a-report) for guided renewal windows.
+**Explore** requires edit access, room for another card and a calculated card that uses a single source. See [Start with a report](../reference/dashflows.md#start-with-a-report) for guided renewal windows.
 
 ## Check three orders
 

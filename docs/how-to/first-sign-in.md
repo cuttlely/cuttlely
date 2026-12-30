@@ -2,7 +2,9 @@
 
 Create the owner account, sign in with it, and find the three places you’ll use in the next tutorials.
 
-Use a fresh Cuttlely install with local sign-in enabled and access to its startup logs. These steps use the 2.7.3 interface. The [install guide](./self-host.md) explains how to start the server and open its logs. If you received an invitation, use the [invite steps](./sign-in.md#invite-people) instead.
+Use a fresh Cuttlely install with local sign-in enabled and access to its startup logs. For the 2.7.3 interface shown here, [build and start Cuttlely from source](./from-source.md) using a checkout with that interface. The [stable launcher](./self-host.md) installs 2.7.2. For that release, follow the [2.7.2 sign-in guide](https://github.com/cuttlely/cuttlely/blob/v2.7.2/docs/how-to/sign-in.md) and [2.7.2 workspace guides](https://github.com/cuttlely/cuttlely/blob/v2.7.2/docs/how-to/README.md).
+
+If you received a local sign-in invitation, open the link. On **Set a password**, fill in **Password** and **Password again**, select **Save password**, then follow **Sign in** and use the email that received the invitation. If your workspace uses WorkOS or OIDC, follow the [remote invite steps](./sign-in.md#invite-people).
 
 ## Create your account
 
