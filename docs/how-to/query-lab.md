@@ -17,11 +17,11 @@ See the [setup options](../reference/query-lab.md#opt-in-requirements) for an as
 
 ## Mapping relations per specialist
 
-1. Once the catalog loads, change which tables or views are checked. Keep at least one checked to let the specialist run ad hoc SQL in CHROMATA. This list is the specialist’s **scope**. **Using saved tables** means Query Lab starts with the table list on the connected database node.
+1. Once the catalog loads, choose which tables or views the specialist may read. Keep at least one checked to let the specialist run ad hoc SQL in CHROMATA. This list is the specialist’s **scope**. If the specialist shows **Set on Canvas** and the tables or views you want are already checked, clear and reselect one of them before reviewing. This stages a Query Lab mapping with the same scope.
 2. Select **Review changes** and check the plan. If the review passes, select **Apply changes** to update the canvas.
 3. Select **Save** to keep the changes. For a saved draft, see [how to test and publish the scope](../reference/query-lab.md#verifying-mapped-scopes-with-qa). Query Lab shows when **Save** updates Live directly.
 
-See [scope enforcement](../reference/query-lab.md#review-changes-scope-inheritance-shared-nodes-and-saving) for shared connections, bulk selection and blocking all tables, or [exit and recovery behavior](../reference/query-lab.md#navigating-backing-out-and-cancelling) to undo or leave.
+**Using saved tables** means the specialist uses the saved table list on its connected database node. See [scope enforcement](../reference/query-lab.md#review-changes-scope-inheritance-shared-nodes-and-saving) for shared connections, bulk selection and blocking all tables, or [exit and recovery behavior](../reference/query-lab.md#navigating-backing-out-and-cancelling) to undo or leave.
 
 For approved metrics and joins, see [semantic contracts](../reference/query-lab.md#semantic-contracts-optional). Table access stays in the specialist scope.
 

@@ -106,7 +106,7 @@ CREATE VIEW fixture.orders (order_id, net) AS
 VALUES (1, 11::numeric), (2, 12::numeric), (3, 12::numeric);
 ```
 
-1. [Enable Query Lab](../how-to/query-lab.md#configuring-query-lab), refresh the catalog and map only `fixture.orders` to a test specialist. Review, apply and save the table selection.
+1. [Enable Query Lab](../how-to/query-lab.md#configuring-query-lab), refresh the catalog and select only `fixture.orders` for a test specialist. If the view is already checked, clear and reselect it to stage the mapping. Select **Review changes**, **Apply changes**, and **Save**.
 2. On **Canvas**, test and save the [pinned query](../how-to/pinned-queries.md) below, then save the harness. The query passes its execution test with a result of 23 because `DISTINCT` removes a repeated amount.
 
 ```sql

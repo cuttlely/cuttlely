@@ -59,7 +59,7 @@ Use the [three synthetic orders](../reference/query-lab.md#test-a-revenue-total)
 1. From the canvas open **My dashboards → Import or use a spreadsheet**, then **Use my data → Try sample sales data**. The file has six fictional sales. Change **Internal** to **Exclude**. Check that the selection shows six rows and three columns.
 2. Keep **Sales**, **Total** and **Region**. Set **Compare with** to **Donut chart**, leave **Date** as the trend, then select **Preview charts**.
 3. Check the sales total of **9,231.00** across six records. Save the personal dashboard. Select **Europe** in the legend and check that 630, 1,900 and 800 add up to **3,330**.
-4. Go back to Dashflows. Choose **Use my data** and reopen **Quarterly sales** under your saved datasets. Choose **Median** to compare a typical sale across regions. Europe's median is **800**. You can close the preview without changing the first dashboard.
+4. Select **Back to Dashflows**. In **My dashboards**, choose **Import or use a spreadsheet**, then **Use my data**. Reopen **Quarterly sales** under **Your saved datasets**. Set **Calculation** to **Median** and preview the charts. Europe's median is **800**. You can close the preview without changing the first dashboard.
 
 For your own file, see [file formats and limits](./dashflows.md#start-with-your-data).
 
