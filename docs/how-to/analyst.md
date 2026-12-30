@@ -2,7 +2,7 @@
 
 <a id="analyst-mode"></a>
 
-Open a saved, runnable [agent team](./harnesses.md)’s canvas. If you land on the team page, select **Open canvas**. You need permission to update the team, a **Harness Specialist** to connect, and a saved PostgreSQL reporting connection in the workspace with a dedicated read-only login. If you need a connection, ask someone who can create credentials or [add one if you have permission](../reference/analyst.md#the-postgres-mcp-card).
+Open a saved, runnable [agent team](./harnesses.md)’s canvas. If you land on the team page, select **Open canvas**. You need permission to update the team, a **Harness Specialist** to connect, and a saved PostgreSQL reporting connection in the workspace with a dedicated read-only login. Selecting a saved reporting credential requires `credentials:view`. If you need a connection, ask someone who can create credentials or [add one if you have permission](../reference/analyst.md#the-postgres-mcp-card).
 
 This guide uses the Cuttlely 2.7.3 interface. On 2.7.2, use the [Cuttlely 2.7.2 Analyst guide](https://github.com/cuttlely/cuttlely/blob/v2.7.2/docs/how-to/analyst.md).
 

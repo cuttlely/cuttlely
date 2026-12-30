@@ -8,7 +8,7 @@ This guide uses the Cuttlely 2.7.3 interface. On 2.7.2, use the [Cuttlely 2.7.2 
 
 ## Start from a template
 
-You need permission to view and create agent teams and use marketplace templates. Have a saved xAI or OpenAI credential ready. If you need one, see [how to save a model credential](../reference/harnesses.md#save-an-openai-key-as-a-credential).
+You need permission to view and create agent teams and use marketplace templates. Have a saved xAI or OpenAI credential ready. Selecting a saved model credential requires `credentials:view`. If you need one, see [how to save a model credential](../reference/harnesses.md#save-an-openai-key-as-a-credential).
 
 1. Select **Start from template**, open **Chief of Staff Harness**, and select **Use Template**.
 2. Select the chat model connected to **Harness Prime**. Confirm the model and its saved credential. If more than one credential matches, choose yours on the card.

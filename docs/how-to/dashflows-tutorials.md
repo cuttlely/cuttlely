@@ -115,7 +115,9 @@ Choose **Cancel** to discard the proposal, or **Apply to draft** to see it in yo
 
 ## Inspect a published number
 
-For a canvas dashboard, a publisher opens **Publish** after the refresh completes. Choose **Workspace viewers** or **Selected people**, check the audience and any row limits, then choose **Publish snapshot**. A reader in that audience can open the signed-in link and choose **Inspect evidence** on a card. A new public link only shows the display snapshot. Do not use it to test access to the source records.
+For a canvas dashboard, a publisher opens **Publish** after the refresh completes. Choose **Workspace viewers** or **Selected people**, check the audience and any row limits, then choose **Publish snapshot**. A reader in that audience can open the signed-in link and choose **Inspect evidence** on a card.
+
+New public links without a password show a display snapshot and omit supporting evidence. After a visitor unlocks a password-protected link, they receive the full published snapshot, including stored fields and supporting evidence. Review what each type of [public dashboard link](../reference/dashflows.md#public-dashboard-links) exposes before sharing.
 
 For the regional bar chart in the advanced editor, follow these steps.
 
@@ -165,14 +167,14 @@ Choose **Preview SQL**. Expect five rows, **d01** through **d05**. The last thre
 
 ## If a step looks different
 
-| What you see                             | What to check                                                                                                                 |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Components cover a card                  | Toggle **Components** to hide the library. It closes automatically when the window narrows in 2.2.1.                          |
-| The evidence drawer is behind the canvas | Check that the server runs 2.2.1 or later. Once the draft has saved, reload the page to get the updated editor.               |
-| No calculation appears                   | A plain table may have no aggregate. Check the source rows and scope. New public links omit evidence.                         |
-| Only published dashboards are visible    | Ask the team owner about design access. A reader can inspect published evidence.                                              |
-| The dataset picker is empty              | Confirm the current team and harness, then check that the SQL author tested and saved the dataset on its approved connection. |
-| A card is waiting for data               | Save and refresh the draft. If refresh fails, open its status before interpreting an older snapshot.                          |
-| Your teammate sees the old layout        | Open the draft as a publisher, confirm its refreshed contents, then publish the revision.                                     |
+| What you see                             | What to check                                                                                                                                                |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Components cover a card                  | Toggle **Components** to hide the library. It closes automatically when the window narrows in 2.2.1.                                                         |
+| The evidence drawer is behind the canvas | Check that the server runs 2.2.1 or later. Once the draft has saved, reload the page to get the updated editor.                                              |
+| No calculation appears                   | A plain table may have no aggregate. Check the source rows and scope. Display-only public links omit evidence. Unlocked password-protected links include it. |
+| Only published dashboards are visible    | Ask the team owner about design access. A reader can inspect published evidence.                                                                             |
+| The dataset picker is empty              | Confirm the current team and harness, then check that the SQL author tested and saved the dataset on its approved connection.                                |
+| A card is waiting for data               | Save and refresh the draft. If refresh fails, open its status before interpreting an older snapshot.                                                         |
+| Your teammate sees the old layout        | Open the draft as a publisher, confirm its refreshed contents, then publish the revision.                                                                    |
 
 [Dashflows reference and operating limits](../reference/dashflows.md#storage-and-operating-limits)
