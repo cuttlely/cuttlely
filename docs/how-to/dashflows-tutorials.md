@@ -47,7 +47,9 @@ The guided templates, wizard and SQL exercises below use the advanced editor. Fr
 
 ## Check three orders
 
-Use the [three synthetic orders](./query-lab.md#test-a-revenue-total) in a disposable reporting database. The amounts are 11, 12 and 12.
+Use the [three synthetic orders](../reference/query-lab.md#test-a-revenue-total) in a disposable reporting database. The amounts are 11, 12 and 12.
+
+The linked Query Lab and Dashflows steps use the 2.7.3 interface. In 2.7.2, use **1. Preview sync**, **2. Apply mapping changes**, then **3. Save harness** in Query Lab, and open **Dashflows** directly in the Classic sidebar.
 
 1. Open a blank Dashflow and choose [Build from PostgreSQL](./dashflows.md#build-from-postgresql). Select your approved reporting connection and find `fixture.orders`.
 2. Choose **Count records → One total** and preview. Expect **3**.
@@ -59,7 +61,7 @@ Use the [three synthetic orders](./query-lab.md#test-a-revenue-total) in a dispo
 1. From the canvas open **My dashboards → Import or use a spreadsheet**, then **Use my data → Try sample sales data**. The file has six fictional sales. Change **Internal** to **Exclude**. Check that the selection shows six rows and three columns.
 2. Keep **Sales**, **Total** and **Region**. Set **Compare with** to **Donut chart**, leave **Date** as the trend, then select **Preview charts**.
 3. Check the sales total of **9,231.00** across six records. Save the personal dashboard. Select **Europe** in the legend and check that 630, 1,900 and 800 add up to **3,330**.
-4. Go back to Dashflows. Choose **Use my data** and reopen **Quarterly sales** under your saved datasets. Choose **Median** to compare a typical sale across regions. Europe's median is **800**. You can close the preview without changing the first dashboard.
+4. Select **Back to Dashflows**. In **My dashboards**, choose **Import or use a spreadsheet**, then **Use my data**. Reopen **Quarterly sales** under **Your saved datasets**. Set **Calculation** to **Median** and preview the charts. Europe's median is **800**. You can close the preview without changing the first dashboard.
 
 For your own file, see [file formats and limits](./dashflows.md#start-with-your-data).
 
@@ -115,7 +117,9 @@ Choose **Cancel** to discard the proposal, or **Apply to draft** to see it in yo
 
 ## Inspect a published number
 
-For a canvas dashboard, a publisher opens **Publish** after the refresh completes. Choose **Workspace viewers** or **Selected people**, check the audience and any row limits, then choose **Publish snapshot**. A reader in that audience can open the signed-in link and choose **Inspect evidence** on a card. A new public link only shows the display snapshot. Do not use it to test access to the source records.
+For a canvas dashboard, a publisher opens **Publish** after the refresh completes. Choose **Workspace viewers** or **Selected people**, check the audience and any row limits, then choose **Publish snapshot**. A reader in that audience can open the signed-in link and choose **Inspect evidence** on a card.
+
+New public links without a password show a display snapshot and omit supporting evidence. After a visitor unlocks a password-protected link, they receive the full published snapshot, including stored fields and supporting evidence. Review what each type of [public dashboard link](../reference/dashflows.md#public-dashboard-links) exposes before sharing.
 
 For the regional bar chart in the advanced editor, follow these steps.
 
@@ -165,14 +169,14 @@ Choose **Preview SQL**. Expect five rows, **d01** through **d05**. The last thre
 
 ## If a step looks different
 
-| What you see                             | What to check                                                                                                                 |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Components cover a card                  | Toggle **Components** to hide the library. It closes automatically when the window narrows in 2.2.1.                          |
-| The evidence drawer is behind the canvas | Check that the server runs 2.2.1 or later. Once the draft has saved, reload the page to get the updated editor.               |
-| No calculation appears                   | A plain table may have no aggregate. Check the source rows and scope. New public links omit evidence.                         |
-| Only published dashboards are visible    | Ask the team owner about design access. A reader can inspect published evidence.                                              |
-| The dataset picker is empty              | Confirm the current team and harness, then check that the SQL author tested and saved the dataset on its approved connection. |
-| A card is waiting for data               | Save and refresh the draft. If refresh fails, open its status before interpreting an older snapshot.                          |
-| Your teammate sees the old layout        | Open the draft as a publisher, confirm its refreshed contents, then publish the revision.                                     |
+| What you see                             | What to check                                                                                                                                                |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Components cover a card                  | Toggle **Components** to hide the library. It closes automatically when the window narrows in 2.2.1.                                                         |
+| The evidence drawer is behind the canvas | Check that the server runs 2.2.1 or later. Once the draft has saved, reload the page to get the updated editor.                                              |
+| No calculation appears                   | A plain table may have no aggregate. Check the source rows and scope. Display-only public links omit evidence. Unlocked password-protected links include it. |
+| Only published dashboards are visible    | Ask the team owner about design access. A reader can inspect published evidence.                                                                             |
+| The dataset picker is empty              | Confirm the current team and harness, then check that the SQL author tested and saved the dataset on its approved connection.                                |
+| A card is waiting for data               | Save and refresh the draft. If refresh fails, open its status before interpreting an older snapshot.                                                         |
+| Your teammate sees the old layout        | Open the draft as a publisher, confirm its refreshed contents, then publish the revision.                                                                    |
 
-[Dashflows reference and operating limits](./dashflows.md)
+[Dashflows reference and operating limits](../reference/dashflows.md#storage-and-operating-limits)

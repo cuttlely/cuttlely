@@ -4,7 +4,7 @@ The Cuttlely website: a home page plus the docs from this repository, built with
 
 The docs are written in [`docs/`](../docs) and nowhere else. Before every build, `scripts/sync-docs.mjs` copies them into `src/content/docs/` (gitignored), together with the quickstart section of the README, `CHANGELOG.md`, `FAQ.md`, `SECURITY.md`, `CREDITS.md` and `NOTICE`. Links between repository files become site links, and links to code go to GitHub. The sidebar follows the groups in `docs/README.md`.
 
-On the homepage, the renewal release check uses the same synthetic records as Grasp and the API example. The Query Lab switch reproduces the three-order fixture in [the tutorial](../docs/how-to/query-lab.md). Neither demo queries a live database. When changing these examples, reconcile the totals and the enterprise story. Keep managed hosting availability distinct from the self-hosted option.
+On the homepage, the renewal release check uses the same synthetic records as Grasp and the API example. The Query Lab switch reproduces the three-order fixture in [the tutorial](../docs/reference/query-lab.md#test-a-revenue-total). Neither demo queries a live database. When changing these examples, reconcile the totals and the enterprise story. Keep managed hosting availability distinct from the self-hosted option.
 
 The animated terminal replays an abridged edit from the [CLI primer](../docs/how-to/cli-primer.md) and three local validation examples. After a CLI change, run the commands on `/developers/#practice` in a fresh copy of the linked ZIP. Verify that only the system message changes. The local check cannot establish how the model will answer.
 
