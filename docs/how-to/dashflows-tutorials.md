@@ -60,11 +60,20 @@ The **Build a renewal dashboard** and **Investigate a risk** recordings use a pr
 
 ## Check three orders
 
-The [three-order practice dataset](../reference/query-lab.md#test-a-revenue-total) contains three amounts of 11, 12 and 12. To reproduce the example, have the database owner create `fixture.orders` using the SQL in that exercise and grant your read-only connection access to the view. Follow the [PostgreSQL dashboard preview](./dashflows.md#build-from-postgresql) prerequisites and select that connection and `fixture.orders`. Expect **3** for the record count and **35** for the sum of `net`. Both orders worth 12 contribute to the total.
+The [three-order practice dataset](../reference/query-lab.md#test-a-revenue-total) contains three amounts of 11, 12 and 12. Have the database owner create `fixture.orders` using the SQL in that exercise and grant your read-only connection access to the view.
+
+1. Follow the [PostgreSQL dashboard preview](./dashflows.md#build-from-postgresql) prerequisites and open the guide with your approved connection. Under **Find a table or view**, select `fixture.orders`, then select **Choose fields**.
+2. Keep **Count records**, choose **One total** under **Break it down by**, and select **Preview dashboard**. Check that the count is **3**.
+3. Select **Back**, choose **Sum of Net** and **One total**, then select **Preview dashboard** again. Check that the total is **35**. Both orders worth 12 contribute. Select **Create private draft** to save the sum.
 
 ## Build a chart with the wizard
 
-The optional [SQL example](#prepare-the-practice-dataset) groups won opportunities by region and sums `new_acv` in the [visual measure builder](../reference/dashflows.md#build-with-a-wizard-a-visual-measure-or-sql). The example has four groups.
+This optional exercise builds the homepage’s chart of won new annual contract value (ACV) by region. Start with the [practice data and PostgreSQL prerequisites](#prepare-the-practice-dataset). In **SQL datasets**, use the example query to [test and save version 1](../reference/dashflows.md#reusable-sql-datasets) of **Sales reporting rows**. Check that the preview returns five deals.
+
+1. [Open a blank Dashflows canvas for your layout](#build-from-sample-sales). Select **Settings → Open advanced editor**, then **Edit canvas**. Give the dashboard a **Title** such as `Regional sales`. Under **Harness**, select the agent team with the saved dataset. Set **Ownership** to **Team dashboard** if you plan to publish it to your team.
+2. Select **Add card → Set up manually** and search for `Sales reporting rows`. Select **Sales reporting rows · v1**, then **Next**. Enter `Won new ACV by region` as the **Card title** and `Closed-won deals from January through September 2026` under **What this card covers**. Set **Display** to **Bar chart**, then select **Configure fields and filters**.
+3. Under **Calculate a measure**, set **Calculation** to **SUM**, **Measure column** to `new_acv`, and **Group by** to `region`. Select **Apply calculation**, then **Add to canvas**.
+4. Select **Save draft**, then **Refresh**. When the refresh finishes, select **View dashboard** if you’re still editing. Check these values.
 
 | Region     | Won new ACV | Deals contributing |
 | ---------- | ----------: | -----------------: |
@@ -77,12 +86,12 @@ The overall total is **$49.50**. A recorded zero such as APJ includes a contribu
 
 ## Design or edit in plain language
 
-AI-assisted charts need edit access, a ready data source, and a [configured designer model](../reference/dashflows.md#choose-a-workspace-ai-designer). See [Add a chart in your own words](../reference/dashflows.md#add-a-chart-in-your-own-words) for the guided preview.
+AI-assisted charts need edit access, a ready data source, and a [configured designer model](../reference/dashflows.md#choose-a-workspace-ai-designer). See [Add a chart in your own words](../reference/dashflows.md#add-a-chart-in-your-own-words) to preview a new card, or [Edit with AI](../reference/dashflows.md#edit-with-ai) to change a title, card size or theme.
 
 ## Inspect a published number
 
-1. Build the regional chart in the advanced editor with **Ownership** set to **Team dashboard**. Select **Save draft**, then **Refresh**.
-2. After the refresh, select **Publish & share** if you have publishing permission. Set **Audience** to **Signed-in team only**, then select **Publish snapshot & copy link**. Share the link with a reader who has viewing access in that workspace.
+1. [Build and refresh the regional chart](#build-a-chart-with-the-wizard) with **Ownership** set to **Team dashboard**.
+2. In the advanced editor, select **Publish & share** if you have publishing permission. Set **Audience** to **Signed-in team only**, then select **Publish snapshot & copy link**. Share the link with a reader who has viewing access in that workspace.
 3. As the reader, open the link. Viewers can also find it under **Team dashboards** in Dashflows. Select the **AMER** bar and check the evidence for records **d01** and **d02**. Their values, **20.25** and **12.50**, add up to **32.75**.
 
 See [Refresh and publish](../reference/dashflows.md#refresh-and-publish) for the advanced editor’s refresh controls and [Public dashboard links](../reference/dashflows.md#public-dashboard-links) for what public links expose.

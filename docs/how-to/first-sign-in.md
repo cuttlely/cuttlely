@@ -8,10 +8,10 @@ The [stable launcher](./self-host.md) installs 2.7.2. For that release, follow t
 
 ## Create your account
 
-1. Open setup using either path. The setup code and link work once and expire after 60 minutes. Keep both private.
+1. Open setup using either path. The link and code remain valid until you create the owner account or the 60 minutes from issuance are up. Keep both private.
 
     - Open the one-time setup link from Cuttlely’s startup logs. It submits the code and opens **Create the owner account**.
-    - If you open the plain server address or its `/setup` page (for example, `http://localhost:43117/setup`), paste the value after `Setup code:` from the startup logs into **Setup code** and select **Continue**. The page shows where to find the code for **Docker Compose**, **npx / CLI**, and **Render**.
+    - If you’re on another computer and the logged link uses `localhost`, open the Cuttlely server’s address with `/setup` at the end. On the server itself, you can also open its plain address. Paste the value after `Setup code:` from the startup logs into **Setup code** and select **Continue**. The page shows where to find the code for **Docker Compose**, **npx / CLI**, and **Render**.
 
 2. On **Create the owner account**, enter **Your name**, **Email**, **Password**, and **Password again**. Use at least eight characters with an uppercase letter, a lowercase letter, a digit and a symbol.
 3. Select **Create account**. The new account signs you in and opens **Chatflows** in Classic.

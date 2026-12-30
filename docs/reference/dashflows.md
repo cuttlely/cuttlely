@@ -454,6 +454,8 @@ Check the preview, including any omitted items. Expand **How this is calculated*
 
 **Use GTM command center** checks the template before adding cards. For an approved query saved without column metadata, the server reads the field names and types from PostgreSQL during preview, save and refresh. The original approval stays unchanged. If no card can be verified, check the connection and query inputs. A changed or expired approval still needs review by the harness owner.
 
+<a id="edit-with-ai"></a>
+
 For a dashboard with cards, choose **Edit with AI**. Describe the change, for example “Make Sales by region full width and switch to the Office theme.” You can change the name of the dashboard or cards, resize or remove a card, and switch compatible charts to a bar chart or trend line. **Preview edits** shows each affected card and its proposed change. **Apply to draft** updates the open editor. Use **Save draft** to keep the edits. To propose additional cards from tested datasets, choose **Plan multiple cards** inside the same dialog.
 
 For manual design, choose **Scatter plot** and bind two numeric axes, or **Pipeline stages** with a stage label and a nonnegative measure in the desired source order. A pipeline displays observed values at each stage. For a median trend, choose a trend line, select **MEDIAN**, and group by a period column such as an ISO month. Each point uses the median of the non-null observations in its period. Hover or focus a chart mark for details and select it to open the evidence flyout.
