@@ -1,6 +1,6 @@
 # Dashflows
 
-Open **Data & Dashboards → Dashflows** in Classic or **Grasp → Open Dashflows** in New UI. Dashflows is on by default. Your workspace role determines what you can open, edit and share.
+Open **Data & dashboards → Dashflows** in Classic or **Grasp → Dashflows** in New UI. Dashflows is on by default. Use a workspace role with dashboard design access to create a dashboard. Viewers can open dashboards shared with them.
 
 ## Getting started
 
@@ -13,23 +13,23 @@ Administrators can [manage Dashflows availability](../reference/dashflows.md#get
 
 ## Build from PostgreSQL
 
-1. On the empty canvas, choose **Build from PostgreSQL**. Select **Team source** to use a published connection, or **Private snapshot** for a one-time import if you’re the organization owner.
-2. If the **Team source** has more than one approved connection, select a **Connection** before using **Find a table or view**. Pick a table or view and select **Choose fields**. Choose a count or sum and an optional breakdown.
-3. Select **Preview dashboard**, review the values, then select **Create private draft**. A team source can refresh from the database.
+Before you start, you need dashboard design and SQL author permissions, [pinned queries enabled](./pinned-queries.md#turn-the-flag-on), and a published agent team in your workspace with an approved PostgreSQL connection. Ask the team owner to [publish an approved PostgreSQL connection](../reference/dashflows.md#publish-an-approved-postgresql-connection) if you don’t have one.
 
-This path requires dashboard design and SQL author permissions and the pinned-query feature. See [source permissions and preview limits](../reference/dashflows.md#build-from-postgresql).
+1. On the empty canvas, choose **Build from PostgreSQL**. If you’re the organization owner, switch to **Team source**. In the **Team source** dropdown, select the team with the approved connection.
+2. If that team has more than one approved connection, choose one under **Connection**. Use **Find a table or view** to pick an approved relation, then select **Choose fields**. Keep **Count records**.
+3. Select **Preview dashboard**, review the values, then select **Create private draft**.
+
+The [PostgreSQL reference](../reference/dashflows.md#build-from-postgresql) covers private snapshots, other measures and preview limits.
 
 ## Reusable SQL datasets
 
-Ask a server administrator to [enable pinned queries](./pinned-queries.md#turn-the-flag-on) before you preview SQL or save a version. Existing saved versions remain readable while the feature is off.
-
-Open **SQL datasets** under **Data & Dashboards** in Classic or under **Grasp** in New UI when you want to reuse a tested SQL query across cards. Pick an **Agent team**, enter a **Dataset title**, and choose an **Approved connection**. Enter a SELECT with a literal LIMIT in **Read-only SQL**. For a parameterized query, add the parameter definitions and sample values under **Optional inputs**. Select **Preview SQL** and check the results before selecting **Test and save version**. When no connections appear, see [how to enable a published source](../reference/dashflows.md#reusable-sql-datasets).
-
-Back in Dashflows, open the card’s settings in the advanced editor. In the measure builder, **Advanced: edit SQL** opens the bounded SQL expression behind the visual calculation.
+With SQL author access, an approved team connection and pinned queries enabled, you can [test and save a SQL dataset](../reference/dashflows.md#reusable-sql-datasets) for reuse across cards. See [Advanced: edit SQL](../reference/dashflows.md#advanced-edit-sql) for the expression behind a visual measure.
 
 ## Refresh and publish
 
-Sample and spreadsheet dashboards stay private. On an eligible dashboard, select **Refresh data** in Visual Studio or **Refresh** in the advanced editor, then check the values. In Visual Studio, select **Publish**, choose the **Audience**, then select **Publish snapshot**. In the advanced editor, use **Publish & share** to choose how to publish. See [refresh and publication controls](../reference/dashflows.md#refresh-and-publish) and [public dashboard links](../reference/dashflows.md#public-dashboard-links).
+Use Visual Studio for the personal draft you created from a team source above. You need dashboard design access to refresh and publish access to release the snapshot. Sample and spreadsheet dashboards stay private.
+
+Select **Refresh data** and check the refreshed values. When the snapshot is ready, select **Publish**, leave **Audience** set to **Workspace viewers**, then select **Publish snapshot**. See [refresh and publication controls](../reference/dashflows.md#refresh-and-publish) for team dashboards in the advanced editor and other audiences.
 
 See the [Dashflows reference](../reference/dashflows.md) for source configuration, card settings, imports, storage limits and administrator controls.
 

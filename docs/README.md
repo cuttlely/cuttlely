@@ -7,11 +7,13 @@
 
 # Cuttlely docs
 
+Use [Start here](./how-to/README.md) to choose your first task or follow [Your first 10 minutes](../README.md#your-first-10-minutes) to set up Cuttlely.
+
 Cuttlely orchestrates teams of AI agents and controls what context each one sees, using the tables, tools and rules you choose. It gives your applications their own intelligent capabilities and coordinated agent teams. A team is a lead agent, Harness Prime, that splits each question among specialists, and in Cuttlely it is called a harness. Your app calls a team through the API, and people can chat with it on a share link or a website embed. Knowledge pipelines (ETL), visual workflows (chatflows and agentflows) and Build with AI give the teams what they need. It all runs on infrastructure you control.
 
-The first save of a runnable agent team goes Live. With drafts enabled and **Publish instantly** off, later saves stay in a draft until you select **Publish**. With **Publish instantly** on or drafts disabled, saving updates Live directly. See [Agent Team save and publish rules](./reference/harnesses.md#drafts-and-publish).
+The first save of a runnable agent team goes Live under the [Agent Team save and publish rules](./reference/harnesses.md#drafts-and-publish).
 
-Use [Start here](./how-to/README.md) to choose your first task or follow [Your first 10 minutes](../README.md#your-first-10-minutes) to set up Cuttlely. [Check the renewal total](./how-to/dashflows-tutorials.md#check-the-renewal-total) on the Grasp canvas or [try a sample spreadsheet](./how-to/dashflows-tutorials.md#try-the-sample-file). Follow the [customer care demo](./how-to/try-the-demo.md) when you only have a model key. To connect a published team to your application, use the [API guide](./api.md).
+[Check the renewal total](./how-to/dashflows-tutorials.md#check-the-renewal-total) on the Grasp canvas or [try a sample spreadsheet](./how-to/dashflows-tutorials.md#try-the-sample-file). Follow the [customer care demo](./how-to/try-the-demo.md) when you only have a model key. To connect a published team to your application, use the [API guide](./api.md).
 
 ## Cuttlely CLI
 

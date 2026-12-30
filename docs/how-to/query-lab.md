@@ -1,24 +1,23 @@
 # Query Lab
 
-Open **Build → Harness · Agent Team** in Classic or **Studio → Harness · Agent Team** in New UI. Open a saved team’s canvas. Query Lab lets you choose the tables each specialist can read. You need permission to update the team.
+Open **Build → Harness · Agent Team** in Classic or **Studio → Harness · Agent Team** in New UI. Open a saved team’s canvas. You need permission to update the team and a specialist with its own working, read-only PostgreSQL connection. If you still need to connect the specialist, follow the [Analyst quickstart](./analyst.md#quick-start) first.
 
 <a id="configuring-query-lab-beta"></a>
 
 ## Configuring Query Lab
 
-1. On **Canvas**, connect a database node with a dedicated read-only credential to a **Harness Specialist**. For **Postgres (MCP)**, select **Run SQL queries (QUERY)** under **Tools it can use** (**Available Actions** on Classic cards). If the team is new, save it before opening Query Lab.
-2. Select **Set up Query Lab**, or open **Settings → Configuration → Advanced → Query Lab**. Turn on **Enable Query Lab** and choose **Enable without AI**. You can browse and choose tables without sending anything to a model.
-3. Close settings and select **Query Lab** beside **Canvas**. Under **Specialists** in the left panel, select the specialist wired to your database. In **Chief of Staff Harness**, choose **analyst**. Query Lab opens the connected database under **Databases**. Select **Refresh** there if you need to reload the catalog. [Choose an assistant or connect another source](../reference/query-lab.md#opt-in-requirements) for other setup options.
+1. If Query Lab is off, select **Set up Query Lab**. Turn on **Enable Query Lab**, choose **Enable without AI**, then close settings. You can browse and choose tables without sending anything to a model.
+2. Select **Query Lab** beside **Canvas**. Under **Specialists**, select the specialist wired to your database. In **Chief of Staff Harness**, this is **analyst**. Its connection appears under **Databases**.
+
+See the [setup options](../reference/query-lab.md#opt-in-requirements) for an assistant or other data sources.
 
 ## Mapping relations per specialist
 
-1. Tick the tables or views the selected specialist may read. This list is its **scope**. **Using saved tables** means the specialist is using the table list on the connected database node. Use **Select all shown** or **Unselect shown** to change the visible list together.
-2. Select **Review changes**, check the plan, then select **Apply changes**. The checkboxes stage edits, and Apply updates the canvas.
-3. Select **Save** to keep the changes. Switch to **Canvas** and open **Chat** to try a question about a table you selected and one about a table you left out. If the header shows a draft, select **Publish** when the scope is ready for Live. Query Lab tells you when Save updates Live directly.
+1. Once the catalog loads, change which tables or views are checked. Keep at least one checked to let the specialist run ad hoc SQL in CHROMATA. This list is the specialist’s **scope**. **Using saved tables** means Query Lab starts with the table list on the connected database node.
+2. Select **Review changes** and check the plan. If the review passes, select **Apply changes** to update the canvas.
+3. Select **Save** to keep the changes. For a saved draft, see [how to test and publish the scope](../reference/query-lab.md#verifying-mapped-scopes-with-qa). Query Lab shows when **Save** updates Live directly.
 
-For ad hoc SQL in CHROMATA, save at least one table or view. To deny access to every table, select **Block all tables** before reviewing changes. If no tables are checked, tick one to enable the button, then select **Block all tables** before applying anything. Review, apply and save the empty scope. See [how an empty selection behaves](../reference/analyst.md#pick-the-tables-and-views-the-analyst-sees).
-
-Use **Reset selection** to restore the last applied table list. Use Query Lab’s **Cancel** to exit and review any unsaved edits. See [shared nodes and scope enforcement](../reference/query-lab.md#review-changes-scope-inheritance-shared-nodes-and-saving) or [exit and recovery behavior](../reference/query-lab.md#navigating-backing-out-and-cancelling).
+See [scope enforcement](../reference/query-lab.md#review-changes-scope-inheritance-shared-nodes-and-saving) for shared connections, bulk selection and blocking all tables, or [exit and recovery behavior](../reference/query-lab.md#navigating-backing-out-and-cancelling) to undo or leave.
 
 For approved metrics and joins, see [semantic contracts](../reference/query-lab.md#semantic-contracts-optional). Table access stays in the specialist scope.
 

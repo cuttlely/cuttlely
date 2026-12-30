@@ -2,18 +2,16 @@
 
 <a id="analyst-mode"></a>
 
-Open a saved [agent team](./harnesses.md)’s canvas. If you land on the team page, select **Open canvas**. Use **Postgres (MCP)** to give a specialist read-only access to selected PostgreSQL data.
+Open a saved, runnable [agent team](./harnesses.md)’s canvas. If you land on the team page, select **Open canvas**. You need permission to update the team, a **Harness Specialist** to connect, and a saved PostgreSQL reporting connection in the workspace with a dedicated read-only login. If you need a connection, ask someone who can create credentials or [add one if you have permission](../reference/analyst.md#the-postgres-mcp-card).
 
 ## Quick start
 
-1. Open **Add Nodes**, search for `analyst`, and add **Postgres (MCP)** from **Database**. Connect its output to the **Tools and data** input of a **Harness Specialist**.
-2. Select the **Postgres (MCP)** card. Under **Data source → Database connection**, choose a saved PostgreSQL connection with a dedicated read-only login. If you need one, choose **Create New** in the dropdown, enter a name and the read-only **Postgres URL**, and select **Add**. Confirm the **Read-only database** badge.
-3. Under **What it can see**, pick at least one table or view under **Tables and views**. Select **Run SQL queries (QUERY)** under **Tools it can use**. New cards start with the query action selected. Saved cards keep their existing choices.
+These steps use compact cards. The [Postgres (MCP) card reference](../reference/analyst.md#the-postgres-mcp-card) covers Classic cards, server-provided connections and connection statuses.
+
+1. If the specialist already has a **Postgres (MCP)** card, start at step 2. Otherwise open **Add Nodes**, search for `analyst`, and add **Postgres (MCP)** from **Database**. Connect its output to the **Tools and data** input of the **Harness Specialist**.
+2. Select the **Postgres (MCP)** card. Under **Data source → Database connection**, choose the saved connection and wait for the **Read-only database** badge.
+3. Once the connection loads, choose at least one item under **What it can see → Tables and views**. Under **Tools it can use**, make sure **Run SQL queries (QUERY)** is selected. New cards start with it selected. Saved cards keep their existing choices.
 4. Select **Save Harness**, then open **Chat**. Ask a question answerable from one of your selected tables. Expand the specialist’s row on the **Run** card to confirm it called the query tool.
-
-With [Classic cards](./canvas.md#switch-between-compact-and-classic-cards) on, use **Connect Credential** and **Tables and views** on the card itself, and select **Run SQL queries (QUERY)** under **Available Actions**.
-
-An empty **Database connection** can show **Sandbox**, **Not connected**, or **Read-only database** when the server supplies a reporting connection. **Sandbox** identifies a practice store. Native agent teams require a PostgreSQL reporting connection and a saved table selection to run free SQL. See [how to scope the analyst to specific tables and views](../reference/analyst.md#pick-the-tables-and-views-the-analyst-sees).
 
 Use [Query Lab](./query-lab.md) to review a specialist’s table list against a live catalog. For storage defaults, guard rules and limits, see the [Analyst nodes reference](../reference/analyst.md). [Developer setup](../reference/analyst.md#developer-setup) covers building from source and starting SQLite locally.
 

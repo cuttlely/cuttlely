@@ -2,7 +2,7 @@
 
 [Open the Dashflows task guide](../how-to/dashflows.md) for the steps to get started.
 
-Open **Grasp → Open Dashflows**. In Classic, choose **Data & Dashboards → Dashflows**. A new dashboard starts with a visual canvas. Type a question for the whole dashboard, or pick a chart and ask for just that chart.
+Open **Grasp → Dashflows**. In Classic, choose **Data & dashboards → Dashflows**. A new dashboard starts with a visual canvas. Type a question for the whole dashboard, or pick a chart and ask for just that chart.
 
 ## Getting started
 
@@ -21,7 +21,7 @@ Administrators manage it under **Admin → Server Settings → Advanced → Dash
 
 ## Build from PostgreSQL
 
-On an empty canvas, select **Build from PostgreSQL**. You need dashboard design and SQL author permissions. The server must have pinned queries enabled. You can start without writing SQL or configuring a model.
+On an empty canvas, select **Build from PostgreSQL**. You need dashboard design and SQL author permissions. The button appears for organization owners or when a usable team is listed in the workspace. The server must have pinned queries enabled to continue. For **Team source**, use a [published team with an approved PostgreSQL connection](#publish-an-approved-postgresql-connection). You can start without writing SQL or configuring a model.
 
 1. **Choose data.** For a refreshable dashboard, pick **Team source** and a published connection. For a one-time import, the organization owner can choose **Private snapshot** and enter a host, port, database and read-only login, or paste a PostgreSQL URL. Use verified TLS. Saving a new connection creates a workspace credential and enables private summaries for that login. Limit it to reporting data. For an existing local credential, enable **Allow private dashboard summaries** under Credentials.
 2. **Choose a question.** Search for a table or view. Count its records or sum one numeric field. Choose a category or date to see a breakdown, or **One total** for a single number. Use a reporting view if you need a filter or a join. Check that all amounts use one currency.
@@ -247,18 +247,24 @@ Visual Studio stages Data-tab edits locally and checks them after a 400 ms pause
 
 ### Reusable SQL datasets
 
+Open **SQL datasets** under **Grasp** in New UI or **Data & dashboards** in Classic. You need SQL author access, a published team with an approved connection, and pinned queries enabled to preview or save. Existing saved versions remain readable while pinned queries are off.
+
+Choose an **Agent team** and enter a **Dataset title**. Choose an **Approved connection** when more than one is available. Search for an approved table or view and open it to inspect the columns. Write a SELECT with a literal LIMIT in **Read-only SQL**. If the query takes parameters, add their definitions and sample values under **Optional inputs**. Select **Preview SQL** and review the typed columns, up to 20 rows, and the source observation date when available. **Test and save version** runs the query again and saves the verified SQL and parameter definitions. Sample input values and preview rows are transient. You can describe what one row represents, identify key columns, and declare numeric measures with units. The editor checks those declarations against the output columns.
+
+#### Publish an approved PostgreSQL connection
+
 Existing saved queries and spreadsheet dashboards work without enabling new SQL datasets. To let team SQL authors write their own queries, the harness owner can follow these steps.
 
 1. In the same workspace, open the harness and select the specialist's **Postgres (MCP)** node.
 2. Select a saved read-only credential in **Database connection**. Under **Tables and views**, explicitly select at least one approved table or view. An empty selection provides no SQL dataset connection.
 3. Under **What it can see**, check **Allow team SQL datasets in Dashflows**. The switch starts off on new harness Postgres cards in Studio and `project init --catalog`, and stays disabled until a saved connection and at least one selected table or view exist, with **Block all tables** off. Existing saved grants stay unchanged; a saved on setting can still be turned off while setup is incomplete. The setting applies to every selected table and view. Use a separate node if authors need a narrower selection.
-4. Save and publish the harness. Open **Grasp → SQL datasets** (Classic: **Data & Dashboards → SQL datasets**), choose the harness and select **Check connections again** if the list was empty.
+4. Save the harness and publish if the save created a draft. Open **Grasp → SQL datasets** (Classic: **Data & dashboards → SQL datasets**), choose the harness and select **Check connections again** if the list was empty.
 
 SQL authoring requires the team's **dashflows:author-sql** grant and the pinned-query feature. If no tables appear, have an admin verify the published node, workspace access to the saved credential and the server setting `CUTTLELY_PINNED_QUERIES`.
 
-In **SQL datasets**, choose the harness and search for an approved table or view. If the same table appears on several connections, select the right one. Open the table to see its columns, write a parameterized SELECT with a literal LIMIT, and preview it with sample inputs. Review the typed columns, up to 20 rows, and the source observation date when available. **Test and save version** runs the query again and saves the verified SQL and parameter definitions. Sample input values and preview rows are transient. You can describe what one row represents, identify key columns, and declare numeric measures with units. The editor checks those declarations against the output columns.
-
 Designers can select the dataset by title and version in the visual editor or guided card wizard. Each revision is immutable. Saving v2 keeps v1 available for existing cards. Removing the connection grant or changing its credential or query guard makes affected versions unavailable for future runs. Existing frozen publications retain their snapshot lifecycle and audience rules.
+
+<a id="advanced-edit-sql"></a>
 
 For a measure over a complete dataset, choose **Calculate a measure**, select a function and an optional grouping column, and choose **Apply calculation**. **Advanced: edit SQL** exposes the same bounded expression used by the visual builder. For example:
 
@@ -298,7 +304,7 @@ Use **Definition history** to inspect previous definitions and restore one as a 
 
 ## Refresh and publish
 
-On the visual canvas, check the save status beside the source and the snapshot time above the cards. A saved layout may still be waiting for data. **Publish** requires the saved, refreshed revision. For refresh schedules and the detailed controls below, open **Settings → Open advanced editor**.
+On the visual canvas, check the save status beside the source and the snapshot time above the cards. A saved layout may still be waiting for data. In Visual Studio, dashboard designers can refresh saved drafts backed by a team source. Publishers use **Publish** on their own eligible personal draft or a team dashboard after a successful refresh of the saved revision. For refresh schedules and the detailed controls below, open **Settings → Open advanced editor**.
 
 The refresh status panel shows the current stage, validated-card or prepared-view count, active period/region jobs, elapsed time and the last successful snapshot. Progress is stored with the refresh lease and survives page reloads; the builder automatically reconnects using a small status endpoint. A completed refresh shows the number of cached views ready to publish. Failures show affected combinations and a Retry action without replacing successful data. An expired lease is labeled interrupted. Retrying an interrupted refresh reuses still-valid, revalidated query results fetched since that refresh began, including across repeated restarts. Older cached data is not substituted into a fresh refresh. Prewarming runs one period/region query at a time to limit source and server load; completed published dropdowns remain local reads. **Cancel refresh** immediately releases the selected run; **Cancel & restart** releases it and starts a new refresh. Cancellation preserves the last good and published snapshots and blocks late progress, source starts, cache writes and results from the old run. It does not terminate an already-running database query, which may finish or time out; its result is discarded. A stale cancel request cannot stop a newer run. After a minute without progress, the panel says it is waiting for source results rather than inventing an ETA. Published viewers keep the reviewed snapshot; opted-in interactive selections use the separate filtering path below.
 
@@ -306,7 +312,7 @@ Choose **On demand** or **Every week** under **Refresh draft**. Save and run the
 
 Older definitions that use an hourly or daily interval are not changed automatically and do not run on a schedule. The next save refuses those values and asks the builder to choose on demand or weekly.
 
-**Publish & share** releases the saved, refreshed snapshot and copies a `/dashboards/:id` team link. A viewer must sign in, select the dashboard’s team and hold a viewing grant. Designers can edit and refresh drafts, and publishers release them. Anonymous visitors cannot access private dashboard routes. New scoped keys can read published snapshots and refresh status, start refreshes/account reports, and read their own dashboard reports as described below; editing and publishing still require a signed-in session. The optional public audience creates a separate view-only link.
+In the advanced editor, **Publish & share** is available to publishers for active team dashboards. It releases the saved, refreshed snapshot and copies a `/dashboards/:id` team link. A viewer must sign in, select the dashboard’s team and hold a viewing grant. Designers can edit and refresh drafts, and publishers release them. Anonymous visitors cannot access private dashboard routes. New scoped keys can read published snapshots and refresh status, start refreshes/account reports, and read their own dashboard reports as described below; editing and publishing still require a signed-in session. Publishers with public sharing access can create a separate view-only link.
 
 Published definitions and data are frozen together. Draft edits and scheduled draft refreshes do not replace a published snapshot: explicitly publish again to replace it. **Unpublish** revokes subsequent shared reads. A person who already loaded data can still retain their copy. Opening a published snapshot executes neither queries nor models. An opted-in interactive selection can query permitted sources, as described below. Phone-sized published views stack the cards instead of requiring canvas panning.
 

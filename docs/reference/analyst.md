@@ -95,6 +95,8 @@ The settings panel puts the fields in groups:
 
 **Allow team SQL datasets in Dashflows** starts off on new harness Postgres cards in Studio and `project init --catalog`. The switch stays disabled until a saved database connection and at least one selected table or view exist, with **Block all tables** off. Existing saved settings stay unchanged, and a saved on setting can still be turned off while setup is incomplete.
 
+If your role can create credentials, choose **Create New** in **Database connection**, enter a name and the read-only **Postgres URL**, and select **Add**. With [Classic cards](../how-to/canvas.md#switch-between-compact-and-classic-cards) on, use **Connect Credential** and **Tables and views** on the card itself, and select **Run SQL queries (QUERY)** under **Available Actions**.
+
 The badge asks the server and shows one of these:
 
 -   **Read-only database.** A usable connection is chosen on the card, or the server has a usable `CUTTLELY_POSTGRES_URL`.

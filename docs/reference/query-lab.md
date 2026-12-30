@@ -8,6 +8,8 @@ Query Lab is an opt-in mode inside Harness Studio, beside **Canvas**. It helps h
 
 Query Lab starts off on each team. Viewers without update permission can open the harness, while setup and Query Lab actions require update permission. In [Harness Configuration](../how-to/query-lab.md#configuring-query-lab), choose **Enable without AI** for catalog browsing, scope edits and manual contract editing. Suggestions and **Propose** require an assistant. **Use workspace assistant** appears after the owner [sets the default in Server Settings](../how-to/server-settings.md#query-lab-assistant). A workspace assistant does not replace an existing harness model or grant access to tables.
 
+On a saved team, you can also reach these settings through **Settings → Configuration → Advanced → Query Lab**.
+
 If this harness needs a separate model, open **Advanced · Use a different model for this harness**. Select the provider, a compatible credential and the model, then **Test model** and **Save and enable**. Existing overrides stay in place unless you explicitly replace them.
 
 For a single chart using a PostgreSQL login, you can [start directly in Dashflows](../how-to/dashflows.md#build-from-postgresql). Start in Query Lab when you need a reusable specialist scope.
@@ -158,13 +160,15 @@ Switch to **Query Lab** in the Harness Studio header:
 
 ## Review changes, scope inheritance, shared nodes, and saving
 
+With a catalog open, **Select all shown** checks the displayed relations. **Unselect shown** is available when at least one displayed relation is checked. To deny access to every table, select **Block all tables**. If none are checked, tick one to enable the button, then select **Block all tables** before reviewing and applying the empty scope. See [how an empty selection behaves](./analyst.md#pick-the-tables-and-views-the-analyst-sees).
+
 Before any graph change takes effect, select **Review changes** and review the plan:
 
 -   **Dedicated node:** **Apply changes** writes the checked relation names into the node's `analystRelations`. Clearing all relations sets `analystDenyAll: true` (deny-all) so empty managed selections never fall back to unrestricted access. When `analystDenyAll` is false or absent, it is omitted from serialized guard settings so existing Dashflows dataset fingerprints remain unchanged.
 -   **Shared pin-free node with unmapped consumer:** if a shared `PostgreSQL (MCP)` node still has another unmapped consumer, Query Lab clones the node for the managed specialist rather than silently adopting the manual selection.
 -   **Shared pin-free node with diverging scopes:** if two specialists share one `PostgreSQL (MCP)` node with different scopes and no saved pinned queries, **Review changes** offers an explicit **Split by scope** confirmation that clones the node and rewires only the listed specialist(s).
 -   **Shared node with pinned queries (`409 SHARED_NODE_HAS_PINS`):** if a shared `PostgreSQL (MCP)` node already has saved pinned queries, Query Lab refuses automatic splitting and explains how to separate connections or migrate pins first.
--   **Two-stage save:** **Apply changes** updates the local canvas and marks it dirty (`Applied changes need Save`); **Save** uses the standard Harness Studio save and draft/publish lifecycle. Specialists inherit their mapped scopes at runtime once saved (for Draft testing) and published (for Live traffic). After mapping changes are applied, save the harness, then publish from the header so Live uses the saved tables. When **Publish instantly** is on, Save updates Live. The header has no Publish button unless there is a saved draft to publish or discard. Dashflows can use those published tables only for an eligible PostgreSQL source after team-dataset approval. Snowflake, Salesforce, BigQuery and Databricks cannot. See the [mapping steps](../how-to/query-lab.md#mapping-relations-per-specialist).
+-   **Two-stage save:** **Apply changes** updates the local canvas and marks it dirty (`Applied changes need Save`); **Save** uses the standard Harness Studio save and draft/publish lifecycle. Specialists inherit their mapped scopes at runtime once saved (for Draft testing) and published (for Live traffic). When **Publish instantly** is on or drafts are off, **Save** updates Live directly. **Publish** is enabled when a saved draft is ready to publish. Dashflows can use published tables from an eligible PostgreSQL source after team-dataset approval. Snowflake, Salesforce, BigQuery and Databricks remain available for Query Lab scopes. See the [mapping steps](../how-to/query-lab.md#mapping-relations-per-specialist).
 
 ## Requesting bounded model suggestions
 
@@ -176,7 +180,7 @@ Before any graph change takes effect, select **Review changes** and review the p
 
 ## Verifying mapped scopes with Q&A
 
-After saving your mapped scopes, test them directly in Harness Studio chat before and after publishing:
+With a runnable team and a saved draft, test the mapped scopes directly in Harness Studio chat before and after publishing:
 
 1. **Draft Q&A (in-scope):** open test chat on the saved draft and ask a question within a specialist's mapped scope (for example, asking `sales-summary` for daily gross revenue by region from `public.mv_daily_revenue`). Confirm the answer is grounded in the allowed relation.
 2. **Publish and Live Q&A:** select **Publish** to promote the draft to Live, then repeat the in-scope question against Live to confirm the published harness enforces the same mapped scope.

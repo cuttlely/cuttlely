@@ -171,8 +171,6 @@ The name is the harness id. Chatflows and the API call the harness by it. It is 
 
 The first save of a new harness is Live when the canvas can run: one Harness Prime, at least one specialist, a chat model on Harness Prime, a credential on every chat model that requires one, and unique ids for the harness and each specialist. A name with spaces or other characters is saved as an id (a letter, then letters, numbers, `_`, or `-`). The save dialog shows that id. A name reserved for a draft try is still refused.
 
-An imported harness reattaches a credential that already exists on this server with the same name and type. The export file names that credential. It does not contain the credential id, a secret, a password, a file, or a folder input, including on a card whose pack is not loaded. That card stays in the file. **QUERY** and other non-secret fields, such as rules text, stay in the file. An empty credential slot stays empty. If this server has no credential with that name and type, the import stops and names it. Add that credential, then import again. If several credentials match, the import stops. [Resolve the duplicate credentials](../how-to/harnesses.md#save-the-harness) before retrying. The import does not create a credential. **Import All** uses the same check before it saves the file.
-
 If a required credential is still missing, a specialist name is not an id, or two specialists have the same name, that first save stores the canvas as a draft on an empty Live row. Incomplete work never goes Live. A credential you already selected stays on the draft. The harness is not live, and the API has nothing to call, until you **Publish**. Publish still refuses a missing credential, a name that is not an id, or specialist names that are not unique, and a refused Publish leaves the prior Live unchanged. A name already used by another agent team on your team is refused on that first save.
 
 When drafts are off on the server, an incomplete first save is refused with a clear message. Finish the roster (credentials, unique specialist ids, and the rest of the readiness list), then save again so the ready canvas can go Live and write the harness file.
@@ -194,6 +192,10 @@ The message `Draft saved` appears when an edit goes to a draft. A first save tha
 An orange triangle on a card means that node was saved with an older version of the node than the app has now. A harness made from the template today shows none. One saved from an older template or an older Cuttlely shows them. Select **Sync Nodes**, the orange button next to **+**, then save. The triangles and the button go away, and your settings stay.
 
 ![The chief-of-staff canvas in the dark theme after Sync Nodes. The triangles and the Sync Nodes button are gone, and an asterisk before the name shows the change is not saved yet.](../images/harnesses/sync-nodes.png)
+
+## Credentials on import
+
+An imported harness reattaches a credential that already exists on this server with the same name and type. The export file names that credential. It does not contain the credential id, a secret, a password, a file, or a folder input, including on a card whose pack is not loaded. That card stays in the file. **QUERY** and other non-secret fields, such as rules text, stay in the file. An empty credential slot stays empty. If this server has no credential with that name and type, the import stops and names it. Add that credential, then import again. If several credentials match, the import stops. Keep exactly one credential with that name and type, then import again. The import does not create a credential. **Import All** uses the same check before it saves the file.
 
 ## Test it in the canvas chat
 

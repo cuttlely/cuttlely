@@ -6,29 +6,22 @@ Open **Build → Harness · Agent Team** in Classic or **Studio → Harness · A
 
 ## Start from a template
 
+You need permission to view and create agent teams and use marketplace templates. Have a saved xAI or OpenAI credential ready. If you need one, see [how to save a model credential](../reference/harnesses.md#save-an-openai-key-as-a-credential).
+
 1. Select **Start from template**, open **Chief of Staff Harness**, and select **Use Template**.
-2. Select the chat model connected to **Harness Prime**. Choose a saved credential and a model. To use another provider, delete the existing model card first to free Prime’s **Chat Model** input. Add the replacement from **Add Nodes**, connect it to **Chat Model**, then select its model and any required credential. [Save a model credential](../reference/harnesses.md#save-an-openai-key-as-a-credential) if you need one.
-3. If you’re starting with just the sample note, delete the **Postgres (MCP)** card connected to the analyst so the team can run without a database. To run database questions too, keep that card and start at step 2 of the [Analyst quickstart](./analyst.md#quick-start) to configure a saved read-only connection, selected tables and the query action.
+2. Select the chat model connected to **Harness Prime**. Confirm the model and its saved credential. If more than one credential matches, choose yours on the card.
+3. Delete the **Postgres (MCP)** card connected to the analyst so you can test the sample note without a database.
 
-To start with a blank canvas, select **New agent team** and follow **Getting started**.
-
-1. Add a Harness Prime, at least one Harness Specialist, and a chat model. Connect the model to Prime's **Chat Model** input and each specialist to Prime's **Specialists** input.
-2. Give each specialist a unique **Name**, such as `researcher`. Use 1 to 64 characters. Start with a letter from A–Z or a–z and use only those letters, digits, underscores or hyphens.
-3. Choose a model on the chat model card and select a credential on each chat model that requires one.
-
-Use [Build a team with AI](../reference/harnesses.md#build-a-team-with-ai) when you have a model credential and want to describe your team.
+See the reference to [connect another model](../reference/harnesses.md#connect-a-chat-model-to-harness-prime), [start with a blank canvas](../reference/harnesses.md#open-the-agent-team-page), or [configure the analyst’s database tool](../reference/harnesses.md#turn-on-the-analysts-database-tool).
 
 ## Save the harness
 
-Select **Save Harness** and give the team a name such as `paper-kite-research`. The first time you select **Save** on a runnable team, it goes **Live** and authorized callers can use it immediately. With drafts enabled, the first save of an incomplete team creates a draft. Complete the required settings before publishing. See the [save and readiness rules](../reference/harnesses.md#drafts-and-publish).
-
-A harness import matches saved credentials by name and type. If the import stops because more than one credential has that name and type, keep exactly one of those credentials, then import again.
+Select **Save Harness**, give the team a unique name such as `paper-kite-research`, and select **Save**. The first save of a runnable team goes **Live** and authorized callers can use it immediately. See the [save and readiness rules](../reference/harnesses.md#drafts-and-publish) for incomplete teams and later edits.
 
 ## Test it in the canvas chat
 
-1. Open **Chat** on the saved canvas. Chat uses the saved draft when one exists, otherwise it uses Live.
-2. For the Chief of Staff template, ask “What does the sample note say the researcher reads?” On the **Run** card, expand the researcher’s row to see which tool ran.
-3. If you saved further edits as a draft, select **Publish** when the draft is ready for callers. You can [compare recent questions on Draft and Live](./versioning.md#check-recent-questions-before-you-publish) before publishing.
+1. Open **Chat** on the saved canvas with the model and credential from above. Chat uses the saved draft when one exists, otherwise it uses Live.
+2. Ask “What does the sample note say the researcher reads?” After the team answers, expand the researcher’s row on the **Run** card to see which tool ran.
 
 See how to [call the team from an app](../reference/harnesses.md#run-it-from-your-app-with-an-api-key), [connect it to a chatflow](../reference/harnesses.md#call-the-harness-from-a-chatflow) or [run it on a schedule](../reference/harnesses.md#run-it-on-a-schedule). For runtime behavior, run cards and troubleshooting, see the [Agent Teams reference](../reference/harnesses.md).
 
