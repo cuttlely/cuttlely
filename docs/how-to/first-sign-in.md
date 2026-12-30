@@ -4,7 +4,7 @@ Set up the owner account or join a workspace by invitation. Then find the places
 
 This tutorial uses the 2.7.3 interface. If you have an invite link, [join by invitation](#join-by-invitation). To set up your own workspace, use a fresh install with local sign-in enabled and access to its startup logs. [Build and start Cuttlely from source](./from-source.md) using a checkout with the 2.7.3 interface.
 
-The [stable launcher](./self-host.md) installs 2.7.2. For that release, follow the [2.7.2 sign-in guide](https://github.com/cuttlely/cuttlely/blob/v2.7.2/docs/how-to/sign-in.md) and [2.7.2 workspace guides](https://github.com/cuttlely/cuttlely/blob/v2.7.2/docs/how-to/README.md).
+If your workspace runs 2.7.2, follow the [2.7.2 sign-in guide](https://github.com/cuttlely/cuttlely/blob/v2.7.2/docs/how-to/sign-in.md) and [2.7.2 workspace guides](https://github.com/cuttlely/cuttlely/blob/v2.7.2/docs/how-to/README.md).
 
 <figure class="cl-doc-video" id="first-sign-in-video">
   <video controls playsinline preload="metadata" width="1280" height="720" poster="/media/onboarding/first-sign-in.webp?v=3fd68883" aria-label="Create the owner account and sign back in">

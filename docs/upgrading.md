@@ -6,9 +6,23 @@ Read the release's entry in the [changelog](../CHANGELOG.md) first. Anything you
 
 On the starting page after an in-place restart, liveness can already answer 200 while sign-in and `/api` still answer 503. Wait for startup to finish before signing in or calling the API.
 
-## Planned upgrade to 2.7.3
+## Upgrading to 2.7.3
 
-Review the table selection when adding a Postgres (MCP) node to a harness. **Allow team SQL datasets in Dashflows** now starts off for new harness cards in Studio and `project init --catalog`. The switch stays disabled until a saved database connection and at least one selected table or view exist, with **Block all tables** off. Turn it on explicitly before publishing to let team SQL authors use the approved selection. Existing saved settings stay unchanged; a saved on setting can still be turned off while setup is incomplete. Upgrading alone grants no additional access on existing nodes.
+Upgrade the server. Existing harnesses keep their saved settings, selected model IDs and specialist relation scopes. Query Lab remains optional and off unless enabled.
+
+Review the table selection when adding a Postgres (MCP) node to a harness. **Allow team SQL datasets in Dashflows** now starts off for new harness cards in Studio and `project init --catalog`. The switch stays disabled until a saved database connection and at least one selected table or view exist, with **Block all tables** off. Turn it on explicitly before publishing to let team SQL authors use the approved selection. Existing saved settings stay unchanged. A saved on setting can still be turned off while setup is incomplete. Upgrading alone grants no additional access on existing nodes.
+
+If the [PostgreSQL storage coordinator](./how-to/postgres-side-stores.md#coordinator-connection-health) loses its dedicated connection, Cuttlely stops the affected process and its children. The web and queue launchers and direct PostgreSQL starts check database connectivity before restarting, starting after two seconds and backing off to one minute. Startup reacquires the coordinator lock and checks the saved storage state. Interrupted work follows normal crash recovery. Check readiness and review interrupted storage operations in **Server Settings**. If PostgreSQL refuses sign-in or the database is missing, correct the host configuration and restart.
+
+After upgrading, use [Start here](./how-to/README.md#task-guides) for the new navigation and task steps. Both layouts open the [captioned walkthroughs](./how-to/README.md#video-walkthroughs) from **Help → Tutorials**.
+
+Existing dashboard publications stay frozen unless a publisher explicitly enables [reader filters](./reference/dashflows.md#let-readers-change-filters). Interactive filters are available only for signed-in team publications. Public links stay frozen, including after password unlock. Define and test filters, refresh the saved draft and republish to opt in. Older snapshots need a refresh before their first interactive publication. Reader selections are temporary and do not change saved defaults. CSV export uses the published snapshot. Reset filtered cards before exporting. Saving tested filter defaults also requires refresh and republish.
+
+Both card editors use [schema-aware source and parameter controls](./reference/dashflows.md#build-with-a-wizard-a-visual-measure-or-sql). Review any fields or parameters marked invalid when a source changes. Use quoted digit strings in Exact parameters (JSON) for numbers whose spelling would change during JSON parsing.
+
+If Version History copying stops on a proven version-file clash, [review the comparison](./how-to/versioning.md#review-version-file-changes) and explicitly acknowledge replacements or removals before retrying. Upgrading alone does not approve overwrites.
+
+The [model catalog](./reference/model-list.md) adds Claude Opus 5.6 and Sonnet 5.6 and updates OpenRouter prices. Always-on thinking Claude models use adaptive thinking and ignore saved manual thinking budgets. Explicit effort still requires Adaptive Thinking to be enabled. For newer Claude models in Vertex AI, a blank Region uses the global endpoint. An explicit Region still takes precedence.
 
 ## Upgrading to 2.7.2
 

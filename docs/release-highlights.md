@@ -1,6 +1,6 @@
 # Release highlights
 
-Find feature guides for previous releases. See the [changelog](../CHANGELOG.md) for the complete release notes and [Upgrading](./upgrading.md) for version-specific instructions.
+Find [what’s new in 2.7.3](./how-to/README.md#new-in-273) in Start here and feature guides for previous releases below. See the [changelog](../CHANGELOG.md) for the complete release notes and [Upgrading](./upgrading.md) for version-specific instructions.
 
 ## New in 2.7.2
 

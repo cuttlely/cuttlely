@@ -4,7 +4,7 @@
 
 New to Cuttlely? Use the workspace you were invited to or [self-host Cuttlely](./self-host.md), then [sign in](./sign-in.md). For your first visit, follow a tutorial using sample data.
 
-The tutorials and task guides below use the Cuttlely 2.7.3 interface. The self-host launcher installs the current stable release, 2.7.2. If your workspace runs that release, use the [Cuttlely 2.7.2 guides](https://github.com/cuttlely/cuttlely/blob/v2.7.2/docs/how-to/README.md).
+The tutorials and task guides below use the Cuttlely 2.7.3 interface. If your workspace runs 2.7.2, use the [Cuttlely 2.7.2 guides](https://github.com/cuttlely/cuttlely/blob/v2.7.2/docs/how-to/README.md).
 
 ## Tutorials
 
@@ -107,6 +107,16 @@ See [release highlights](../release-highlights.md) for feature changes and [Upgr
 
 -   [Call a chatflow from Orchestrate](./orchestrate.md). Register a published chatflow as an external agent that a native agent calls.
 -   [Use a chatflow as an Orchestrate toolkit](./orchestrate-mcp.md). Import a flow's MCP endpoint as a remote toolkit.
+
+## New in 2.7.3
+
+-   Follow the [short task guides](#task-guides) or try the [first-run tutorials](#tutorials) for sign-in, Agent Teams, Query Lab, Dashflows and the New UI. In either layout, **Help → Tutorials** opens the [captioned walkthrough index](#video-walkthroughs).
+-   Find tools in grouped navigation and nodes through search suggestions. New canvases offer working examples and a dismissible starter guide. [Tour the New UI](./new-ui-tour.md) or [connect an Analyst node](./analyst.md).
+-   Get clearer [SQL dataset setup](./dashflows.md#reusable-sql-datasets) and [Query Lab table review](./query-lab.md#configuring-query-lab), with visible table actions and a Cancel button. [Dashflows](./dashflows.md) adds one-click templates and simpler card settings. Empty chart boxes stay on the canvas while you edit. Filled cards are saved to the dashboard.
+-   Let signed-in team readers [change permitted dashboard filters](../reference/dashflows.md#let-readers-change-filters) when the publisher opts in. Public links stay frozen. Search tested sources and edit exact parameters with [schema-aware card controls](../reference/dashflows.md#build-with-a-wizard-a-visual-measure-or-sql).
+-   Cuttlely [restarts automatically](./postgres-side-stores.md#coordinator-connection-health) when PostgreSQL is reachable again after the storage coordinator loses its connection.
+-   [Review GitHub copy clashes](./versioning.md#review-version-file-changes) before approving Version History copy recovery. Run the [self-serve enterprise renewal evaluation](./enterprise-evaluation.md) with synthetic PostgreSQL data and traceable dashboard evidence.
+-   Review [capability maturity and operational proof](../reference/capability-maturity.md), the [model catalog updates](../reference/model-list.md) and [fixes and dependency security updates](../../CHANGELOG.md).
 
 ## New in 2.7.2
 
