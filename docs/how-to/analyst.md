@@ -9,9 +9,10 @@ Open a saved, runnable [agent team](./harnesses.md)’s canvas. If you land on t
 These steps use compact cards. The [Postgres (MCP) card reference](../reference/analyst.md#the-postgres-mcp-card) covers Classic cards, server-provided connections and connection statuses.
 
 1. If the specialist already has a **Postgres (MCP)** card, start at step 2. Otherwise open **Add Nodes**, search for `analyst`, and add **Postgres (MCP)** from **Database**. Connect its output to the **Tools and data** input of the **Harness Specialist**.
-2. Select the **Postgres (MCP)** card. Under **Data source → Database connection**, choose the saved connection and wait for the **Read-only database** badge.
-3. Once the connection loads, choose at least one item under **What it can see → Tables and views**. Under **Tools it can use**, make sure **Run SQL queries (QUERY)** is selected. New cards start with it selected. Saved cards keep their existing choices.
-4. Select **Save Harness**, then open **Chat**. Ask a question answerable from one of your selected tables. Expand the specialist’s row on the **Run** card to confirm it called the query tool.
+2. Select the **Postgres (MCP)** card. If it needs a connection, choose the saved connection under **Data source → Database connection**. Wait for the **Read-only database** badge.
+3. For a manual scope, choose at least one item under **What it can see → Tables and views**. If the card shows **Inherited Query Lab scope** or **Saved mapped scope**, open **Query Lab** beside **Canvas** and select the connected specialist. If the tab is missing, [enable Query Lab](./query-lab.md#configuring-query-lab) first. Keep at least one table or view checked, then select **Review changes**, **Apply changes** and **Save**. Return to **Canvas** and select the card again.
+4. Open **Tools it can use** (labeled **Allow free SQL (query + describe)** when pinned queries are enabled and the card has a pin). Make sure **Run SQL queries (QUERY)** is selected. New cards start with it selected. Saved cards keep their existing choices.
+5. Select **Save Harness**, then open **Chat**. Ask a question answerable from one of your selected tables. Expand the specialist’s row on the **Run** card to confirm it called the query tool.
 
 Use [Query Lab](./query-lab.md) to review a specialist’s table list against a live catalog. For storage defaults, guard rules and limits, see the [Analyst nodes reference](../reference/analyst.md). [Developer setup](../reference/analyst.md#developer-setup) covers building from source and starting SQLite locally.
 
