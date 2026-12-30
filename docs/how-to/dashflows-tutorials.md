@@ -32,14 +32,15 @@ For your own spreadsheet, see [file formats and limits](../reference/dashflows.m
 
 To follow along with your team’s data, use an approved source with renewal dates, annual contract values (ACV), risk levels, regions and owners. You also need a model on the team or in [Grasp designer settings](../reference/dashflows.md#choose-a-workspace-ai-designer). See [Design on the canvas](../reference/dashflows.md#design-on-the-canvas) for source selection.
 
-1. On a new canvas, ask “Which renewals are due in the next 30 days? Show risk by region and next steps.” Review the proposed cards and any coverage warnings.
-2. After the snapshot time appears, select **Preview**. If the toolbar offers **Reading view**, select it. **Canvas view (auto-fit: Reading)** means you’re already in Reading view. On a narrow screen, scroll through the stacked cards. Compare the renewal total with the amount at risk.
+1. Open Dashflows using the [navigation for your layout](#build-from-sample-sales). If you’re on a saved dashboard, select **Back to Dashflows**, then **+ New dashboard**.
+2. On the blank canvas, ask “Which renewals are due in the next 30 days? Show risk by region and next steps.” Review the proposed cards and any coverage warnings.
+3. After the snapshot time appears, select **Preview**. If the toolbar offers **Reading view**, select it. **Canvas view (auto-fit: Reading)** means you’re already in Reading view. On a narrow screen, scroll through the stacked cards. Compare the renewal total with the amount at risk.
 
 The recorded example has six renewals totaling **$3.2m**, with **$1.6m** at risk. Larkspur contributes $960k and Orchard contributes $640k. Orchard is critical, so it comes first in **Next actions**.
 
 ![Reading view of the fictional renewal dashboard, including a Next actions table](../images/grasp-reading-view.png)
 
-Choose **Inspect evidence** on the risk chart and expand **Calculation and inputs**. Check the 30-day window and the contracts behind the at-risk amount. Close the evidence and open **Meeting brief**. Select a finding to check its evidence, then close the evidence and reopen **Meeting brief** to select **Copy meeting brief**. See [Prepare for a meeting](../reference/dashflows.md#prepare-for-a-meeting) for the brief’s sharing and evidence controls.
+Choose **Inspect evidence** on the risk chart and expand **Calculation and inputs**. Check the 30-day window and the contracts behind the at-risk amount. Close the evidence and open **Meeting brief**. Select a finding to check its evidence, then close the evidence and reopen **Meeting brief** to select **Copy meeting brief**. Select **Close brief** to return to Preview. See [Prepare for a meeting](../reference/dashflows.md#prepare-for-a-meeting) for the brief’s sharing and evidence controls.
 
 ![Sample renewal meeting brief with source dates and evidence links](../images/grasp-meeting-brief.png)
 
@@ -47,10 +48,11 @@ Choose **Inspect evidence** on the risk chart and expand **Calculation and input
 
 The **Build a renewal dashboard** and **Investigate a risk** recordings use a prepared renewal source. Use an agent team with an approved renewal source and a configured model to try the same exercise.
 
-1. From the canvas, select **Settings → Open advanced editor**. Select your team and choose **Weekly GTM review**. Ask for the total ACV and count of renewals due in the next 30 days, the count by region, monthly at-risk ACV and the next action and owner for each contract.
-2. Select **Preview dashboard**. Check which sources responded and which cards they support. Under **Refine this preview**, ask for a change such as “Call it Renewal briefing” and select **Update preview**. When ready, select **Save personal draft & load**.
-3. In the saved draft, open a warning in **Worth a look**. In the example, Orchard is critical and Sam owns the next action. On the total ACV card, use **Inspect evidence → Calculation and inputs** to check the six underlying contracts and the source date.
-4. If the dashboard is filtered, select **Reset filters**. If you’re viewing a prepared range, reopen the draft to return to its original snapshot. On the total ACV card, choose **Explore**, enter “Break that down by region” and choose **Preview breakdown**. Select **Add alongside original**, then **Save & load data** and **View dashboard**. Select a region bar to check which contracts it counts. The sample regional values of $1,735,000, $1,020,000 and $445,000 add up to the original $3,200,000.
+1. Start on a blank Dashflows canvas. From the saved dashboard or its Preview, select **Back to Dashflows**, then **+ New dashboard**. If you’re starting here, [open Dashflows for your layout](#build-from-sample-sales).
+2. On the blank canvas, select **Settings → Open advanced editor**. Select your team and choose **Weekly GTM review**. Ask for the total ACV and count of renewals due in the next 30 days, the count by region, monthly at-risk ACV and the next action and owner for each contract.
+3. Select **Preview dashboard**. Check which sources responded and which cards they support. Under **Refine this preview**, ask for a change such as “Call it Renewal briefing” and select **Update preview**. When ready, select **Save personal draft & load**.
+4. In the saved draft, open a warning in **Worth a look**. In the example, Orchard is critical and Sam owns the next action. On the total ACV card, use **Inspect evidence → Calculation and inputs** to check the six underlying contracts and the source date.
+5. If the dashboard is filtered, select **Reset filters**. If you’re viewing a prepared range, reopen the draft to return to its original snapshot. On the total ACV card, choose **Explore**, enter “Break that down by region” and choose **Preview breakdown**. Select **Add alongside original**, then **Save & load data** and **View dashboard**. Select a region bar to check which contracts it counts. The sample regional values of $1,735,000, $1,020,000 and $445,000 add up to the original $3,200,000.
 
 **Explore** requires edit access, room for another card and a calculated card that uses a single source. See [Start with a report](../reference/dashflows.md#start-with-a-report) for guided renewal windows.
 

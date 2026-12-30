@@ -2,7 +2,7 @@
 
 Build a team that answers a question about a built-in sample note. The lead agent, **Harness Prime**, coordinates the work and the **Harness Specialist** called `researcher` reads the note.
 
-[Sign in](./first-sign-in.md) to Cuttlely using the 2.7.3 interface. You need permission to create agent teams, use templates and add or select a model credential. This tutorial uses an OpenAI API key with access to `gpt-4.1-mini`. The note and its search index come from the template, so there’s no database to set up.
+[Sign in](./first-sign-in.md) to Cuttlely using the 2.7.3 interface. You need permission to create agent teams, use templates and add or select a model credential. This tutorial uses an OpenAI API key with access to `gpt-4.1-mini`. The template includes the sample note. Cuttlely builds the search index in memory from the note using **Local Hash Embeddings**, so there’s no database to set up.
 
 ## Open the starter team
 
