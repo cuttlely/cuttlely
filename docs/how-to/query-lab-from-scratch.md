@@ -31,12 +31,12 @@ Give one specialist access to the bakery’s products table. You’ll load the s
 3. Assemble the URL for the `bakery_reader` login and the `bakery` database.
 
     ```text
-    postgresql://bakery_reader:ENCODED_PASSWORD@HOST:PORT/bakery
+    postgresql://bakery_reader:[encoded password]@HOST:PORT/bakery
     ```
 
     Replace `HOST` and `PORT` with the PostgreSQL address and port reachable **from the Cuttlely server**. For PostgreSQL on the Docker host, use `host.docker.internal` when it’s configured and the port the host exposes. If both services are on the same Docker Compose network, use the PostgreSQL service name and its container port (usually `5432`). Inside a container, `localhost` refers to that container.
 
-    Replace `ENCODED_PASSWORD` with the password you set in step 2 after percent-encoding it. For example, `@` becomes `%40`, `:` becomes `%3A`, `/` becomes `%2F`, and `%` becomes `%25`. To encode the password in a private terminal with Bash and Node.js, run the following and copy the output into the password part of the URL.
+    Replace `[encoded password]`, including the brackets, with the password you set in step 2 after percent-encoding it. For example, `@` becomes `%40`, `:` becomes `%3A`, `/` becomes `%2F`, and `%` becomes `%25`. To encode the password in a private terminal with Bash and Node.js, run the following and copy the output into the password part of the URL.
 
     ```bash
     read -r -s -p 'Reader password: ' reader_password
