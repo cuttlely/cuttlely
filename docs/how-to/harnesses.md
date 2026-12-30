@@ -4,6 +4,8 @@
 
 Open **Build → Harness · Agent Team** in Classic or **Studio → Harness · Agent Team** in New UI. An agent team is also called a harness. **Harness Prime** routes each question to the right **Harness Specialist** and combines the results.
 
+This guide uses the Cuttlely 2.7.3 interface. On 2.7.2, use the [Cuttlely 2.7.2 Agent Teams guide](https://github.com/cuttlely/cuttlely/blob/v2.7.2/docs/how-to/harnesses.md).
+
 ## Start from a template
 
 You need permission to view and create agent teams and use marketplace templates. Have a saved xAI or OpenAI credential ready. If you need one, see [how to save a model credential](../reference/harnesses.md#save-an-openai-key-as-a-credential).

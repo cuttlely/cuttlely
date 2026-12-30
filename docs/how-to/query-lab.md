@@ -2,6 +2,8 @@
 
 Open **Build → Harness · Agent Team** in Classic or **Studio → Harness · Agent Team** in New UI. Open a saved team’s canvas. You need permission to update the team and a specialist with its own working, read-only PostgreSQL connection. If you still need to connect the specialist, follow the [Analyst quickstart](./analyst.md#quick-start) first.
 
+This guide uses the Cuttlely 2.7.3 interface. On 2.7.2, use the [Cuttlely 2.7.2 Query Lab guide](https://github.com/cuttlely/cuttlely/blob/v2.7.2/docs/how-to/query-lab.md).
+
 <a id="configuring-query-lab-beta"></a>
 
 ## Configuring Query Lab

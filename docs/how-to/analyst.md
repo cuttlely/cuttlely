@@ -4,13 +4,15 @@
 
 Open a saved, runnable [agent team](./harnesses.md)’s canvas. If you land on the team page, select **Open canvas**. You need permission to update the team, a **Harness Specialist** to connect, and a saved PostgreSQL reporting connection in the workspace with a dedicated read-only login. If you need a connection, ask someone who can create credentials or [add one if you have permission](../reference/analyst.md#the-postgres-mcp-card).
 
+This guide uses the Cuttlely 2.7.3 interface. On 2.7.2, use the [Cuttlely 2.7.2 Analyst guide](https://github.com/cuttlely/cuttlely/blob/v2.7.2/docs/how-to/analyst.md).
+
 ## Quick start
 
 These steps use compact cards. The [Postgres (MCP) card reference](../reference/analyst.md#the-postgres-mcp-card) covers Classic cards, server-provided connections and connection statuses.
 
 1. If the specialist already has a **Postgres (MCP)** card, start at step 2. Otherwise open **Add Nodes**, search for `analyst`, and add **Postgres (MCP)** from **Database**. Connect its output to the **Tools and data** input of the **Harness Specialist**.
 2. Select the **Postgres (MCP)** card. If it needs a connection, choose the saved connection under **Data source → Database connection**. Wait for the **Read-only database** badge.
-3. For a manual scope, choose at least one item under **What it can see → Tables and views**. If the card shows **Inherited Query Lab scope** or **Saved mapped scope**, open **Query Lab** beside **Canvas** and select the connected specialist. If the tab is missing, [enable Query Lab](./query-lab.md#configuring-query-lab) first. Keep at least one table or view checked, then select **Review changes**, **Apply changes** and **Save**. Return to **Canvas** and select the card again.
+3. For a manual scope, choose at least one item under **What it can see → Tables and views**. If the card shows **Inherited Query Lab scope** or **Saved mapped scope**, open **Query Lab** beside **Canvas** and select the connected specialist. If the tab is missing, [enable Query Lab](./query-lab.md#configuring-query-lab) first. If the saved scope already has the right tables or views, return to **Canvas**. Otherwise, change the selection, keeping at least one table or view checked, then select **Review changes**, **Apply changes** and **Save** before returning to **Canvas**. Select the card again.
 4. Open **Tools it can use** (labeled **Allow free SQL (query + describe)** when pinned queries are enabled and the card has a pin). Make sure **Run SQL queries (QUERY)** is selected. New cards start with it selected. Saved cards keep their existing choices.
 5. Select **Save Harness**, then open **Chat**. Ask a question answerable from one of your selected tables. Expand the specialist’s row on the **Run** card to confirm it called the query tool.
 

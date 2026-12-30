@@ -56,7 +56,7 @@ Save it as `chief-of-staff`, or keep the template title. A harness id is a lette
 
 On the canvas (`/harnesscanvas/:id`):
 
-1. The sample Harness Prime model is **xAI Grok**, model `grok-4.7`, with no credential. If you saved an OpenAI key first, the template already shows **ChatOpenAI** with your key instead (see [Connect a chat model](../how-to/harnesses.md#connect-a-chat-model-to-harness-prime)); go to step 3. Otherwise delete that node. Until you do, the first save stays a draft and **Publish** is refused.
+1. The sample Harness Prime model is **xAI Grok**, model `grok-4.7`, with no credential. If you saved an OpenAI key first, the template already shows **ChatOpenAI** with your key instead (see [Connect a chat model](./harnesses.md#connect-a-chat-model-to-harness-prime)); go to step 3. Otherwise delete that node. Until you do, the first save stays a draft and **Publish** is refused.
 2. Add **OpenAI** from Chat Models. Under **Model Name**, choose a model. Under **Connect Credential**, select the OpenAI credential. Connect the node to **Harness Prime**.
 3. Open the **Postgres (MCP)** card wired to **analyst**. Under **Data source → Database connection**, choose a saved read-only PostgreSQL reporting connection. To add one, select **Create New** and enter the reporting database's **Postgres URL**. The card shows **Read-only database**.
 4. Under **What it can see → Tables and views**, select at least one table or view. The template has no saved query action, so under **Tools it can use**, select **Run SQL queries (QUERY)**.

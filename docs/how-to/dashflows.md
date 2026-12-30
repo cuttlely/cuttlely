@@ -2,6 +2,8 @@
 
 Open **Data & Dashboards → Dashflows** in Classic or **Grasp → Dashflows** in New UI. Dashflows is on by default. Use a workspace role with dashboard design access to create a dashboard. Viewers can open dashboards shared with them.
 
+This guide uses the Cuttlely 2.7.3 interface. On 2.7.2, use the [Cuttlely 2.7.2 Dashflows guide](https://github.com/cuttlely/cuttlely/blob/v2.7.2/docs/how-to/dashflows.md).
+
 ## Getting started
 
 1. On the empty canvas, select **Use a spreadsheet or try sample data**.
@@ -23,6 +25,8 @@ Before you start, you need dashboard design and SQL author permissions, [pinned 
 The [PostgreSQL reference](../reference/dashflows.md#build-from-postgresql) covers private snapshots, other measures and preview limits.
 
 ## Reusable SQL datasets
+
+On 2.7.2, follow the [SQL dataset steps for 2.7.2](https://github.com/cuttlely/cuttlely/blob/v2.7.2/docs/how-to/dashflows.md#reusable-sql-datasets).
 
 With SQL author access, an approved team connection and pinned queries enabled, you can [test and save a SQL dataset](../reference/dashflows.md#reusable-sql-datasets) for reuse across cards. See [Advanced: edit SQL](../reference/dashflows.md#advanced-edit-sql) for the expression behind a visual measure.
 

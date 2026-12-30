@@ -4,10 +4,10 @@ Find feature guides for previous releases. See the [changelog](../CHANGELOG.md) 
 
 ## New in 2.7.2
 
--   [Connect BigQuery or Databricks](./how-to/query-lab.md#connect-snowflake-salesforce-bigquery-or-databricks) in Query Lab. Live BigQuery and Databricks checks are outstanding.
+-   [Connect BigQuery or Databricks](./reference/query-lab.md#connect-snowflake-salesforce-bigquery-or-databricks) in Query Lab. Live BigQuery and Databricks checks are outstanding.
 -   [Find Query Lab](./how-to/query-lab.md#configuring-query-lab) from the agent team list or a new harness, with clearer mapping, scope and save guidance. Query Lab stays optional and off unless enabled.
--   [Archive, restore or permanently delete an archived dashboard](./how-to/dashflows.md#archive-restore-and-permanently-delete-a-dashboard) in Studio or through the [CLI lifecycle commands](./how-to/developer-cli.md#archive-restore-and-delete-a-dashboard).
--   Open [Schedule in Settings on a saved harness canvas](./how-to/harnesses.md#run-it-on-a-schedule). A draft-only harness asks you to finish and publish first.
+-   [Archive, restore or permanently delete an archived dashboard](./reference/dashflows.md#archive-restore-and-permanently-delete-a-dashboard) in Studio or through the [CLI lifecycle commands](./how-to/developer-cli.md#archive-restore-and-delete-a-dashboard).
+-   Open [Schedule in Settings on a saved harness canvas](./reference/harnesses.md#run-it-on-a-schedule). A draft-only harness asks you to finish and publish first.
 -   Bulk [Test pinned queries](./how-to/pinned-queries.md#testing-all-pinned-queries-in-a-harness) can ask the saved Harness Prime model for missing sample dates, numbers and booleans before testing against PostgreSQL.
 
 ## New in 2.7.1
@@ -16,7 +16,7 @@ Find feature guides for previous releases. See the [changelog](../CHANGELOG.md) 
 
 ## New in 2.7.0
 
-[Find the missing $12 in three orders](./reference/query-lab.md#test-a-revenue-total). Define revenue once, compare a saved query with an expected result and follow a dashboard total back to its source. Learn how to [connect Snowflake or Salesforce](./how-to/query-lab.md#connect-snowflake-or-salesforce) and [review a contract in Git](./how-to/developer-cli.md#review-a-query-lab-contract-in-git).
+[Find the missing $12 in three orders](./reference/query-lab.md#test-a-revenue-total). Define revenue once, compare a saved query with an expected result and follow a dashboard total back to its source. Learn how to [connect Snowflake or Salesforce](./reference/query-lab.md#connect-snowflake-salesforce-bigquery-or-databricks) and [review a contract in Git](./how-to/developer-cli.md#review-a-query-lab-contract-in-git).
 
 ## New in 2.6.0
 
@@ -40,7 +40,7 @@ Published dashboards and public dashboard links open in [Reading view](./referen
 
 ## New in 2.5.3
 
-[Protect a public Dashflow link with a password](./how-to/dashflows.md#public-dashboard-links) and page through source tables 100 rows at a time.
+[Protect a public Dashflow link with a password](./reference/dashflows.md#public-dashboard-links) and page through source tables 100 rows at a time.
 
 ## New in 2.5.2
 
@@ -60,11 +60,11 @@ Build a Harness, Chatflow or Dashflow from JSON with the Cuttlely CLI. The [priv
 
 ## New in 2.3.1
 
-[Format amounts and dates](./how-to/dashflows.md#format-amounts-and-dates) on a Grasp card. Open **Behind the numbers** to check the full amount and inspect the original source value.
+[Format amounts and dates](./reference/dashflows.md#format-amounts-and-dates) on a Grasp card. Open **Behind the numbers** to check the full amount and inspect the original source value.
 
 ## New in 2.3.0
 
-[Start a sales review](./how-to/dashflows-tutorials.md#lead-a-renewal-review), inspect the evidence and [copy a meeting brief](./how-to/dashflows.md#prepare-for-a-meeting). Workspace owners can [choose a Grasp AI designer](./how-to/dashflows.md#choose-a-workspace-ai-designer).
+[Start a sales review](./how-to/dashflows-tutorials.md#lead-a-renewal-review), inspect the evidence and [copy a meeting brief](./reference/dashflows.md#prepare-for-a-meeting). Workspace owners can [choose a Grasp AI designer](./reference/dashflows.md#choose-a-workspace-ai-designer).
 
 ## New in 2.2.1
 
@@ -76,7 +76,7 @@ On the [Grasp canvas](./how-to/dashflows-tutorials.md#your-first-dashboard-on-th
 
 ## New in 2.1.5
 
-[Add a chart in your own words](./how-to/dashflows.md#add-a-chart-in-your-own-words) from **Add card** or **Edit with AI**. Check the calculation and add the preview to your open dashboard.
+[Add a chart in your own words](./reference/dashflows.md#add-a-chart-in-your-own-words) from **Add card** or **Edit with AI**. Check the calculation and add the preview to your open dashboard.
 
 ## New in 2.1.4
 
@@ -84,7 +84,7 @@ Use [Grasp Dashflows](./how-to/dashflows.md) to review upcoming renewals, analyz
 
 ## New in 2.1.3
 
-[Lead a renewal review](./how-to/dashflows-tutorials.md#lead-a-renewal-review) with a Chromata team or [start with your data](./how-to/dashflows.md#start-with-your-data) in a private file dashboard. Check a risk signal, inspect the records behind a total and compare regions. The file designer works without a model and offers optional prompt assistance.
+[Lead a renewal review](./how-to/dashflows-tutorials.md#lead-a-renewal-review) with a Chromata team or [start with your data](./reference/dashflows.md#start-with-your-data) in a private file dashboard. Check a risk signal, inspect the records behind a total and compare regions. The file designer works without a model and offers optional prompt assistance.
 
 ## New in 2.1.2
 
@@ -162,7 +162,7 @@ Use **Server Settings → Database → Upgrade storage** to move supported runti
 
 -   **Point health checks at liveness.** The image, Compose and Render probe `/api/v1/ping/live`; keep strict `/api/v1/ping` for readiness. [Health checks](./how-to/reverse-proxy.md#health-checks).
 -   **Recover the agent runtime in place.** Backoff, cooldown and in-place stack restart, with `503 RUNTIME_UNAVAILABLE` and `Retry-After` while it is down. [Agent runtime recovery](./how-to/server-settings.md#agent-runtime-recovery).
--   **Store Dash Flows on Postgres (preview).** Default-off `CUTTLELY_APP_DATABASE_STORES` switch. [Storage on Postgres](./how-to/dashflows.md#storage-on-postgres-preview).
+-   **Store Dash Flows on Postgres (preview).** Default-off `CUTTLELY_APP_DATABASE_STORES` switch. [Storage on Postgres](./reference/dashflows.md#storage-on-postgres-preview).
 
 ## New in 1.7.9
 
@@ -232,7 +232,7 @@ Use **Server Settings → Database → Upgrade storage** to move supported runti
 ## New in 1.6.0
 
 -   **Dashflows in 1.6.0** debuted as an opt-in beta for building dashboards from tested PostgreSQL queries, with weekly or on-demand draft refreshes. [Current Dashflows guide](./how-to/dashflows.md).
--   **Updated:** [Runtime warm-up](./how-to/harnesses.md#runtime-warm-up). Choose Off, Probe periodically (the default), or Timed full warmup, then save and restart.
+-   **Updated:** [Runtime warm-up](./reference/harnesses.md#runtime-warm-up). Choose Off, Probe periodically (the default), or Timed full warmup, then save and restart.
 -   **Updated:** [Version history](./how-to/versioning.md#keep-a-copy-in-github). Connect a GitHub Enterprise host, and use **Back** from an open version without returning to it again.
 -   **Updated:** [Share and embed](./how-to/share-and-embed.md). Public chat and embedded chat show the paperclip for File Upload, and public PDF downloads work in a signed-in browser session.
 -   **Updated:** [Context and tokens](./how-to/context-and-tokens.md). File-capable specialists receive complete recent answers within the documented limit for follow-up report exports.
@@ -240,7 +240,7 @@ Use **Server Settings → Database → Upgrade storage** to move supported runti
 ## New in 1.5.2
 
 -   **New:** [Sort answer tables](./how-to/answer-tables.md). Click a column header in a chat answer's table to sort it, in the app chat and the embedded widget.
--   **Updated:** [While a run works](./how-to/harnesses.md#while-a-run-works). A running harness card shows a live status line, a status per specialist and a timer, with optional playful lines you can turn off per chatflow.
+-   **Updated:** [While a run works](./reference/harnesses.md#while-a-run-works). A running harness card shows a live status line, a status per specialist and a timer, with optional playful lines you can turn off per chatflow.
 -   **Updated:** [Template variables insert values exactly](./how-to/canvas.md#template-variables-insert-values-exactly). Agentflow variables keep `$` characters as written.
 
 ## New in 1.5.1
@@ -250,8 +250,8 @@ Use **Server Settings → Database → Upgrade storage** to move supported runti
 ## New in 1.5.0
 
 -   **New:** [SCIM provisioning](./how-to/auth-sso.md#scim-provisioning). Okta or Entra ID creates, updates and deactivates Cuttlely users, and group mappings give them a team and a role, with a preview first.
--   **New:** [Tidy the layout](./how-to/harnesses.md#tidy-the-layout). **Tidy layout** on the harness canvas puts Harness Prime first and one row per specialist; **Undo** puts the cards back.
--   **New:** [Read web pages as source text](./how-to/harnesses.md#read-web-pages-as-source-text). The Web Browser card can return bounded excerpts of the real page and record the exact address it read.
+-   **New:** [Tidy the layout](./reference/harnesses.md#tidy-the-layout). **Tidy layout** on the harness canvas puts Harness Prime first and one row per specialist; **Undo** puts the cards back.
+-   **New:** [Read web pages as source text](./reference/harnesses.md#read-web-pages-as-source-text). The Web Browser card can return bounded excerpts of the real page and record the exact address it read.
 -   **New:** [Trusted outputs](./reference/trusted-outputs.md). The CSV contract's opt-in `escapeFormulas` setting, and `renderWhen` with `otherwisePath` for lookups that end unresolved.
 -   **Updated:** [Set up generic OIDC](./how-to/auth-sso.md#set-up-generic-oidc) and [Set up local login](./how-to/auth-sso.md#set-up-local-login). The sign-in methods added in 1.4.9, now on one page with SCIM and [WorkOS](./how-to/auth-sso.md#set-up-workos).
--   **Updated:** [Analyst mode](./how-to/analyst.md#recent-changes). The regrouped Postgres (MCP) panel, and the **Not connected.** note a harness shows when this server has no database for its analyst.
+-   **Updated:** [Analyst nodes](./reference/analyst.md#recent-changes). The regrouped Postgres (MCP) panel, and the **Not connected.** note a harness shows when this server has no database for its analyst.

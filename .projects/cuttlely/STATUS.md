@@ -2,7 +2,7 @@
 
 [PR #905](https://github.com/cuttlely/cuttlely/pull/905) addresses [#892](https://github.com/cuttlely/cuttlely/issues/892). [Start here](../../docs/how-to/README.md) leads to short task guides for Agent Teams, Analyst nodes, Query Lab and Dashflows. Detailed setup, behavior and limits are in the matching reference pages. [Release highlights](../../docs/release-highlights.md) carries the former how-to index's release history. Existing guide URLs and legacy anchors lead to links for the moved sections. Query Lab keeps its four walkthroughs.
 
-The task guides use the 2.7.3 interface. The stable launcher still installs 2.7.2. Start here links to the tagged 2.7.2 guides, and the enterprise evaluation lists the controls for both versions.
+The task guides use the 2.7.3 interface. The stable launcher still installs 2.7.2. Start here and each task guide link to the tagged 2.7.2 docs. The enterprise evaluation lists the controls for both versions.
 
 The Agent Teams guide explains that a runnable team's first save makes it Live. The template's sample-note walkthrough removes the unconfigured database card before testing the researcher. The Analyst guide uses a saved read-only PostgreSQL connection and selected tables for Native team chat.
 
