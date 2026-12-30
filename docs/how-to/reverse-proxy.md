@@ -4,7 +4,7 @@ Use this guide when a reverse proxy or cloud gateway sits in front of a self-hos
 
 ## Health checks
 
-Use **`GET /api/v1/ping/live`** for liveness and service restart decisions. Use **`GET /api/v1/ping`** separately for readiness and agent traffic. Both return HTTP 503 if the application database or storage coordinator is unavailable. Wait for readiness to return 200 before routing traffic after startup or recovery.
+Use **`GET /api/v1/ping/live`** for liveness and service restart decisions. Use **`GET /api/v1/ping`** separately for readiness and agent traffic. Both can return HTTP 503 if the application database is unavailable. If the PostgreSQL coordinator loses its connection, Cuttlely restarts automatically and both probes may fail to connect during the restart. Wait for readiness to return 200 before routing traffic after startup or recovery.
 
 Check the probe path and failure budget on your gateway after upgrading. The [deployment health-check examples](./docker.md#health-checks) show the image and Compose defaults.
 

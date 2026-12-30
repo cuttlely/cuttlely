@@ -230,7 +230,7 @@ const Etl = () => {
                         </MenuItem>
                     ))}
                 </Menu>
-                <WhichFlow pinned={pipelines !== null && pipelines.length === 0} />
+                <WhichFlow kind='etl' pinned={pipelines !== null && pipelines.length === 0} />
                 {error && <Alert severity='error'>{error}</Alert>}
                 {upcoming.length > 0 && (
                     <Paper variant='outlined' sx={{ p: 1.5, borderRadius: 2 }}>

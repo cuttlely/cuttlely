@@ -37,6 +37,18 @@ const relatedRoutes = {
 }
 
 export const home = { ...platform, slug: 'unite', path: '/workspace/home', title: 'Cuttlely' }
+export const areaSubtitles = {
+    unite: 'Home: recent work and quick starts',
+    studio: 'Build agent teams and flows',
+    chromata: 'Watch runs and run history',
+    anchor: 'Test answers and check evidence',
+    grasp: 'Dashboards, data and analyst results',
+    sqwd: 'Server health, logs and settings'
+}
+export const help = [
+    { title: 'Docs', url: 'https://cuttlely.com/docs/' },
+    { title: 'Tutorials', url: 'https://cuttlely.com/learn/' }
+]
 export const areas = towers.map((brand) => ({
     ...brand,
     title: brand.slug === 'sqwd' ? brand.name : brand.name[0] + brand.name.slice(1).toLowerCase(),

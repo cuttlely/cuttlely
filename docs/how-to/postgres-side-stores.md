@@ -49,9 +49,11 @@ An existing separate server-settings database still needs its original `CUTTLELY
 
 ### Coordinator connection health
 
-The storage coordinator holds one PostgreSQL session for its membership lock. It sends a lightweight SQL heartbeat on that same reserved connection every five minutes, skipping while a storage query uses the connection. Storage queries arriving during a heartbeat wait for it to finish. Each heartbeat has a ten-second limit; a timed-out heartbeat discards its session so queries cannot accumulate behind it. Storage copying on other connections can continue while the reserved session is kept active.
+The storage coordinator holds its membership lock on a dedicated PostgreSQL connection. It checks idle connections every five minutes. A heartbeat or an ordinary coordinator query that goes unanswered for ten seconds triggers recovery. During storage changes, long statements can continue while PostgreSQL reports that the backend is still running them.
 
-Losing the coordinator session still blocks ordinary API traffic and makes health probes fail, even when other pooled database connections work. Cuttlely does not reconnect automatically; restore database connectivity and restart Cuttlely to reacquire its lock and verify storage state. Failure logs include only a sanitized driver error code, connection age, time since the last successful coordinator query and the backend PID when available. They exclude connection strings, credentials, query parameters and driver error details.
+If the coordinator loses its connection, Cuttlely stops the affected process and its children immediately. Cuttlely restarts itself when PostgreSQL is reachable, reacquires the lock and checks the saved storage state. Interrupted work is handled as after any crash and restart. Check readiness and review any interrupted storage operation in **Server Settings** before resuming work.
+
+The web and queue launchers and direct server and queue worker starts wait two seconds before checking PostgreSQL. The delay doubles up to one minute. If PostgreSQL refuses sign-in or the database is missing, correct the host configuration and restart. If another instance is upgrading storage, Cuttlely retries up to ten times. The loss log includes only the driver code, connection age, time since the last successful coordinator query and backend PID when available.
 
 ## Move an existing SQLite application before its host is replaced
 

@@ -7,6 +7,7 @@ import { useTheme, styled } from '@mui/material/styles'
 import { Box, Typography, Tooltip } from '@mui/material'
 import { tooltipClasses } from '@mui/material/Tooltip'
 import { DENSE_ROW_PADDING } from '@/utils/canvasLook'
+import { displayAnchorLabel, displayType } from '@/utils/nodeDisplayNames'
 import { flowContext } from '@/store/context/ReactFlowContext'
 import { isValidConnection } from '@/utils/genericHelper'
 import { Dropdown } from '@/ui-component/dropdown/Dropdown'
@@ -71,7 +72,7 @@ const NodeOutputHandler = ({ outputAnchor, data, disabled = false, dense = false
         <div ref={ref}>
             {outputAnchor.type !== 'options' && !outputAnchor.options && (
                 <>
-                    <CustomWidthTooltip placement='right' title={outputAnchor.type}>
+                    <CustomWidthTooltip placement='right' title={displayType(outputAnchor.type)}>
                         <Handle
                             type='source'
                             position={Position.Right}
@@ -87,7 +88,7 @@ const NodeOutputHandler = ({ outputAnchor, data, disabled = false, dense = false
                         />
                     </CustomWidthTooltip>
                     <Box sx={{ p: dense ? DENSE_ROW_PADDING : 2, textAlign: 'end' }}>
-                        <Typography>{outputAnchor.label}</Typography>
+                        <Typography>{displayAnchorLabel(outputAnchor.label)}</Typography>
                     </Box>
                 </>
             )}
@@ -99,7 +100,7 @@ const NodeOutputHandler = ({ outputAnchor, data, disabled = false, dense = false
                         {getAnchorOptions(outputAnchor.options).map((option, index) => {
                             return (
                                 <div key={option.id} style={{ display: 'flex', flexDirection: 'row' }}>
-                                    <CustomWidthTooltip placement='right' title={option.type}>
+                                    <CustomWidthTooltip placement='right' title={displayType(option.type)}>
                                         <Handle
                                             type='source'
                                             position={Position.Right}
@@ -128,10 +129,10 @@ const NodeOutputHandler = ({ outputAnchor, data, disabled = false, dense = false
                     <div style={{ display: 'flex', flexDirection: 'row' }}>
                         <CustomWidthTooltip
                             placement='right'
-                            title={
+                            title={displayType(
                                 outputAnchor.options.find((opt) => opt.name === data.outputs?.[outputAnchor.name])?.type ??
-                                outputAnchor.type
-                            }
+                                    outputAnchor.type
+                            )}
                         >
                             <Handle
                                 type='source'
@@ -155,10 +156,10 @@ const NodeOutputHandler = ({ outputAnchor, data, disabled = false, dense = false
                     <div style={{ display: 'flex', flexDirection: 'row' }}>
                         <CustomWidthTooltip
                             placement='right'
-                            title={
+                            title={displayType(
                                 outputAnchor.options.find((opt) => opt.name === data.outputs?.[outputAnchor.name])?.type ??
-                                outputAnchor.type
-                            }
+                                    outputAnchor.type
+                            )}
                         >
                             <Handle
                                 type='source'
@@ -188,10 +189,10 @@ const NodeOutputHandler = ({ outputAnchor, data, disabled = false, dense = false
                     <>
                         <CustomWidthTooltip
                             placement='right'
-                            title={
+                            title={displayType(
                                 outputAnchor.options.find((opt) => opt.name === data.outputs?.[outputAnchor.name])?.type ??
-                                outputAnchor.type
-                            }
+                                    outputAnchor.type
+                            )}
                         >
                             <Handle
                                 type='source'

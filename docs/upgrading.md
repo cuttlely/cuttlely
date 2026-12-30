@@ -96,7 +96,7 @@ This patch requires no database migration or new grants. On a harness dashboard,
 
 ## Upgrading to 2.1.4
 
-Review the table selection when adding a Postgres (MCP) node to a harness. **Allow team SQL datasets in Dashflows** starts on for newly placed nodes. At publication, team SQL authors can use the approved selection with a readable saved credential. Turn the switch off before publishing if the connection is only for the harness. Upgrading alone grants no additional access on existing nodes.
+Review the table selection when adding a Postgres (MCP) node to a harness. **Allow team SQL datasets in Dashflows** now starts off for new harness cards in Studio and `project init --catalog`. The switch stays disabled until a saved database connection and at least one selected table or view exist, with **Block all tables** off. Turn it on explicitly before publishing to let team SQL authors use the approved selection. Existing saved settings stay unchanged; a saved on setting can still be turned off while setup is incomplete. Upgrading alone grants no additional access on existing nodes.
 
 ## Upgrading to 2.1.0
 
@@ -108,7 +108,7 @@ Before upgrading, confirm that the 2.0.2 image is published and available. Relea
 
 The PostgreSQL **Tables and views** picker now recognizes equivalent quoted spellings without duplicate selections or false missing warnings. Existing saved selections remain restricted, including names that discovery cannot find. Quoted case differences still identify distinct tables; no selection reset or permission change is needed. [Table selection](./how-to/analyst.md#tick-tables-and-views).
 
-PostgreSQL storage coordinators now send a bounded SQL heartbeat on their reserved connection every five minutes. A lost connection still blocks ordinary API traffic and fails health probes until Cuttlely restarts; this change does not reconnect automatically. Host logs include only the driver code, connection age, time since the last successful coordinator query and backend PID when available. [Coordinator health](./how-to/postgres-side-stores.md).
+Version 2.0.2 added a bounded SQL heartbeat every five minutes on the PostgreSQL storage coordinator’s reserved connection. Host logs include only the driver code, connection age, time since the last successful coordinator query and backend PID when available. See [coordinator connection health](./how-to/postgres-side-stores.md#coordinator-connection-health) for current restart behavior.
 
 Application and queue-worker images now include node manifests generated from the final installed packages. Node descriptors remain lazy across starts and restarts, including read-only and arbitrary-UID deployments. The application tree stays root-owned. No data migration or permission change is needed for this correction. Extra mounted node packs still need their own prebuilt manifest or a writable package directory. [Node-pack caching](./how-to/node-packs.md).
 
@@ -141,7 +141,7 @@ Check **Return Source Documents** on imported Retriever Tool cards. Earlier vers
 
 Verify an off-host backup of the application database, runtime data and original installation key before replacing a container or changing storage. To move supported data to PostgreSQL, keep the original disk available and open **Server Settings → Database → Upgrade storage**. **Stop all jobs** cancels active work, clears abandoned waits and pauses new jobs through cutover. The panel shows what is still stopping and the current upgrade or restore step.
 
-If the API reports `coordinator_connection_lost`, both readiness and liveness return HTTP 503. Restore PostgreSQL connectivity and let the host restart Cuttlely so it can reacquire the storage lock and check the durable state. Verify readiness before resuming work or retiring the original disk. Follow the [storage upgrade and rollback guide](./how-to/postgres-side-stores.md).
+Version 1.8.0 reported `coordinator_connection_lost` through the API and health probes. With [automatic coordinator recovery](./how-to/postgres-side-stores.md#coordinator-connection-health), Cuttlely restarts when PostgreSQL is reachable and both probes may fail to connect during the restart. Verify readiness before resuming work or retiring the original disk. Follow the [storage upgrade and rollback guide](./how-to/postgres-side-stores.md).
 
 ## Upgrading to 1.7.17
 

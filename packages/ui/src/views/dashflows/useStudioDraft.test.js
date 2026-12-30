@@ -68,3 +68,17 @@ it('adopts server-resolved defaults without losing edits made while that save wa
     expect(result.current.dirty).toBe(true)
     expect(result.current.history.past).toHaveLength(1)
 })
+
+it('two changes in one tick each get their own undo step', () => {
+    const { result } = renderHook(() => useStudioDraft({ client: {}, initial, definition, sources: [] }))
+    const a = { ...definition, title: 'First edit' }
+    const b = { ...definition, title: 'Second edit' }
+    act(() => {
+        result.current.change(a)
+        result.current.change(b)
+    })
+    act(() => result.current.move(true))
+    expect(result.current.draft).toEqual(a)
+    act(() => result.current.move(true))
+    expect(result.current.draft).toEqual(definition)
+})

@@ -97,7 +97,11 @@ export function readSettingsFile(dir: string, key: string | null, file = SETTING
             result.problems.push(`The settings file could not be opened (${(error as NodeJS.ErrnoException).code}).`)
         return result
     }
-    result.exists = true
+    return parseSettingsText(raw, key)
+}
+
+export function parseSettingsText(raw: string, key: string | null): ReadResult {
+    const result: ReadResult = { exists: true, values: {}, unreadable: [], problems: [] }
     let parsed: SettingsFile
     try {
         parsed = JSON.parse(raw) as SettingsFile

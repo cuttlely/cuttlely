@@ -12,7 +12,7 @@ import ErrorBoundary from '@/ErrorBoundary'
 import ViewHeader from '@/layout/MainLayout/ViewHeader'
 import FromDevBanner from '@/ui-component/flow/FromDevBanner'
 import { cardGridColumns, gridSpacing } from '@/store/constant'
-import { StyledPermissionButton } from '@/ui-component/button/RBACButtons'
+import { PermissionButton, StyledPermissionButton } from '@/ui-component/button/RBACButtons'
 import WhichFlow from '@/ui-component/flow/WhichFlow'
 import ItemCard from '@/ui-component/cards/ItemCard'
 import MainCard from '@/ui-component/cards/MainCard'
@@ -32,7 +32,7 @@ import { LEGACY_AGENTFLOW_TYPE, NEW_AGENTFLOW_PATH } from '@/utils/legacyAgentfl
 import { useError } from '@/store/context/ErrorContext'
 
 // icons
-import { IconAlertTriangle, IconLayoutGrid, IconList, IconPlus, IconX } from '@tabler/icons-react'
+import { IconAlertTriangle, IconLayoutGrid, IconList, IconPlus, IconTemplate, IconX } from '@tabler/icons-react'
 
 // ==============================|| AGENTS ||============================== //
 
@@ -288,6 +288,27 @@ const Agentflows = () => {
                             </ToggleButton>
                         </ToggleButtonGroup>
                         {agentflowVersion === 'v2' && (
+                            <PermissionButton
+                                permissionId={'templates:marketplace,templates:custom'}
+                                variant='outlined'
+                                onClick={() => navigate('/marketplaces?type=AgentflowV2')}
+                                startIcon={<IconTemplate size={18} />}
+                                sx={{
+                                    borderRadius: 2,
+                                    height: 40,
+                                    px: 2,
+                                    flexShrink: 0,
+                                    whiteSpace: 'nowrap',
+                                    textTransform: 'none',
+                                    fontWeight: 600,
+                                    boxShadow: 'none',
+                                    '&:hover': { boxShadow: 'none' }
+                                }}
+                            >
+                                Start from a template
+                            </PermissionButton>
+                        )}
+                        {agentflowVersion === 'v2' && (
                             <StyledPermissionButton
                                 permissionId={'agentflows:create'}
                                 variant='contained'
@@ -310,7 +331,7 @@ const Agentflows = () => {
                         )}
                     </ViewHeader>
                     <FromDevBanner types={['AGENTFLOW', 'MULTIAGENT']} />
-                    <WhichFlow pinned={!isLoading && total === 0} />
+                    <WhichFlow kind='agentflow' pinned={!isLoading && total === 0} />
 
                     {/* Notice for legacy (V1) agentflows */}
                     {agentflowVersion === 'v1' && showDeprecationNotice && (

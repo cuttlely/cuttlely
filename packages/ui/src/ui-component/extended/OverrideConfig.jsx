@@ -1,4 +1,5 @@
 import PropTypes from 'prop-types'
+import { displayParam } from '@/utils/postgresPanel'
 import { useEffect, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import {
@@ -50,7 +51,9 @@ const OverrideConfigTable = ({ columns, onToggle, rows, sx }) => {
     }
 
     const renderCellContent = (key, row) => {
-        if (key === 'enabled') {
+        if (key === 'label' && row.name === 'analystDenyAll') {
+            return displayParam({ name: row.name, label: row.label }).label
+        } else if (key === 'enabled') {
             return <SwitchInput onChange={(enabled) => handleChange(enabled, row)} value={row.enabled} />
         } else if (key === 'type' && row.schema) {
             let schemaContent

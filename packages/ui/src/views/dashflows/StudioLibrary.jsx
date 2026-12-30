@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import PropTypes from 'prop-types'
 import { IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand, IconSearch, IconStar, IconStarFilled } from '@tabler/icons-react'
-import { chartLabels } from './GuidedCard'
-import { views } from './business'
+import { views, chartLabels } from './business'
 import QueryPalette from './QueryPalette'
 const groups = {
     Charts: [
@@ -111,7 +110,7 @@ function thumbnail(kind, view) {
         </svg>
     )
 }
-export default function StudioLibrary({ onAdd, storageKey, disabled, queryPalette, rail }) {
+export default function StudioLibrary({ onAdd, storageKey, disabled, queryPalette, rail, needsData, onChooseData, onStartFile }) {
     const [query, search] = useState('')
     const [stars, setStars] = useState(() => {
         try {
@@ -156,58 +155,75 @@ export default function StudioLibrary({ onAdd, storageKey, disabled, queryPalett
                 </div>
             )}
             {queryPalette && <QueryPalette {...queryPalette} />}
-            <label>
-                <IconSearch size={16} />
-                <input
-                    aria-label='Find a component'
-                    placeholder='Search components'
-                    value={query}
-                    onChange={(e) => search(e.target.value)}
-                />
-            </label>
-            {!all.some(matches) && (
-                <div role='status'>
-                    <p>No matching components. Try “bar”, “line” or “table”.</p>
-                    <button onClick={() => search('')}>Clear search</button>
-                </div>
-            )}
-            {Object.entries({ Favorites: all.filter((i) => stars.includes(key(i))), ...groups }).map(([group, items]) => {
-                const shown = items.filter(matches)
-                return shown.length ? (
-                    <section key={group}>
-                        <h3>{group}</h3>
-                        <div>
-                            {shown.map((item) => {
-                                const id = key(item)
-                                return (
-                                    <div key={id}>
-                                        <button
-                                            draggable={!disabled}
-                                            disabled={disabled}
-                                            title={item.hint || 'Click or drag onto the canvas'}
-                                            onDragStart={(e) => {
-                                                e.dataTransfer.setData('application/x-grasp', id)
-                                                e.dataTransfer.effectAllowed = 'copy'
-                                            }}
-                                            onClick={() => onAdd(item)}
-                                        >
-                                            {thumbnail(item.kind || item.block, item.view)}
-                                            {item.label}
-                                        </button>
-                                        <button
-                                            aria-label={'Favorite ' + item.label}
-                                            aria-pressed={stars.includes(id)}
-                                            onClick={() => star(id)}
-                                        >
-                                            {stars.includes(id) ? <IconStarFilled size={13} /> : <IconStar size={13} />}
-                                        </button>
-                                    </div>
-                                )
-                            })}
+            {needsData ? (
+                <section className='vs-step' aria-label='Step 1: choose data'>
+                    <h3>Step 1 · Choose your data</h3>
+                    <p>Pick a data source, or start with a spreadsheet or our sample sales data. Charts appear here once data is chosen.</p>
+                    <button disabled={disabled} onClick={onChooseData}>
+                        Choose a data source
+                    </button>
+                    {onStartFile && (
+                        <button disabled={disabled} onClick={onStartFile}>
+                            Use a spreadsheet or sample data
+                        </button>
+                    )}
+                </section>
+            ) : (
+                <>
+                    <label>
+                        <IconSearch size={16} />
+                        <input
+                            aria-label='Find a component'
+                            placeholder='Search components'
+                            value={query}
+                            onChange={(e) => search(e.target.value)}
+                        />
+                    </label>
+                    {!all.some(matches) && (
+                        <div role='status'>
+                            <p>No matching components. Try “bar”, “line” or “table”.</p>
+                            <button onClick={() => search('')}>Clear search</button>
                         </div>
-                    </section>
-                ) : null
-            })}
+                    )}
+                    {Object.entries({ Favorites: all.filter((i) => stars.includes(key(i))), ...groups }).map(([group, items]) => {
+                        const shown = items.filter(matches)
+                        return shown.length ? (
+                            <section key={group}>
+                                <h3>{group}</h3>
+                                <div>
+                                    {shown.map((item) => {
+                                        const id = key(item)
+                                        return (
+                                            <div key={id}>
+                                                <button
+                                                    draggable={!disabled}
+                                                    disabled={disabled}
+                                                    title={item.hint || 'Click or drag onto the canvas'}
+                                                    onDragStart={(e) => {
+                                                        e.dataTransfer.setData('application/x-grasp', id)
+                                                        e.dataTransfer.effectAllowed = 'copy'
+                                                    }}
+                                                    onClick={() => onAdd(item)}
+                                                >
+                                                    {thumbnail(item.kind || item.block, item.view)}
+                                                    {item.label}
+                                                </button>
+                                                <button
+                                                    aria-label={'Favorite ' + item.label}
+                                                    aria-pressed={stars.includes(id)}
+                                                    onClick={() => star(id)}
+                                                >
+                                                    {stars.includes(id) ? <IconStarFilled size={13} /> : <IconStar size={13} />}
+                                                </button>
+                                            </div>
+                                        )
+                                    })}
+                                </div>
+                            </section>
+                        ) : null
+                    })}
+                </>
+            )}
         </aside>
     )
 }
@@ -216,5 +232,8 @@ StudioLibrary.propTypes = {
     storageKey: PropTypes.string,
     disabled: PropTypes.bool,
     queryPalette: PropTypes.object,
-    rail: PropTypes.object
+    rail: PropTypes.object,
+    needsData: PropTypes.bool,
+    onChooseData: PropTypes.func,
+    onStartFile: PropTypes.func
 }

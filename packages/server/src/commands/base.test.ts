@@ -4,6 +4,7 @@ jest.mock('../utils/logger', () => ({
     default: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() }
 }))
 
+import { exitAfterCoordinatorLoss } from '../settings/coordinatorRecovery'
 import { BaseCommand } from './base'
 
 /** The SIGTERM/SIGINT handler with a stopProcess that drains for as long as the test wants. */
@@ -21,6 +22,21 @@ function command() {
 describe('stop signals', () => {
     beforeEach(() => jest.useFakeTimers())
     afterEach(() => jest.useRealTimers())
+
+    it('a stop in progress wins over coordinator replacement', () => {
+        const { onTerminate, finishDrain } = command()
+        const exit = jest.spyOn(process, 'exit').mockImplementation((code) => {
+            throw new Error('exit ' + code)
+        })
+        try {
+            expect(exitAfterCoordinatorLoss).toThrow('exit 77')
+            void onTerminate()
+            expect(exitAfterCoordinatorLoss).toThrow('exit 0')
+        } finally {
+            finishDrain()
+            exit.mockRestore()
+        }
+    })
 
     it('drains on the first signal and stops at once on the second', async () => {
         const { self, onTerminate, finishDrain } = command()

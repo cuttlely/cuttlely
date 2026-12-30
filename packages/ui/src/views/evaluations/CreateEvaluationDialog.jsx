@@ -35,7 +35,7 @@ import { TooltipWithParser } from '@/ui-component/tooltip/TooltipWithParser'
 import { MultiDropdown } from '@/ui-component/dropdown/MultiDropdown'
 
 // Icons
-import { IconArrowLeft, IconAlertTriangle, IconTestPipe2 } from '@tabler/icons-react'
+import { IconArrowLeft, IconAlertTriangle, IconTestPipe2, IconX } from '@tabler/icons-react'
 
 // API
 import chatflowsApi from '@/api/chatflows'
@@ -380,10 +380,15 @@ const CreateEvaluationDialog = ({ show, dialogProps, onCancel, onConfirm }) => {
             aria-describedby='alert-dialog-description'
         >
             <DialogTitle sx={{ fontSize: '1rem' }} id='alert-dialog-title'>
-                <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center' }}>
-                    <IconTestPipe2 style={{ marginRight: '10px' }} />
-                    {'Start New Evaluation'}
-                </div>
+                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                        <IconTestPipe2 style={{ marginRight: '10px' }} />
+                        {'Start New Evaluation'}
+                    </Box>
+                    <IconButton aria-label='Close' title='Close' size='small' onClick={onCancel}>
+                        <IconX />
+                    </IconButton>
+                </Box>
             </DialogTitle>
             <DialogContent>
                 <Stack direction='column' spacing={2}>
@@ -638,6 +643,9 @@ const CreateEvaluationDialog = ({ show, dialogProps, onCancel, onConfirm }) => {
                 </Stack>
             </DialogContent>
             <DialogActions style={{ justifyContent: 'space-between', marginBottom: 10 }}>
+                <Button sx={{ ml: 2 }} onClick={onCancel}>
+                    Cancel
+                </Button>
                 {activeStep > 0 && (
                     <IconButton sx={{ ml: 2 }} color='secondary' title='Previous Step' onClick={() => goPrev(activeStep)}>
                         <IconArrowLeft />

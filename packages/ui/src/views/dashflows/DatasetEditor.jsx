@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useSelector } from 'react-redux'
+import { Link as RouterLink } from 'react-router-dom'
 import PropTypes from 'prop-types'
-import { Alert, Button, MenuItem, TextField } from '@mui/material'
+import { Alert, AlertTitle, Box, Button, Link, MenuItem, TextField } from '@mui/material'
 import client from '@/api/client'
 import { useConfig } from '@/store/context/ConfigContext'
 import SqlConnectionHelp from './SqlConnectionHelp'
@@ -13,8 +14,37 @@ import './dashflows.css'
 
 const empty = { title: '', sql: '', paramsText: '[]', sampleText: '{}', metadataText: '{}', nodeId: '' }
 const message = sourceHelp
+const pageSx = { display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 960, color: 'text.primary' }
+const lockedHint = 'Turned off on this server. See the note above.'
+const isPinnedOff = (error) => error.response?.status === 404 && error.response?.data?.message === 'Pinned queries are off on this server.'
 
-function DatasetForm({ harness }) {
+function BackToDashflows() {
+    return (
+        <Button component={RouterLink} to='/dashflows' data-testid='df-sql-back' sx={{ alignSelf: 'flex-start' }}>
+            Back to Dashflows
+        </Button>
+    )
+}
+
+function PinnedOffNotice() {
+    return (
+        <Alert severity='warning' data-testid='df-sql-pinned-off'>
+            <AlertTitle>SQL datasets are turned off on this server</AlertTitle>
+            <p>
+                Previewing and saving a SQL dataset uses the saved-query feature (&quot;pinned queries&quot;), which is off. Until it is on
+                you can open a saved version below to read it, but you cannot load columns, preview or save.
+            </p>
+            <p>
+                To turn it on, a server owner opens Server Settings, switches on Pinned queries, and restarts Cuttlely. On a self-hosted
+                install the same switch is the environment variable CUTTLELY_PINNED_QUERIES set to 1 or true.
+            </p>
+            <p>Not a server owner? Ask the person who runs this server.</p>
+        </Alert>
+    )
+}
+
+function DatasetForm({ harness, pinnedOn, onPinnedOff }) {
+    const locked = !pinnedOn
     const path = '/dashflows/datasets/' + encodeURIComponent(harness)
     const [attempt, recheck] = useState(0)
     const [catalog, setCatalog] = useState(null)
@@ -73,6 +103,7 @@ function DatasetForm({ harness }) {
         setError('')
     }
     const describe = async (relation) => {
+        if (locked) return
         setBusy('Loading columns for ' + relation)
         setError('')
         setSchema(null)
@@ -80,12 +111,14 @@ function DatasetForm({ harness }) {
             const { data } = await client.get(path + '/schema', { params: { nodeId: form.nodeId, relation }, timeout: 120000 })
             setSchema(data)
         } catch (e) {
-            setError(message(e))
+            if (isPinnedOff(e)) onPinnedOff()
+            else setError(message(e))
         } finally {
             setBusy('')
         }
     }
     const run = async (save) => {
+        if (locked) return
         setBusy(save ? 'Testing and saving a team dataset' : 'Checking the query and loading a preview')
         setError('')
         try {
@@ -113,7 +146,8 @@ function DatasetForm({ harness }) {
             }
             setResult({ ...data, saved: save })
         } catch (e) {
-            setError(message(e, save))
+            if (isPinnedOff(e)) onPinnedOff()
+            else setError(message(e, save))
             setResult(null)
         } finally {
             setBusy('')
@@ -132,51 +166,75 @@ function DatasetForm({ harness }) {
             {!catalog && !error && <AiProposalProgress label='Checking approved connections' />}
             {catalog && (
                 <>
-                    <TextField
-                        select
-                        label='Dataset version'
-                        disabled={!!busy}
-                        value={form.datasetId ? form.datasetId + ':' + form.baseVersion : ''}
-                        onChange={(e) => choose(catalog.versions.find((v) => versionKey(v) === e.target.value))}
-                    >
-                        <MenuItem value=''>New dataset</MenuItem>
-                        {catalog.versions.map((v) => (
-                            <MenuItem key={versionKey(v)} value={versionKey(v)}>
-                                {v.title} · v{v.version}
-                            </MenuItem>
-                        ))}
-                    </TextField>
-                    {!catalog.connections.length ? (
+                    {catalog.versions.length > 0 && (
+                        <TextField
+                            id='df-sql-version'
+                            select
+                            label='Dataset version'
+                            disabled={!!busy}
+                            helperText={locked ? 'Pick a saved version to read its SQL and settings.' : undefined}
+                            value={form.datasetId ? form.datasetId + ':' + form.baseVersion : ''}
+                            onChange={(e) => choose(catalog.versions.find((v) => versionKey(v) === e.target.value))}
+                        >
+                            <MenuItem value=''>New dataset</MenuItem>
+                            {catalog.versions.map((v) => (
+                                <MenuItem key={versionKey(v)} value={versionKey(v)}>
+                                    {v.title} · v{v.version}
+                                </MenuItem>
+                            ))}
+                        </TextField>
+                    )}
+                    {!catalog.connections.length && (
                         <>
+                            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+                                <Button component={RouterLink} to={'/harnesses/' + encodeURIComponent(harness)} variant='contained'>
+                                    Open {harness} to connect a database
+                                </Button>
+                                <Button onClick={() => recheck((n) => n + 1)}>Check connections again</Button>
+                            </Box>
                             <SqlConnectionHelp harness={harness} />
-                            <Button onClick={() => recheck((n) => n + 1)}>Check connections again</Button>
                         </>
-                    ) : (
+                    )}
+                    {(catalog.connections.length > 0 || (locked && form.datasetId)) && (
                         <>
+                            {!locked && !catalog.versions.length && (
+                                <Alert severity='info' data-testid='df-sql-empty-versions'>
+                                    No saved datasets for this team yet. Name it, write a query, select Preview SQL, then Test and save
+                                    version.
+                                </Alert>
+                            )}
                             <TextField
-                                disabled={!!busy}
+                                id='df-sql-dataset-title'
+                                disabled={!locked && !!busy}
+                                InputProps={{ readOnly: locked }}
                                 label='Dataset title'
                                 value={form.title}
-                                onChange={(e) => change({ title: e.target.value })}
+                                onChange={locked ? undefined : (e) => change({ title: e.target.value })}
                             />
-                            <TextField
-                                disabled={!!busy || !!form.datasetId}
-                                select
-                                label='Approved connection'
-                                helperText={
-                                    connection
-                                        ? connection.relations.length + ' approved tables and views.'
-                                        : 'Choose the connection for this dataset.'
-                                }
-                                value={form.nodeId}
-                                onChange={(e) => change({ nodeId: e.target.value })}
-                            >
-                                {catalog.connections.map((c) => (
-                                    <MenuItem key={c.nodeId} value={c.nodeId}>
-                                        {connectionName(c)} · {c.nodeId}
-                                    </MenuItem>
-                                ))}
-                            </TextField>
+                            {catalog.connections.length > 0 && (
+                                <TextField
+                                    id='df-sql-connection'
+                                    disabled={locked || !!busy || !!form.datasetId}
+                                    title={locked ? lockedHint : undefined}
+                                    select
+                                    label='Approved connection'
+                                    helperText={
+                                        connection
+                                            ? connection.relations.length + ' approved tables and views.'
+                                            : 'Choose the connection for this dataset.'
+                                    }
+                                    value={form.nodeId}
+                                    onChange={(e) => change({ nodeId: e.target.value })}
+                                >
+                                    {catalog.connections.map((c) => (
+                                        <MenuItem key={c.nodeId} value={c.nodeId}>
+                                            {connectionName(c)}
+                                            {catalog.connections.filter((other) => connectionName(other) === connectionName(c)).length >
+                                                1 && ' · ' + c.nodeId}
+                                        </MenuItem>
+                                    ))}
+                                </TextField>
+                            )}
                             {connection && (
                                 <details>
                                     <summary>Approved tables and views</summary>
@@ -190,7 +248,11 @@ function DatasetForm({ harness }) {
                                         {!visible.length && <li>No matching tables. Clear the search to see all approved tables.</li>}
                                         {visible.map((r) => (
                                             <li key={r}>
-                                                <Button disabled={!!busy} onClick={() => describe(r)}>
+                                                <Button
+                                                    disabled={locked || !!busy}
+                                                    title={locked ? lockedHint : undefined}
+                                                    onClick={() => describe(r)}
+                                                >
                                                     {r}
                                                 </Button>
                                             </li>
@@ -210,37 +272,45 @@ function DatasetForm({ harness }) {
                                 </details>
                             )}
                             <TextField
-                                disabled={!!busy}
+                                id='df-sql-query'
+                                disabled={!locked && !!busy}
+                                InputProps={{ readOnly: locked }}
                                 label='Read-only SQL'
                                 multiline
                                 minRows={5}
                                 value={form.sql}
-                                onChange={(e) => change({ sql: e.target.value })}
+                                onChange={locked ? undefined : (e) => change({ sql: e.target.value })}
                                 helperText='Write a SELECT with a literal LIMIT. Use :name for a typed parameter.'
                             />
                             <details key={form.datasetId || 'new'} open={!!form.datasetId}>
                                 <summary>Optional inputs · parameters, sample values and metadata</summary>
                                 <TextField
-                                    disabled={!!busy}
+                                    id='df-sql-params'
+                                    disabled={!locked && !!busy}
+                                    InputProps={{ readOnly: locked }}
                                     label='Typed parameters (JSON)'
                                     multiline
                                     value={form.paramsText}
-                                    onChange={(e) => change({ paramsText: e.target.value })}
+                                    onChange={locked ? undefined : (e) => change({ paramsText: e.target.value })}
                                 />
                                 <TextField
-                                    disabled={!!busy}
+                                    id='df-sql-sample-values'
+                                    disabled={!locked && !!busy}
+                                    InputProps={{ readOnly: locked }}
                                     label='Preview values (JSON)'
                                     multiline
                                     value={form.sampleText}
-                                    onChange={(e) => change({ sampleText: e.target.value })}
+                                    onChange={locked ? undefined : (e) => change({ sampleText: e.target.value })}
                                 />
                                 <TextField
-                                    disabled={!!busy}
+                                    id='df-sql-metadata'
+                                    disabled={!locked && !!busy}
+                                    InputProps={{ readOnly: locked }}
                                     label='Dataset metadata (JSON)'
                                     helperText='Optional grain, key column names, and measures. Each measure has a field and a unit of currency, percent, count, or number.'
                                     multiline
                                     value={form.metadataText}
-                                    onChange={(e) => change({ metadataText: e.target.value })}
+                                    onChange={locked ? undefined : (e) => change({ metadataText: e.target.value })}
                                 />
                             </details>
                             {busy && !busy.startsWith('Loading') && (
@@ -251,12 +321,17 @@ function DatasetForm({ harness }) {
                             )}
                             <div>
                                 <Button
-                                    disabled={!!busy || !form.nodeId || !form.title.trim() || !form.sql.trim()}
+                                    disabled={locked || !!busy || !form.nodeId || !form.title.trim() || !form.sql.trim()}
+                                    title={locked ? lockedHint : undefined}
                                     onClick={() => run(false)}
                                 >
                                     Preview SQL
                                 </Button>
-                                <Button disabled={!!busy || !result || result.saved} onClick={() => run(true)}>
+                                <Button
+                                    disabled={locked || !!busy || !result || result.saved}
+                                    title={locked ? lockedHint : undefined}
+                                    onClick={() => run(true)}
+                                >
                                     Test and save version
                                 </Button>
                             </div>
@@ -281,12 +356,15 @@ function DatasetForm({ harness }) {
         </section>
     )
 }
-DatasetForm.propTypes = { harness: PropTypes.string.isRequired }
+DatasetForm.propTypes = { harness: PropTypes.string.isRequired, pinnedOn: PropTypes.bool, onPinnedOff: PropTypes.func.isRequired }
 
-function WorkspaceDatasets() {
+function WorkspaceDatasets({ pinnedOn }) {
     const [names, setNames] = useState([])
     const [name, setName] = useState('')
     const [error, setError] = useState('')
+    const [loaded, setLoaded] = useState(false)
+    const [pinnedOffSeen, setPinnedOffSeen] = useState(false)
+    const locked = !pinnedOn || pinnedOffSeen
     useEffect(() => {
         let active = true
         client
@@ -296,37 +374,101 @@ function WorkspaceDatasets() {
                     setNames(data)
                     const wanted = new URLSearchParams(window.location.search).get('harness')
                     setName(data.includes(wanted) ? wanted : data[0] || '')
+                    setLoaded(true)
                 }
             })
             .catch((e) => {
-                if (active) setError(message(e))
+                if (active) {
+                    setError(message(e))
+                    setLoaded(true)
+                }
             })
         return () => {
             active = false
         }
     }, [])
     return (
-        <main className='df-page'>
-            <h1>SQL datasets</h1>
+        <Box component='section' aria-labelledby='df-sql-title' className='df-page' sx={pageSx}>
+            <BackToDashflows />
+            <h1 id='df-sql-title'>SQL datasets</h1>
+            <Box data-testid='df-sql-intro'>
+                A SQL dataset is a saved, tested, read-only query against your own database.{' '}
+                <Link component={RouterLink} to='/dashflows'>
+                    Dashflows
+                </Link>{' '}
+                cards use SQL datasets as their data. They are not the same as{' '}
+                <Link component={RouterLink} to='/datasets'>
+                    Datasets
+                </Link>
+                , which hold test questions for evaluating agents.
+            </Box>
+            {locked && <PinnedOffNotice />}
             {error && <Alert severity='error'>{error}</Alert>}
-            <TextField label='Harness' select value={name} onChange={(e) => setName(e.target.value)}>
-                {names.map((n) => (
-                    <MenuItem key={n} value={n}>
-                        {n}
-                    </MenuItem>
-                ))}
-            </TextField>
-            {name && <DatasetForm key={name} harness={name} />}
-        </main>
+            {loaded && !error && !names.length ? (
+                <Alert severity='info' data-testid='df-sql-empty-teams'>
+                    <AlertTitle>No SQL datasets yet</AlertTitle>
+                    <p>
+                        SQL datasets belong to an agent team that has a database connection. Create a team, add a database to one of its
+                        specialists, then come back here.
+                    </p>
+                    <p>Can&apos;t create a team? Ask a workspace admin.</p>
+                    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+                        <Button component={RouterLink} to='/harnesscanvas' variant='contained'>
+                            Create an agent team
+                        </Button>
+                        <Button component={RouterLink} to='/harnesses' variant='outlined'>
+                            Open agent teams
+                        </Button>
+                        <Button component={RouterLink} to='/credentials'>
+                            Add a database credential
+                        </Button>
+                    </Box>
+                </Alert>
+            ) : (
+                <TextField
+                    id='df-sql-team'
+                    label='Agent team'
+                    select
+                    InputLabelProps={{ shrink: true }}
+                    SelectProps={{ displayEmpty: true, renderValue: (v) => v || 'Choose an agent team' }}
+                    helperText='SQL datasets are saved per agent team. Pick the team whose database you want to query.'
+                    sx={{ width: '100%', maxWidth: 420, minWidth: 240 }}
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                >
+                    {names.map((n) => (
+                        <MenuItem key={n} value={n}>
+                            {n}
+                        </MenuItem>
+                    ))}
+                </TextField>
+            )}
+            {name && <DatasetForm key={name} harness={name} pinnedOn={!locked} onPinnedOff={() => setPinnedOffSeen(true)} />}
+        </Box>
     )
 }
+WorkspaceDatasets.propTypes = { pinnedOn: PropTypes.bool }
+
 export default function DatasetEditor() {
     const team = useSelector((s) => s.auth.user?.activeWorkspaceId)
     const { config, loading } = useConfig() || {}
-    if (loading) return null
-    return config?.DASH_FLOWS === true ? (
-        <WorkspaceDatasets key={team} />
+    const pinnedOn = config?.PINNED_QUERIES === true
+    return !loading && config?.DASH_FLOWS === true ? (
+        <WorkspaceDatasets key={team} pinnedOn={pinnedOn} />
     ) : (
-        <Alert severity='info'>Dashflows is disabled in Server Settings → Advanced.</Alert>
+        <Box component='section' aria-labelledby='df-sql-title' className='df-page' sx={pageSx}>
+            <BackToDashflows />
+            <h1 id='df-sql-title'>SQL datasets</h1>
+            {loading ? (
+                <AiProposalProgress label='Loading SQL dataset settings' />
+            ) : (
+                <>
+                    <Alert severity='info'>Dashflows is disabled in Server Settings → Advanced.</Alert>
+                    <Button component={RouterLink} to='/' sx={{ alignSelf: 'flex-start' }}>
+                        Back to home
+                    </Button>
+                </>
+            )}
+        </Box>
     )
 }

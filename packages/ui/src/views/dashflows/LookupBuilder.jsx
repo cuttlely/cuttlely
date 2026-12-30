@@ -9,7 +9,7 @@ export default function LookupBuilder({ sources, primary, lookup, onChange }) {
     const edit = (key, value) => onChange({ ...lookup, [key]: value })
     return (
         <details className='df-form'>
-            <summary>Join a lookup dataset</summary>
+            <summary>Add columns from another dataset</summary>
             <p>Choose one row per lookup key. Duplicate keys stop the refresh so a deal contributes its amount once.</p>
             <Autocomplete
                 options={sources.filter((s) => s.columns?.length)}

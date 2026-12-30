@@ -409,7 +409,7 @@ The second slot can take the oldest queued job when both turns are authenticated
 
 The native MCP cooldown applies to one conversation owner, team generation, specialist and tool server in the process serving the call. Three consecutive failures pause that scope for 60 seconds. Another owner can use the same chat ID and tool server independently. A turn without a verified conversation owner has its own cooldown scope.
 
-On PostgreSQL, loss of the storage coordinator makes both `/api/v1/ping` and `/api/v1/ping/live` return HTTP 503. The operator can inspect storage status even if an ordinary database query still succeeds. Restore database connectivity and replace the affected process. A standalone worker exits with status 1 on coordinator loss. Configure its service supervisor to restart it on failure. A normal SIGTERM shutdown exits with status 0.
+If the PostgreSQL storage coordinator loses its connection, the affected process exits immediately. The Cuttlely launcher restarts it automatically. During a server restart, both health probes may fail to connect. Wait for `/api/v1/ping` to return HTTP 200 before routing traffic. A standalone harness worker exits with status 77 on coordinator loss. Configure its service supervisor to restart it on failure. A normal SIGTERM shutdown exits with status 0. See [coordinator connection health](../how-to/postgres-side-stores.md#coordinator-connection-health).
 
 A successful preflight establishes that the runtime recognizes the saved configuration. Exercise the actual question and tools. A direct Prime answer alone does not test specialist execution.
 

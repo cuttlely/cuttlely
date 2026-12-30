@@ -107,7 +107,7 @@ export default function SourcePicker({ client = apiClient, harness, kind, card =
                 }
             }}
         >
-            <label htmlFor={id}>Tested source</label>
+            <label htmlFor={id}>Dataset</label>
             <input
                 id={id}
                 ref={input}
@@ -166,7 +166,7 @@ export default function SourcePicker({ client = apiClient, harness, kind, card =
                 <div className='df-source-results'>
                     {loading && <p role='status'>Loading tested sources…</p>}
                     {error && <p role='alert'>{error}</p>}
-                    <ul id={id + '-list'} role='listbox' aria-label='Tested sources'>
+                    <ul id={id + '-list'} role='listbox' aria-label='Datasets'>
                         {unavailable && (
                             <li role='option' aria-selected={false} aria-disabled='true'>
                                 Current source is no longer available

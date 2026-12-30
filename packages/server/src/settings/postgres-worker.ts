@@ -1,5 +1,6 @@
 // Runs the asynchronous Postgres driver off the thread that reads settings during CLI bootstrap.
 import fs from 'fs'
+import { connectionFailure } from './coordinatorRecovery'
 import path from 'path'
 import { parentPort, workerData, MessagePort } from 'worker_threads'
 import { readPrivateFile } from './privateFile'
@@ -143,9 +144,11 @@ async function execute(request: SettingsRequest): Promise<unknown> {
 parentPort!.on('message', async ({ request, port, ready }: { request: SettingsRequest; port: MessagePort; ready: Int32Array }) => {
     try {
         port.postMessage({ result: await execute(request) })
-    } catch {
-        // PostgreSQL errors may contain connection details or query parameters.
-        port.postMessage({ failed: true })
+    } catch (error) {
+        // PostgreSQL can cancel a settings statement (57014) before the client query timeout.
+        // Send only the retry decision because errors may contain connection details or query parameters.
+        const retryable = (error as NodeJS.ErrnoException)?.code === '57014' || connectionFailure(error)
+        port.postMessage({ failed: true, retryable })
     } finally {
         Atomics.store(ready, 0, 1)
         Atomics.notify(ready, 0)

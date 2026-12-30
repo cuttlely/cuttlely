@@ -1,5 +1,6 @@
 // First, before any module reads the environment: the admin settings file (settings/bootstrap.ts).
 import '../settings/bootstrap'
+import { retryRecoveryBoot } from '../settings/coordinatorRecovery'
 import * as Server from '../index'
 import * as DataSource from '../DataSource'
 import logger from '../utils/logger'
@@ -20,6 +21,8 @@ export default class Start extends BaseCommand {
         // A start that cannot get ready with changed settings must not run half-started, and its settings must never
         // become the last good copy. It exits before listening so the start script tries again and safe boot counts it.
         Server.setInitFailureHandler(async () => {
+            const app = Server.getInstance()
+            retryRecoveryBoot(app?.initError, !app?.AppDataSource.isInitialized)
             if (startState.ignored || !startState.dir) return
             let outcome: StartOutcome = 'stay'
             try {
@@ -36,6 +39,7 @@ export default class Start extends BaseCommand {
         })
         await Server.start()
         const ready = !Server.getInstance()?.initError
+        if (ready) delete process.env.CUTTLELY_COORDINATOR_RECOVERY
         if (!startState.ignored && startState.dir && ready) {
             try {
                 finishStart(startState.dir, true)
@@ -57,6 +61,7 @@ export default class Start extends BaseCommand {
     }
 
     async catch(error: Error) {
+        retryRecoveryBoot(error)
         if (!logUnsupportedFlowiseUpgrade(error, logger) && error.stack) logger.error(error.stack)
         await new Promise((resolve) => {
             setTimeout(resolve, 1000)

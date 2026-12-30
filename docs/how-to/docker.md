@@ -97,13 +97,13 @@ Pulling, building and the first start can take minutes. They never sit silent:
 
 ### Health checks
 
-Use public `GET /api/v1/ping/live` for service liveness and `GET /api/v1/ping` for readiness. Both report database and storage coordinator failures. During startup, wait for readiness before routing application requests. [Reverse proxy guidance](./reverse-proxy.md#health-checks).
+Use public `GET /api/v1/ping/live` for service liveness and `GET /api/v1/ping` for readiness. Both can return HTTP 503 when the application database is unavailable. Wait for readiness to return HTTP 200 before routing requests after startup or recovery. [Reverse proxy guidance](./reverse-proxy.md#health-checks).
 
 -   **Render:** set the health check path to `/api/v1/ping/live` and check readiness separately.
 -   **Docker Compose:** run `docker compose exec cuttlely curl -fsS http://127.0.0.1:43117/api/v1/ping/live`.
 -   **Plain Docker:** use `--restart unless-stopped` and a stop timeout that allows for draining.
 
-The image and Compose probes use a 15-second interval, a 5-second timeout, 20 retries and a 300-second start period. If a database or storage coordinator cannot reconnect, fix connectivity and restart the service, then check readiness.
+The image and Compose probes use a 15-second interval, a 5-second timeout, 20 retries and a 300-second start period. If the PostgreSQL storage coordinator loses its connection, Cuttlely restarts automatically once PostgreSQL is reachable. Both probes may fail to connect during the restart.
 
 `docker compose up -d` reuses the image you already have. `docker compose down` keeps the volume. `docker compose down -v` deletes it.
 
