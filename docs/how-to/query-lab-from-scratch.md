@@ -17,20 +17,22 @@ Give one specialist access to the bakery’s products table. You’ll load the s
 
     ```sql
     CREATE ROLE bakery_reader LOGIN;
+    REVOKE CREATE ON SCHEMA public FROM PUBLIC;
     GRANT CONNECT ON DATABASE bakery TO bakery_reader;
     GRANT USAGE ON SCHEMA public TO bakery_reader;
     GRANT SELECT ON public.products, public.stores TO bakery_reader;
     \password bakery_reader
     ```
 
-    Use the database host and port reachable **from the Cuttlely server** when you make the connection URL. With Docker, `localhost` inside Cuttlely points to its own container. See [Use a dedicated read-only login](../reference/analyst.md#use-a-dedicated-read-only-login) for connection details.
+    In the disposable `bakery` database, the `REVOKE` prevents the login from inheriting permission to create objects in the `public` schema. Use the database host and port reachable **from the Cuttlely server** when you make the connection URL. With Docker, `localhost` inside Cuttlely points to its own container. See [Use a dedicated read-only login](../reference/analyst.md#use-a-dedicated-read-only-login) for connection details.
 
 ## Connect the sample team
 
 1. In Classic, open **Build → Harness · Agent Team**. In New UI, open **Studio → Harness · Agent Team**.
 2. Select **Start from template**, open **Chief of Staff Harness**, and select **Use Template**. The **Postgres (MCP)** card is already connected to the `analyst` specialist.
-3. Select **Postgres (MCP)**. Under **Data source → Database connection**, choose **Create New**. Set **Credential Name** to `Bakery read-only`, enter the **Postgres URL** for `bakery_reader`, and select **Add**. Check for the **Read-only database** message.
-4. Under **Tools it can use**, select **Run SQL queries (QUERY)**. Close the card settings. Select **Save Harness**, name the team `bakery-query-lab`, and select **Save**. The team saves as a draft without a model credential.
+3. Select the model card connected to **Harness Prime** and use **Delete** on that card. It may be **xAI Grok** or a model that the template picked for a saved credential. Removing the model keeps this exercise in **Draft** while you set the scope.
+4. Select **Postgres (MCP)**. Under **Data source → Database connection**, choose **Create New**. Set **Credential Name** to `Bakery read-only`, enter the **Postgres URL** for `bakery_reader`, and select **Add**. Check for the **Read-only database** message.
+5. Under **Tools it can use**, select **Run SQL queries (QUERY)**. Close the card settings. Select **Save Harness**, name the team `bakery-query-lab`, and select **Save**. Check for **Draft** in the header.
 
 ## Choose and verify the table
 

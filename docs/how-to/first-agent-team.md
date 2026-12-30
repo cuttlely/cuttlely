@@ -12,10 +12,10 @@ Build a team that answers a question about a built-in sample note. The lead agen
 
 ## Connect the model and save
 
-1. Select **xAI Grok** and use **Delete** on the card. Open **Add Nodes** (the **+** button), type `OpenAI` in **Search nodes** and select **OpenAI**. Close **Add Nodes** with the **+** button if it stays open.
+1. If **OpenAI** is already connected to **Harness Prime**, keep it and skip to step 3. If a different model card is connected, such as **xAI Grok**, select that card and use **Delete**. Open **Add Nodes** (the **+** button), type `OpenAI` in **Search nodes** and select **OpenAI**. Close **Add Nodes** with the **+** button if it stays open.
 2. Use **Fit view** in the canvas controls if the cards are far apart. Drag from the output dot on the right edge of **OpenAI** to the **Chat Model** input dot on the left edge of **Harness Prime**. A line should connect the two cards.
-3. Select **OpenAI**. In **Connect Credential**, pick your saved OpenAI credential or choose **Create New**. For a new credential, enter **Credential Name** and your key in **OpenAI Api Key**, then select **Add**. Keep the key in the credential form.
-4. In **Model Name**, enter `gpt-4.1-mini` and press Enter. Select **Close settings**, then **Save Harness**. Name the team `sample-note-team` and select **Save**. Check for **Live** in the header. The first save of a runnable team makes it available to authorized callers.
+3. Select **OpenAI** and check **Connect Credential**. If your saved credential is already selected, keep it. Otherwise pick it or choose **Create New**. For a new credential, enter **Credential Name** and your key in **OpenAI Api Key**, then select **Add**. Keep the key in the credential form.
+4. If **Model Name** shows a different model or is blank, enter `gpt-4.1-mini` and press Enter. Select **Close settings**, then **Save Harness**. Name the team `sample-note-team` and select **Save**. Check for **Live** in the header. The first save of a runnable team makes it available to authorized callers.
 
 ## Ask about the note
 

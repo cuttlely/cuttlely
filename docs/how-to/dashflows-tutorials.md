@@ -6,10 +6,10 @@ Turn six fictional sales records into a private dashboard and check the numbers 
 
 <a id="try-the-sample-file"></a>
 
-## Your first dashboard on the canvas
+## Build from sample sales
 
 1. In Classic, select **Data & Dashboards → Dashflows**. In the New UI, select **Grasp → Dashflows** from the sidebar.
-2. On the empty canvas, under **Step 1 · Choose your data**, select **Use a spreadsheet or sample data**. In **Start with your data**, select **Try sample sales data**.
+2. On the empty canvas, select **Use a spreadsheet or try sample data**. In **Start with your data**, select **Try sample sales data**.
 3. Under **Shape your dashboard**, change **Dashboard name** to `Sample sales review`. In the **Internal** column, change **Column type** to **Exclude**. The selection now shows **6 rows · 3 columns selected**.
 4. Keep **Sales** for **Measure**, **Total** for **Calculation**, **Region** for **Break down by**, and **Date** for **Trend by**. Set **Compare with** to **Donut chart** and select **Preview charts**.
 5. In **Choose your cards**, check **Total sales** of **9,231.00** and **Records** of **6**. Select **Save personal dashboard**.
@@ -22,21 +22,35 @@ On the saved **Sample sales review** dashboard, find **Total sales by region** a
 
 For your own spreadsheet, see [file formats and limits](../reference/dashflows.md#start-with-your-data). For team dashboards, refresh and sharing, see the [Dashflows guide](./dashflows.md).
 
-## Renewal risk example
+<a id="your-first-dashboard-on-the-canvas"></a>
 
-[Watch the 48-second narrated walkthrough](../../website/public/media/grasp/visual-canvas.mp4) or [read the English captions](../../website/public/media/grasp/visual-canvas.vtt). The recording uses an earlier interface and a prepared sample renewal source. For a similar report with your team’s data, see [Design on the canvas](../reference/dashflows.md#design-on-the-canvas).
+## Review renewal risk on the canvas
+
+[Watch the 48-second narrated walkthrough](../../website/public/media/grasp/visual-canvas.mp4) or [read the English captions](../../website/public/media/grasp/visual-canvas.vtt). The recording uses an earlier interface and a prepared sample renewal source. To follow along with your team’s data, use an approved source with renewal dates, annual contract values (ACV), risk levels, regions and owners. You also need a model on the team or in [Grasp designer settings](../reference/dashflows.md#choose-a-workspace-ai-designer). See [Design on the canvas](../reference/dashflows.md#design-on-the-canvas) for source selection.
+
+1. On a new canvas, ask “Which renewals are due in the next 30 days? Show risk by region and next steps.” Review the proposed cards and any coverage warnings.
+2. After the snapshot time appears, select **Preview → Reading view**. On a narrow screen, scroll through the stacked cards. Compare the renewal total with the amount at risk.
 
 ### Check the renewal total
 
-The recorded example has six renewals totaling **$3.2m**, with **$1.6m** at risk. Larkspur contributes $960k and Orchard contributes $640k. Orchard is critical, so it comes first in the action list. The [evidence panel guide](../reference/dashflows.md#check-a-number-on-the-canvas) explains how to check the date window, calculation and inputs behind a result.
+The recorded example has six renewals totaling **$3.2m**, with **$1.6m** at risk. Larkspur contributes $960k and Orchard contributes $640k. Orchard is critical, so it comes first in **Next actions**.
 
 ![Reading view of the fictional renewal dashboard, including a Next actions table](../images/grasp-reading-view.png)
 
-## Lead a renewal review
-
-The sample [meeting brief](../reference/dashflows.md#prepare-for-a-meeting) summarizes the upcoming renewals and links to their evidence. An author needs an approved renewal source. The 7-, 30- and 90-day windows overlap. Compare each window separately to avoid counting a contract twice.
+Choose **Inspect evidence** on the risk chart and expand **Calculation and inputs**. Check the 30-day window and the contracts behind the at-risk amount. Close the evidence and open **Meeting brief**. Select a finding to check its evidence, then close the evidence and reopen **Meeting brief** to select **Copy meeting brief**. See [Prepare for a meeting](../reference/dashflows.md#prepare-for-a-meeting) for the brief’s sharing and evidence controls.
 
 ![Sample renewal meeting brief with source dates and evidence links](../images/grasp-meeting-brief.png)
+
+## Lead a renewal review
+
+The **Build a renewal dashboard** and **Investigate a risk** recordings use a prepared renewal source. Use an agent team with an approved renewal source and a configured model to try the same exercise.
+
+1. From the canvas, select **Settings → Open advanced editor**. Select your team and choose **Weekly GTM review**. Ask for the total ACV and count of renewals due in the next 30 days, the count by region, monthly at-risk ACV and the next action and owner for each contract.
+2. Select **Preview dashboard**. Check which sources responded and which cards they support. Under **Refine this preview**, ask for a change such as “Call it Renewal briefing” and select **Update preview**. When ready, select **Save personal draft & load**.
+3. In the saved draft, open a warning in **Worth a look**. In the example, Orchard is critical and Sam owns the next action. On the total ACV card, use **Inspect evidence → Calculation and inputs** to check the six underlying contracts and the source date.
+4. On the total ACV card, choose **Explore**, enter “Break that down by region” and choose **Preview breakdown**. Select **Add alongside original**, then **Save & load data** and **View dashboard**. Select a region bar to check which contracts it counts. The sample regional values of $1,735,000, $1,020,000 and $445,000 add up to the original $3,200,000.
+
+**Explore** requires edit access and a calculated card that uses a single source. See [Start with a report](../reference/dashflows.md#start-with-a-report) for guided renewal windows.
 
 ## Check three orders
 
