@@ -22,6 +22,8 @@ Before you start, you need dashboard design and SQL author permissions, [pinned 
 3. Keep **Count records** and choose **One total** under **Break it down by**.
 4. Select **Preview dashboard** and review the values. With **Team source**, the next step also saves a reusable SQL dataset under the published agent team. Select **Create private draft**.
 
+The guided preview requires simple lowercase schema and table names, such as `public.orders`. For quoted mixed-case identifiers, use [SQL datasets](#reusable-sql-datasets) and quote the identifiers in your SQL.
+
 The [PostgreSQL reference](../reference/dashflows.md#build-from-postgresql) covers private snapshots, other measures and preview limits.
 
 ## Reusable SQL datasets

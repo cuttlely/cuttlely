@@ -2,9 +2,19 @@
 
 <a id="how-to-guides"></a>
 
-New to Cuttlely? Use the workspace you were invited to or [self-host Cuttlely](./self-host.md), then [sign in](./sign-in.md). Pick one task and keep your first try on sample data.
+New to Cuttlely? Use the workspace you were invited to or [self-host Cuttlely](./self-host.md), then [sign in](./sign-in.md). For your first visit, follow a tutorial using sample data.
 
-The task guides below use the Cuttlely 2.7.3 interface. The self-host launcher installs the current stable release, 2.7.2. If your workspace runs that release, use the [Cuttlely 2.7.2 guides](https://github.com/cuttlely/cuttlely/blob/v2.7.2/docs/how-to/README.md).
+The tutorials and task guides below use the Cuttlely 2.7.3 interface. The self-host launcher installs the current stable release, 2.7.2. If your workspace runs that release, use the [Cuttlely 2.7.2 guides](https://github.com/cuttlely/cuttlely/blob/v2.7.2/docs/how-to/README.md).
+
+## Tutorials
+
+-   [Sign in for the first time](./first-sign-in.md) and take a workspace tour.
+-   [Build your first Agent Team](./first-agent-team.md) and ask it about the sample note.
+-   [Set up Query Lab from scratch](./query-lab-from-scratch.md) and choose the tables a specialist can read.
+-   [Build your first Dashflow](./dashflows-tutorials.md) from sample sales.
+-   [Find your way around the New UI](./new-ui-tour.md) and switch back when you’re ready.
+
+## Task guides
 
 | I want to…                             | Start with…                                                                                       |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------- |
@@ -46,7 +56,7 @@ See [release highlights](../release-highlights.md) for feature changes and [Upgr
 
 ## Build flows and pipelines
 
--   [Use the Grasp visual canvas](./dashflows-tutorials.md#your-first-dashboard-on-the-canvas). Ask for a dashboard, [verify renewal risk](./dashflows-tutorials.md#check-the-renewal-total) and [choose an audience](./dashflows.md#sharing-a-snapshot).
+-   [Use the Grasp visual canvas](../reference/dashflows.md#design-on-the-canvas). Ask for a dashboard, [verify renewal risk](./dashflows-tutorials.md#check-the-renewal-total) and [choose an audience](./dashflows.md#sharing-a-snapshot).
 -   [Import the GRASP sales dashboard](./grasp-sales-demo.md). Load Sales overview with six SQL-backed panels and synthetic training data.
 
 -   [Canvas cards](./canvas.md). Chatflows, agentflows and the cards on the canvas, compact or classic.

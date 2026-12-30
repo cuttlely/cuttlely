@@ -1,0 +1,44 @@
+# Set up Query Lab from scratch
+
+Give one specialist access to the bakery’s products table. You’ll load the sample bakery, connect it to an Agent Team and check that Query Lab saves the specialist’s table selection.
+
+[Sign in](./first-sign-in.md) as the owner on a fresh Cuttlely install using the 2.7.3 interface. You need a disposable PostgreSQL server that Cuttlely can reach, permission to create a database and login there, and the built-in [bakery sample SQL file](../../samples/demo/bakery/bakery-postgres.sql). You can finish the catalog and scope exercise without a model key.
+
+## Load the bakery sample
+
+1. On your disposable PostgreSQL server, create an empty database named `bakery` and load `bakery-postgres.sql` into it. From the Cuttlely checkout, use `psql` with the sample file and your database administrator’s connection settings.
+
+    ```bash
+    createdb bakery
+    psql -X -v ON_ERROR_STOP=1 -d bakery -f samples/demo/bakery/bakery-postgres.sql
+    ```
+
+2. In `psql`, connected to `bakery` as the database owner, create a dedicated read-only login for two sample tables. Set its password when `\password` prompts, then keep the resulting connection URL private.
+
+    ```sql
+    CREATE ROLE bakery_reader LOGIN;
+    GRANT CONNECT ON DATABASE bakery TO bakery_reader;
+    GRANT USAGE ON SCHEMA public TO bakery_reader;
+    GRANT SELECT ON public.products, public.stores TO bakery_reader;
+    \password bakery_reader
+    ```
+
+    Use the database host and port reachable **from the Cuttlely server** when you make the connection URL. With Docker, `localhost` inside Cuttlely points to its own container. See [Use a dedicated read-only login](../reference/analyst.md#use-a-dedicated-read-only-login) for connection details.
+
+## Connect the sample team
+
+1. In Classic, open **Build → Harness · Agent Team**. In New UI, open **Studio → Harness · Agent Team**.
+2. Select **Start from template**, open **Chief of Staff Harness**, and select **Use Template**. The **Postgres (MCP)** card is already connected to the `analyst` specialist.
+3. Select **Postgres (MCP)**. Under **Data source → Database connection**, choose **Create New**. Set **Credential Name** to `Bakery read-only`, enter the **Postgres URL** for `bakery_reader`, and select **Add**. Check for the **Read-only database** message.
+4. Under **Tools it can use**, select **Run SQL queries (QUERY)**. Close the card settings. Select **Save Harness**, name the team `bakery-query-lab`, and select **Save**. The team saves as a draft without a model credential.
+
+## Choose and verify the table
+
+1. Select **Set Up Query Lab**, turn on **Enable Query Lab**, then select **Enable Without AI**. Close **Harness Configuration** and select **Query Lab** beside **Canvas**.
+2. Under **Specialists**, select **analyst**. Under **Databases**, select **Refresh**. Look for `public.products` and `public.stores`. Tick only `public.products`. Query Lab calls the list of allowed tables a _scope_.
+3. Select **Review changes**. Check that the plan gives the analyst one table, then select **Apply changes** and **Save**.
+4. Reload the page. Open **Query Lab** again, select **analyst**, and check that `public.products` is selected and `public.stores` is clear. **Using saved tables** and **1 table** confirm the analyst’s saved scope.
+
+![Query Lab with the analyst selected, the products table checked and the stores table unchecked](../images/tutorials/query-lab-saved.png)
+
+See the [Query Lab guide](./query-lab.md) for existing teams, other sources and publishing. For the database card and its permissions, see [Analyst nodes](./analyst.md).
