@@ -20,7 +20,7 @@ Before you start, you need dashboard design and SQL author permissions, [pinned 
 1. On the empty canvas, choose **Build from PostgreSQL**. If you’re the organization owner, switch to **Team source**. In the **Team source** dropdown, select the team with the approved connection.
 2. If that team has more than one approved connection, choose one under **Connection**. Use **Find a table or view** to pick an approved relation, then select **Choose fields**.
 3. Keep **Count records** and choose **One total** under **Break it down by**.
-4. Select **Preview dashboard**, review the values, then select **Create private draft**.
+4. Select **Preview dashboard** and review the values. With **Team source**, the next step also saves a reusable SQL dataset under the published agent team. Select **Create private draft**.
 
 The [PostgreSQL reference](../reference/dashflows.md#build-from-postgresql) covers private snapshots, other measures and preview limits.
 

@@ -175,7 +175,7 @@ If a required credential is still missing, a specialist name is not an id, or tw
 
 When drafts are off on the server, an incomplete first save is refused with a clear message. Finish the roster (credentials, unique specialist ids, and the rest of the readiness list), then save again so the ready canvas can go Live and write the harness file.
 
-While drafts are on, the incomplete team stays on **Agent Teams**. Open it to finish the canvas. Delete there removes the incomplete canvas. The dialog asks you to type the harness name, and Delete stays off until it matches (leading and trailing spaces are ignored, and capitals matter). A ready team still opens its harness page as before.
+While drafts are on, the incomplete team stays on **Agent Teams**. Open it to finish the canvas. Delete there removes the incomplete canvas. The dialog asks you to type the harness name, and Delete stays off until it matches (leading and trailing spaces are ignored, and capitals matter). In Classic, selecting a ready team opens its harness page. In New UI, selecting a ready team opens its canvas directly.
 
 With drafts enabled and **Publish instantly** off, later saves write a **Draft**. The header says **Draft, not live yet**, or **Live** when nothing is waiting. **Publish** puts the draft Live. **Discard draft**, in the Publish dialog, throws the draft away. The canvas chat and **Try it** run the draft when one exists, and Live otherwise. That try uses the draft roster, including its specialists, tools, and models. `POST /api/v1/harnesses/:name/runs` serves Live throughout.
 
