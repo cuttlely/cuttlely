@@ -8,10 +8,10 @@ The [stable launcher](./self-host.md) installs 2.7.2. For that release, follow t
 
 <figure class="cl-doc-video" id="first-sign-in-video">
   <video controls playsinline preload="metadata" width="1280" height="720" poster="/media/onboarding/first-sign-in.webp?v=3fd68883" aria-label="Create the owner account and sign back in">
-    <source src="/media/onboarding/first-sign-in.mp4?v=ae3f2c33" type="video/mp4" />
-    <track kind="captions" src="/media/onboarding/first-sign-in.vtt?v=fc64d25d" srclang="en" label="English" />
+    <source src="/media/onboarding/first-sign-in.mp4?v=3198600f" type="video/mp4" />
+    <track kind="captions" src="/media/onboarding/first-sign-in.vtt?v=e7effc1b" srclang="en" label="English" />
   </video>
-  <figcaption>Create the owner account and sign back in (50 s) · <a href="https://cuttlely.com/media/onboarding/first-sign-in.mp4?v=ae3f2c33">Open video</a> · <a href="https://cuttlely.com/media/onboarding/first-sign-in.vtt?v=fc64d25d">English captions</a></figcaption>
+  <figcaption>Create the owner account and sign back in (52 s) · <a href="https://cuttlely.com/media/onboarding/first-sign-in.mp4?v=3198600f">Open video</a> · <a href="https://cuttlely.com/media/onboarding/first-sign-in.vtt?v=e7effc1b">English captions</a></figcaption>
 </figure>
 
 ## Create your account

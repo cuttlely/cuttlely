@@ -6,10 +6,10 @@ Build a team that answers a question about a built-in sample note. The lead agen
 
 <figure class="cl-doc-video" id="agent-team-video">
   <video controls playsinline preload="metadata" width="1280" height="720" poster="/media/onboarding/first-agent-team.webp?v=7d0b37ac" aria-label="Build your first Agent Team from a template">
-    <source src="/media/onboarding/first-agent-team.mp4?v=edc89438" type="video/mp4" />
-    <track kind="captions" src="/media/onboarding/first-agent-team.vtt?v=7fcedc12" srclang="en" label="English" />
+    <source src="/media/onboarding/first-agent-team.mp4?v=551b5a3c" type="video/mp4" />
+    <track kind="captions" src="/media/onboarding/first-agent-team.vtt?v=d70bb439" srclang="en" label="English" />
   </video>
-  <figcaption>Build your first Agent Team from a template (59 s) · <a href="https://cuttlely.com/media/onboarding/first-agent-team.mp4?v=edc89438">Open video</a> · <a href="https://cuttlely.com/media/onboarding/first-agent-team.vtt?v=7fcedc12">English captions</a></figcaption>
+  <figcaption>Build your first Agent Team from a template (88 s) · <a href="https://cuttlely.com/media/onboarding/first-agent-team.mp4?v=551b5a3c">Open video</a> · <a href="https://cuttlely.com/media/onboarding/first-agent-team.vtt?v=d70bb439">English captions</a></figcaption>
 </figure>
 
 ## Open the starter team

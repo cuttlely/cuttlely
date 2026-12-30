@@ -70,10 +70,10 @@ These recordings use the Cuttlely 2.7.3 interface and a fictional PostgreSQL sam
 
 <figure class="cl-doc-video">
   <video controls playsinline preload="metadata" width="1280" height="720" poster="/media/query-lab/dashflows-from-scope.webp?v=a0c26ff3" aria-label="Use a published Query Lab scope in SQL datasets and Dashflows">
-    <source src="/media/query-lab/dashflows-from-scope.mp4?v=02e9d3fe" type="video/mp4" />
-    <track kind="captions" src="/media/query-lab/dashflows-from-scope.vtt?v=6dcd8b93" srclang="en" label="English" />
+    <source src="/media/query-lab/dashflows-from-scope.mp4?v=d75c1172" type="video/mp4" />
+    <track kind="captions" src="/media/query-lab/dashflows-from-scope.vtt?v=63e6edf6" srclang="en" label="English" />
   </video>
-  <figcaption>Use a published Query Lab scope in SQL datasets and Dashflows (60 s) · <a href="https://cuttlely.com/media/query-lab/dashflows-from-scope.mp4?v=02e9d3fe">Open video</a> · <a href="https://cuttlely.com/media/query-lab/dashflows-from-scope.vtt?v=6dcd8b93">English captions</a></figcaption>
+  <figcaption>Use a published Query Lab scope in SQL datasets and Dashflows (81 s) · <a href="https://cuttlely.com/media/query-lab/dashflows-from-scope.mp4?v=d75c1172">Open video</a> · <a href="https://cuttlely.com/media/query-lab/dashflows-from-scope.vtt?v=63e6edf6">English captions</a></figcaption>
 </figure>
 
 [Read the steps](../reference/query-lab.md#using-mapped-scopes-with-pinned-queries-and-dashflows).

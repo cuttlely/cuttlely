@@ -201,7 +201,8 @@ Saved Query Lab scopes materialize as ordinary `analystRelations` inputs on `Pos
 -   For a guided chart, enable **Allow team SQL datasets in Dashflows** on the PostgreSQL node, review the selected tables and publish the harness. Choose **Build a dashboard** to open the [guided preview](../how-to/dashflows.md#build-from-postgresql) in a new tab. Only the published scope is available.
 -   Open **Grasp → SQL datasets**, choose your published harness, pick the approved PostgreSQL connection, and author a read-only `SELECT` query against the allowed relations.
 -   **Avoid capped pinned results:** a pinned statement whose returned rows reach its own `LIMIT` can fail preview or refresh with `"The result may be capped."`. Use a `LIMIT` strictly above the expected returned row count, or use a reviewed aggregate query.
--   Bind the tested dataset to a Dashflow KPI, chart, or evidence card. On an evidence table card, open a row's detail flyout from the customer link in the row, and select **Close** on the evidence detail flyout to return to the dashboard.
+-   To use the tested dataset on a blank dashboard, open **Grasp → Dashflows**, then select **Settings → Open advanced editor → Edit canvas**. In **Harness**, select the same published agent team you used to test the dataset. Select **Add card → Set up manually** and pick the tested dataset for a KPI, chart, or evidence card.
+-   On an evidence table card, open a row's detail flyout from the customer link in the row, and select **Close** on the evidence detail flyout to return to the dashboard.
 
 ## Navigating, backing out, and cancelling
 

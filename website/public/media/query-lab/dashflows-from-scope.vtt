@@ -23,13 +23,25 @@ The limit is higher than the number of rows we expect.
 Review the sample rows and choose Test and save version. This
 tested version is now available as a Dashflow card source.
 
-00:00:41.620 --> 00:00:48.388
-In the advanced editor, add a card and choose Set
-up manually. Pick the tested daily revenue dataset.
+00:00:41.620 --> 00:00:47.116
+Go back to Grasp and open Dashflows. In
+Settings, select Open advanced editor.
 
-00:00:49.053 --> 00:00:54.861
+00:00:47.787 --> 00:00:55.515
+Select Edit canvas and name the dashboard. In the Harness
+field, select the same agent team you used to test the dataset.
+
+00:00:56.187 --> 00:01:01.683
+Select Add card and Set up manually.
+Pick the tested daily revenue dataset.
+
+00:01:02.353 --> 00:01:09.433
+Choose Bar chart and configure its fields. Sum gross
+revenue, group by region, and apply the calculation.
+
+00:01:10.087 --> 00:01:15.895
 Add the card to the canvas, save the draft, and refresh
 to load the published source into the dashboard.
 
-00:00:55.520 --> 00:00:58.760
+00:01:16.553 --> 00:01:19.793
 Use the saved dataset when you create a Dashflow card.

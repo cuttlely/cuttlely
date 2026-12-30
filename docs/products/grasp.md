@@ -76,12 +76,41 @@ These walkthroughs use the 2.7.3 interface.
   <figcaption>Connect a read-only PostgreSQL source to an analyst (51 s) · <a href="https://cuttlely.com/media/walkthroughs/analyst-nodes.mp4?v=42012401">Open video</a> · <a href="https://cuttlely.com/media/walkthroughs/analyst-nodes.vtt?v=742a98c4">English captions</a></figcaption>
 </figure>
 
-More demonstrations in the [video library](https://cuttlely.com/learn/#videos).
+### Earlier GRASP demonstrations
 
--   [Build a guided renewal dashboard](https://cuttlely.com/learn/#watch-renewal-review)
--   [Investigate a risk](https://cuttlely.com/learn/#watch-investigate)
--   [Bring a spreadsheet](https://cuttlely.com/learn/#watch-file-dashboard)
--   [Design cards by prompt](https://cuttlely.com/learn/#watch-prompt-dashboard)
+These recordings show an earlier interface.
+
+<figure class="cl-doc-video">
+  <video controls playsinline preload="metadata" width="1280" height="720" poster="/media/grasp/renewal-review.webp?v=df164662" aria-label="Build a guided renewal dashboard">
+    <source src="/media/grasp/renewal-review.mp4?v=4c9c86f8" type="video/mp4" />
+    <track kind="captions" src="/media/grasp/renewal-review.vtt?v=b3c64b07" srclang="en" label="English" />
+  </video>
+  <figcaption>Build a guided renewal dashboard (36 s) · <a href="https://cuttlely.com/media/grasp/renewal-review.mp4?v=4c9c86f8">Open video</a> · <a href="https://cuttlely.com/media/grasp/renewal-review.vtt?v=b3c64b07">English captions</a></figcaption>
+</figure>
+
+<figure class="cl-doc-video">
+  <video controls playsinline preload="metadata" width="1280" height="720" poster="/media/grasp/investigate.webp?v=d93db8e0" aria-label="Investigate a risk">
+    <source src="/media/grasp/investigate.mp4?v=b2cebc29" type="video/mp4" />
+    <track kind="captions" src="/media/grasp/investigate.vtt?v=d48a096b" srclang="en" label="English" />
+  </video>
+  <figcaption>Investigate a risk (47 s) · <a href="https://cuttlely.com/media/grasp/investigate.mp4?v=b2cebc29">Open video</a> · <a href="https://cuttlely.com/media/grasp/investigate.vtt?v=d48a096b">English captions</a></figcaption>
+</figure>
+
+<figure class="cl-doc-video">
+  <video controls playsinline preload="metadata" width="1280" height="720" poster="/media/grasp/file-dashboard.webp?v=45615860" aria-label="Bring a spreadsheet">
+    <source src="/media/grasp/file-dashboard.mp4?v=37f8e127" type="video/mp4" />
+    <track kind="captions" src="/media/grasp/file-dashboard.vtt?v=25770b2d" srclang="en" label="English" />
+  </video>
+  <figcaption>Bring a spreadsheet (43 s) · <a href="https://cuttlely.com/media/grasp/file-dashboard.mp4?v=37f8e127">Open video</a> · <a href="https://cuttlely.com/media/grasp/file-dashboard.vtt?v=25770b2d">English captions</a></figcaption>
+</figure>
+
+<figure class="cl-doc-video">
+  <video controls playsinline preload="metadata" width="1280" height="720" poster="/media/grasp/prompt-dashboard.webp?v=918a4053" aria-label="Design cards by prompt">
+    <source src="/media/grasp/prompt-dashboard.mp4?v=558e2caf" type="video/mp4" />
+    <track kind="captions" src="/media/grasp/prompt-dashboard.vtt?v=cdfff1a9" srclang="en" label="English" />
+  </video>
+  <figcaption>Design cards by prompt (35 s) · <a href="https://cuttlely.com/media/grasp/prompt-dashboard.mp4?v=558e2caf">Open video</a> · <a href="https://cuttlely.com/media/grasp/prompt-dashboard.vtt?v=cdfff1a9">English captions</a></figcaption>
+</figure>
 
 ## Start with a tutorial
 

@@ -8,10 +8,10 @@ Turn six fictional sales records into a private dashboard and check the numbers 
 
 <figure class="cl-doc-video" id="dashflow-video">
   <video controls playsinline preload="metadata" width="1280" height="720" poster="/media/walkthroughs/first-dashflow.webp?v=5895973e" aria-label="Build a Dashflow from sample sales">
-    <source src="/media/walkthroughs/first-dashflow.mp4?v=5c5791f8" type="video/mp4" />
-    <track kind="captions" src="/media/walkthroughs/first-dashflow.vtt?v=2a7a5add" srclang="en" label="English" />
+    <source src="/media/walkthroughs/first-dashflow.mp4?v=5410e67b" type="video/mp4" />
+    <track kind="captions" src="/media/walkthroughs/first-dashflow.vtt?v=5117d266" srclang="en" label="English" />
   </video>
-  <figcaption>Build a Dashflow from sample sales (51 s) · <a href="https://cuttlely.com/media/walkthroughs/first-dashflow.mp4?v=5c5791f8">Open video</a> · <a href="https://cuttlely.com/media/walkthroughs/first-dashflow.vtt?v=2a7a5add">English captions</a></figcaption>
+  <figcaption>Build a Dashflow from sample sales (52 s) · <a href="https://cuttlely.com/media/walkthroughs/first-dashflow.mp4?v=5410e67b">Open video</a> · <a href="https://cuttlely.com/media/walkthroughs/first-dashflow.vtt?v=5117d266">English captions</a></figcaption>
 </figure>
 
 <a id="try-the-sample-file"></a>

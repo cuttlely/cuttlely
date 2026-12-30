@@ -9,7 +9,7 @@ export const demoLibrary = {
         file: '/media/onboarding/first-sign-in.mp4',
         poster: '/media/onboarding/first-sign-in.webp',
         captions: '/media/onboarding/first-sign-in.vtt',
-        duration: '0:50',
+        duration: '0:52',
         summary: 'Find the one-time setup code, create the owner account and sign back in.',
         guide: '/docs/how-to/first-sign-in/#first-sign-in-video'
     },
@@ -18,7 +18,7 @@ export const demoLibrary = {
         file: '/media/onboarding/first-agent-team.mp4',
         poster: '/media/onboarding/first-agent-team.webp',
         captions: '/media/onboarding/first-agent-team.vtt',
-        duration: '0:59',
+        duration: '1:28',
         summary: 'Open the Chief of Staff template and check the researcher’s run on a sample note.',
         guide: '/docs/how-to/first-agent-team/#agent-team-video'
     },
@@ -36,7 +36,7 @@ export const demoLibrary = {
         file: '/media/walkthroughs/first-dashflow.mp4',
         poster: '/media/walkthroughs/first-dashflow.webp',
         captions: '/media/walkthroughs/first-dashflow.vtt',
-        duration: '0:51',
+        duration: '0:52',
         summary: 'Turn the built-in sales data into a personal dashboard and check the evidence for Europe.',
         guide: '/docs/how-to/dashflows-tutorials/#dashflow-video'
     },
@@ -90,7 +90,7 @@ export const demoLibrary = {
         file: '/media/query-lab/dashflows-from-scope.mp4',
         poster: '/media/query-lab/dashflows-from-scope.webp',
         captions: '/media/query-lab/dashflows-from-scope.vtt',
-        duration: '1:00',
+        duration: '1:21',
         summary: 'Approve and publish a PostgreSQL scope, save a tested SQL dataset and use it in a Dashflow chart.',
         guide: '/docs/how-to/query-lab/#using-mapped-scopes-with-pinned-queries-and-dashflows'
     },
