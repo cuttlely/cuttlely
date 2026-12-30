@@ -71,7 +71,7 @@ npx cuttlely start
 
 That pulls `ghcr.io/cuttlely/cuttlely`, tagged with the same version as the `cuttlely` package you ran, keeps data in the Docker volume `cuttlely-data`, publishes port **43117**, waits until `http://127.0.0.1:43117/api/v1/ping` answers `pong`, prints `http://localhost:43117`, and opens it.
 
-Use `--tag` to pin the server image. The numeric example below requires the matching image to be published. Before updating an existing installation, review the [upgrade warnings](https://cuttlely.com/docs/upgrading/) and [operator recovery guide](https://cuttlely.com/docs/how-to/instance-operator/). Only the instance operator can change service settings. Scoped access-key enforcement is off by default and must be on for project access, including browser sign-in.
+Use `--tag` to pin the server image. Before updating an existing installation, review the [upgrade warnings](https://cuttlely.com/docs/upgrading/) and [operator recovery guide](https://cuttlely.com/docs/how-to/instance-operator/). Only the instance operator can change service settings. Scoped access-key enforcement is off by default and must be on for project access, including browser sign-in.
 
 ```bash
 npx cuttlely start --port 8080 --tag 2.7.3 --env-file .env --no-open

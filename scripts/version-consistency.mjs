@@ -1,4 +1,4 @@
-// Release notices and example pins follow the prepared stable source version, or the latest dated stable release on prerelease checkouts.
+// Stable notices and example pins follow the published stable release.
 // This deliberately does not scan changelogs, audit records, or arbitrary version mentions.
 import fs from 'node:fs'
 import path from 'node:path'
@@ -32,11 +32,11 @@ export const RELEASE_SPOTS = [
         currentHeading: true
     })),
     ...[
-        ['README.md', /^Release notes for\b/],
-        ['README.ja.md', /^リリースノートの対象/],
-        ['README.ko.md', /^이 릴리스 노트/],
-        ['i18n/README-ZH.md', /^发行说明适用于/],
-        ['i18n/README-TW.md', /^發行說明適用於/]
+        ['README.md', /^Latest stable\b/],
+        ['README.ja.md', /^最新の安定版/],
+        ['README.ko.md', /^최신 안정 버전/],
+        ['i18n/README-ZH.md', /^最新稳定版/],
+        ['i18n/README-TW.md', /^最新穩定版/]
     ].map(([file, pattern]) => ({ file, label: 'current version and install pins', pattern, currentHeading: true })),
     { file: 'docs/how-to/README.md', label: 'New in heading', pattern: /^#{1,6}\s+New in\b/, first: true, currentHeading: true },
     {
