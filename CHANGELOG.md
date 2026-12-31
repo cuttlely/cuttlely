@@ -4,6 +4,10 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Fixed
+
+-   If a new PostgreSQL installation stops during its first storage setup, Cuttlely retries on restart or stops for operator review. It no longer opens local SQLite side stores after the interruption (#906).
+
 ## [2.7.3] - 2026-12-30
 
 ### Added

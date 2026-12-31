@@ -6,7 +6,6 @@ import express, { Request, Response } from 'express'
 import 'global-agent/bootstrap'
 import http from 'http'
 import { once } from 'node:events'
-import fs from 'node:fs'
 import path from 'node:path'
 import { DataSource } from 'typeorm'
 import { AbortControllerPool } from './AbortControllerPool'
@@ -14,7 +13,7 @@ import { CachePool } from './CachePool'
 import { ChatFlow } from './database/entities/ChatFlow'
 import { getDataSource } from './DataSource'
 import { registerAppCredentialSource } from './utils/credentialSource'
-import { closeSideStores, registerAppStoreSource, sideStoreAdmission } from './utils/appStoreSource'
+import { closeSideStores, prepareInitialStorage, registerAppStoreSource, sideStoreAdmission } from './utils/appStoreSource'
 import { initializeSessionGrants } from './utils/sessionOwnership'
 import { initAuthSecrets } from './identity/authSecrets'
 import { applyAuthKitSwitchOnBoot } from './identity/production'
@@ -126,21 +125,10 @@ export class App {
         try {
             setBootStep('Opening the database')
             await this.AppDataSource.initialize()
-            const newPostgresApplication =
-                this.AppDataSource.options.type === 'postgres' &&
-                (
-                    await this.AppDataSource.query(`SELECT NOT EXISTS (SELECT FROM pg_tables WHERE schemaname=current_schema()
-                    AND tablename NOT IN ('cuttlely_server_settings','cuttlely_installation_key')) AS fresh`)
-                )[0].fresh === true
-            if (
-                newPostgresApplication &&
-                ['1', 'true'].includes(process.env.CUTTLELY_APP_DATABASE_STORES || '') &&
-                fs.existsSync(path.join(process.env.DATABASE_PATH ?? path.join(getUserHome(), '.cuttlely'), 'database.sqlite'))
-            ) {
-                throw new Error(
-                    'Found an existing SQLite application beside an empty PostgreSQL application. Copy the original installation before switching databases.'
-                )
-            }
+            const newPostgresApplication = await prepareInitialStorage(
+                this.AppDataSource,
+                process.env.DATABASE_PATH ?? path.join(getUserHome(), '.cuttlely')
+            )
             await verifyInstallationKey(this.AppDataSource, (message) => logger.warn(message))
             markDatabaseOpened()
             logger.info('📦 [server]: Data Source initialized successfully')
