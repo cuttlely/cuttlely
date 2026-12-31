@@ -476,6 +476,88 @@ test('storage inventory preserves compiler-managed playbook bodies and requires 
     )
 })
 
+test('interrupted initial PostgreSQL activation resumes after application migrations commit', { skip: skipReason }, async (t) => {
+    const server = createRequire(new URL('../../server/package.json', import.meta.url))
+    server('ts-node').register({ transpileOnly: true, project: server.resolve('./tsconfig.json') })
+    const { prepareInitialStorage } = server('./src/utils/appStoreSource.ts')
+    const { Init1693891895163 } = server('./src/database/migrations/postgres/1693891895163-Init.ts')
+    const source = await createTestSource()
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'initial-storage-'))
+    const previous = { ...process.env }
+    let controller
+    t.after(async () => {
+        await controller?.close()
+        closeDb()
+        closeQueueDb()
+        closeSessions()
+        configureHarnessPostgres(null)
+        useBackend(null)
+        selectEtlUploads(null)
+        selectPredictionFiles(null)
+        pauseStorage(false)
+        gate.open()
+        process.env = previous
+        await source.cleanup()
+        fs.rmSync(root, { recursive: true, force: true })
+    })
+    process.env.CUTTLELY_DATA_DIR = root
+    process.env.CUTTLELY_ETL_DIR = path.join(root, 'etl')
+    process.env.CUTTLELY_APP_DATABASE_STORES = '1'
+    const app = { options: { type: 'postgres' }, query: source.query }
+    const options = { source, enabled: true, config: source.connection, log: { info() {} } }
+    const newPostgresApplication = await prepareInitialStorage(app, root)
+    assert.equal(newPostgresApplication, true)
+    await source.query('CREATE EXTENSION IF NOT EXISTS "uuid-ossp"')
+    await source.transaction((tx) => new Init1693891895163().up(tx))
+
+    // Hold the coordinator's first writes in one transaction and disconnect before either becomes visible.
+    const interrupted = {
+        ...source,
+        async session() {
+            const member = await source.session()
+            let lost
+            return {
+                ...member,
+                onLost(listener) {
+                    lost = listener
+                },
+                async execute(sql, params) {
+                    if (sql.startsWith('CREATE TABLE IF NOT EXISTS public.cuttlely_storage_installation')) await member.execute('BEGIN')
+                    const result = await member.execute(sql, params)
+                    if (sql.startsWith('INSERT INTO cuttlely_storage.upgrade')) {
+                        await member.execute('SELECT pg_terminate_backend(pg_backend_pid())').finally(lost)
+                    }
+                    return result
+                }
+            }
+        }
+    }
+    await assert.rejects(startStorageUpgrade({ ...options, source: interrupted, newPostgresApplication }), { code: '57P01' })
+    assert.deepEqual(
+        await source.query(`SELECT to_regclass('chat_flow') AS app, to_regclass('public.cuttlely_storage_installation') AS installed,
+            to_regclass('cuttlely_storage.upgrade') AS control`),
+        [{ app: 'chat_flow', installed: null, control: null }]
+    )
+
+    const retry = await prepareInitialStorage(app, root)
+    assert.equal(retry, false)
+    await assert.rejects(startStorageUpgrade({ ...options, enabled: false }), /Restore CUTTLELY_APP_DATABASE_STORES/)
+    const local = path.join(root, 'dashflows.sqlite')
+    fs.writeFileSync(local, '')
+    await assert.rejects(startStorageUpgrade({ ...options, newPostgresApplication: retry }), /found local data/)
+    fs.unlinkSync(local)
+    controller = await startStorageUpgrade({ ...options, newPostgresApplication: retry })
+    const { get, backendName } = await import('../store.mjs')
+    await get('SELECT 1')
+    assert.deepEqual(
+        fs.readdirSync(root, { recursive: true }).filter((name) => name.endsWith('.sqlite')),
+        []
+    )
+    assert.equal(backendName(), 'postgres')
+    assert.equal((await controller.status()).phase, 'postgres')
+    assert.deepEqual(await source.query("SELECT to_regclass('public.cuttlely_storage_pending') AS pending"), [{ pending: null }])
+})
+
 test('coordinator loss closes storage access without marking idle phases as upgrades', { skip: skipReason }, async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'coordinator-loss-'))
     const priorData = process.env.CUTTLELY_DATA_DIR
