@@ -1,3 +1,4 @@
+import { spawnSync } from 'child_process'
 import fs from 'fs'
 import http from 'http'
 import os from 'os'
@@ -180,6 +181,42 @@ describe('OpenAPI spec loading', () => {
 
         it('times out a spec host that never answers', async () => {
             await expect(fetchSpecDocument(`${pub.base}/slow.yaml`, 200)).rejects.toThrow(/timed out/)
+        })
+
+        it('parses the alias fan-out shape under the 1 MB cap without exhausting the heap', () => {
+            const K = 10
+            const F = 6000
+            const L = 50000
+            let doc = ''
+            for (let k = 0; k < K; k++) {
+                const tag = [0, 1, 2].map((i) => String.fromCharCode(65 + (Math.floor(k / 26 ** i) % 26))).join('')
+                doc += `s${k}: &s${k} "${tag}${'A'.repeat(L - 3)}"\n`
+            }
+            for (let k = 0; k < K; k++) {
+                doc += `? [${('*s' + k + ', ').repeat(F).slice(0, -2)}]\n: ${k}\n`
+            }
+            expect(Buffer.byteLength(doc)).toBeLessThan(OPENAPI_SPEC_MAX_BYTES)
+
+            const componentsPkg = path.join(__dirname, '..', 'package.json')
+            const script = [
+                "const { createRequire } = require('module');",
+                "const fs = require('fs');",
+                `const req = createRequire(${JSON.stringify(componentsPkg)});`,
+                "const { load, JSON_SCHEMA } = req('js-yaml');",
+                "const doc = fs.readFileSync(0, 'utf8');",
+                'load(doc);',
+                'load(doc, { schema: JSON_SCHEMA });'
+            ].join('')
+            const result = spawnSync(process.execPath, ['--max-old-space-size=256', '-e', script], {
+                input: doc,
+                timeout: 10000,
+                encoding: 'utf8'
+            })
+            expect(result.error).toBeUndefined()
+            expect(result.signal).toBeNull()
+            expect(result.status).toBe(0)
+
+            expect(parseSpecDocument(doc)).toEqual(expect.any(Object))
         })
     })
 
