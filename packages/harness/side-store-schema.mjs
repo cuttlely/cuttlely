@@ -5,9 +5,9 @@ export const turnLeaseStatements = Object.freeze({
     release: 'DELETE FROM turns WHERE session_key = ? AND owner = ?'
 })
 
-export const claimQueuedJobSql = `UPDATE jobs SET status = 'running', updated_at = ?
+export const claimQueuedJobSql = `UPDATE jobs SET status = 'running', updated_at = ?, payload = json_set(payload, '$.workOwner', ?)
     WHERE id = (SELECT id FROM jobs WHERE status = 'queued'
-        AND (json_extract(payload, '$.workOwner') IS NULL OR json_extract(payload, '$.workOwner') = ?)
+        AND (json_extract(payload, '$.external') = 1 OR json_extract(payload, '$.workOwner') = ?)
         ORDER BY created_at LIMIT 1)
       AND status = 'queued' RETURNING id, payload, cancel_requested`
 

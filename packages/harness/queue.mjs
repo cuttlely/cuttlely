@@ -164,6 +164,18 @@ function failLostJob(db, id, payload, now) {
 // Read candidates before probing membership. No asynchronous wait holds the queue writer lock.
 export async function settleInterruptedQueue(gone) {
     const db = database()
+    // The local launcher can start a separate SQLite worker before web startup finishes.
+    // A foreign PID matters only for that local queue, never across PostgreSQL replicas.
+    const localWorker = db.dialect !== 'postgres' && queueMode() === 'external'
+    function ownerGone(owner) {
+        if (!localWorker || !/^\d+$/.test(owner) || Number(owner) === process.pid) return gone(owner)
+        try {
+            process.kill(Number(owner), 0)
+            return false
+        } catch (error) {
+            return error.code === 'ESRCH'
+        }
+    }
     const jobs = db.prepare("SELECT id,status,payload FROM jobs WHERE status IN ('queued','running')").all()
     const turns = db.prepare('SELECT session_key,owner FROM turns').all()
     for (const job of jobs) {
@@ -174,15 +186,16 @@ export async function settleInterruptedQueue(gone) {
             continue
         }
         if (!payload || typeof payload !== 'object') continue
-        if (job.status === 'queued' && (payload.external || (!payload.workOwner && queueMode() === 'external'))) continue
-        if (!(await gone(payload.workOwner))) continue
+        if (job.status === 'queued' && payload.external) continue
+        if (localWorker && !payload.workOwner) continue
+        if (!(await ownerGone(payload.workOwner))) continue
         immediate((tx) => {
             const row = tx.prepare('SELECT status,payload FROM jobs WHERE id=?').get(job.id)
             if (row?.status === job.status && row.payload === job.payload) failLostJob(tx, job.id, job.payload, Date.now())
         })
     }
     for (const turn of turns) {
-        if (await gone(turn.owner.split(':')[0]))
+        if (await ownerGone(turn.owner.split(':')[0]))
             db.prepare('DELETE FROM turns WHERE session_key=? AND owner=?').run(turn.session_key, turn.owner)
     }
 }
@@ -302,7 +315,10 @@ export function claimJob(idlePoll = false) {
     // The statement claims the first queued job and returns that same row to exactly one worker.
     const db = database()
     const now = Date.now()
-    const row = db.dialect === 'postgres' ? db.claimQueuedJob(now, idlePoll) : db.prepare(claimQueuedJobSql).get(now, localOwner)
+    const row =
+        db.dialect === 'postgres'
+            ? db.claimQueuedJob(now, idlePoll)
+            : db.prepare(claimQueuedJobSql).get(now, String(process.pid), localOwner)
     if (!row) return null
     return { id: row.id, payload: JSON.parse(row.payload), cancelRequested: row.cancel_requested === 1 }
 }
