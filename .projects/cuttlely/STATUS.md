@@ -58,7 +58,9 @@ Focused checks on Node 24.15.0 from the earlier head: `CUTTLELY_TEST_PG_REQUIRED
 
 ## Current checkout
 
-Branch work for [#907](https://github.com/cuttlely/cuttlely/issues/907) settles interrupted team jobs, turns, Agentflow executions, schedule logs and document refreshes at startup. Shared PostgreSQL recovery checks the recorded owner's coordinator lease. Older rows and separate loader submissions without a known owner stay untouched.
+[Draft #922](https://github.com/cuttlely/cuttlely/pull/922) covers part of [#907](https://github.com/cuttlely/cuttlely/issues/907). Outside BullMQ queue mode, web startup terminates direct Agentflow executions and fails running schedule logs only for a recorded direct owner that is gone. Web and harness worker startup also fail interrupted team jobs and release chat locks, including non-expiring locks. The harness store selects the proof independently of the application database. PostgreSQL checks the coordinator lease. Local SQLite requires the same Linux boot and PID namespace and a missing PID or changed start time, including with PostgreSQL application tables. Live, unknown and unverifiable owners and pending external jobs stay untouched by startup.
+
+MySQL, MariaDB, all document loaders (including Studio Save and Process) and BullMQ queue mode remain outside this change. BullMQ can replay a stalled job and repeat an external action. The nullable application columns support the shared entities on all four drivers. The recovery regression runs in `pnpm etl:check`, the storage-recovery lane and the analyst PostgreSQL matrix.
 
 On main, [#921](https://github.com/cuttlely/cuttlely/pull/921) records pending PostgreSQL storage setup before application migrations. After an interruption the web server retries activation or stops for operator review. The regression in `packages/etl/check/upgrade-control.test.mjs` disconnects the coordinator and checks the first ETL query after restart.
 
