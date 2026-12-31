@@ -8,6 +8,7 @@ import path from 'path'
 import { executeAgentFlow } from './buildAgentflow'
 import * as usage from '../services/usage'
 
+jest.mock('./appStoreSource', () => ({ workOwner: () => 'direct.fixture' }))
 jest.mock('./logger', () => ({
     __esModule: true,
     default: { warn: jest.fn(), info: jest.fn(), debug: jest.fn(), error: jest.fn(), verbose: jest.fn() }
@@ -95,6 +96,7 @@ const canvas = JSON.stringify({
 
 function dataSource() {
     const executions: Record<string, any>[] = []
+    const writes: Array<[string, string | null]> = []
     let nextId = 1
     const repo = (entity: any) => {
         const table = typeof entity === 'function' ? entity.name : String(entity)
@@ -108,6 +110,7 @@ function dataSource() {
                     ) || null,
                 create: (value: any) => value,
                 save: async (value: any) => {
+                    writes.push([value.state, value.workOwner])
                     if (!value.id) value.id = `exec-${nextId++}`
                     const existing = executions.find((row) => row.id === value.id)
                     if (existing) Object.assign(existing, value)
@@ -137,7 +140,7 @@ function dataSource() {
             }
         }
     }
-    return { executions, appDataSource: { getRepository: repo, options: { type: 'sqlite' }, query: async () => undefined } }
+    return { executions, writes, appDataSource: { getRepository: repo, options: { type: 'sqlite' }, query: async () => undefined } }
 }
 
 const chatflow = {
@@ -175,7 +178,7 @@ describe('loop resume keeps finished passes', () => {
 
     it('counts the finished pass, the stopped pass, and the calls after approval once each', async () => {
         const spy = jest.spyOn(usage, 'recordCompletedRun').mockImplementation(() => Promise.resolve())
-        const { appDataSource } = dataSource()
+        const { appDataSource, writes } = dataSource()
         try {
             const stopped = await run(appDataSource)
             expect(stopped.agentFlowExecutedData.map((step: any) => `${step.nodeLabel}:${step.status}`)).toEqual([
@@ -184,6 +187,9 @@ describe('loop resume keeps finished passes', () => {
                 'Again:FINISHED',
                 'Baker:STOPPED'
             ])
+            expect(writes[0]).toEqual(['INPROGRESS', 'direct.fixture'])
+            expect(writes.at(-1)).toEqual(['STOPPED', null])
+            writes.length = 0
             expect(spy).not.toHaveBeenCalled()
 
             spy.mockClear()
@@ -195,6 +201,8 @@ describe('loop resume keeps finished passes', () => {
                 'Baker:FINISHED',
                 'Again:FINISHED'
             ])
+            expect(writes[0]).toEqual(['INPROGRESS', 'direct.fixture'])
+            expect(writes.at(-1)).toEqual(['FINISHED', null])
             expect(spy).toHaveBeenCalledTimes(1)
             const lines = usage.usageLinesFromRun(spy.mock.calls[0][1].result)
             expect(lines).toEqual([
