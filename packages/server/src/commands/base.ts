@@ -228,8 +228,35 @@ export abstract class BaseCommand extends Command {
     async init(): Promise<void> {
         await super.init()
 
-        process.on('SIGTERM', this.onTerminate())
-        process.on('SIGINT', this.onTerminate())
+        const terminate = this.onTerminate()
+        let forwarded = false
+        let first: { signal: NodeJS.Signals; forwarded: boolean } | undefined
+        const stop = (signal: NodeJS.Signals) => {
+            // A tree stop can reach us directly and through the supervisor, in either order.
+            // Pair those two deliveries once. A repeat on either route still forces exit.
+            if (first && first.signal === signal && first.forwarded !== forwarded) {
+                first = undefined
+                return
+            }
+            first = { signal, forwarded }
+            return terminate()
+        }
+        process.on('SIGTERM', stop)
+        process.on('SIGINT', stop)
+        if (process.argv[2] === 'start' && process.env.CUTTLELY_COORDINATOR_SUPERVISED === '1' && process.channel && process.send) {
+            process.on('message', (signal) => {
+                if (signal !== 'SIGTERM' && signal !== 'SIGINT') return
+                // Notify other signal listeners too, including telemetry shutdown.
+                forwarded = true
+                try {
+                    process.emit(signal, signal)
+                } finally {
+                    forwarded = false
+                }
+            })
+            process.channel.unref()
+            process.send('ready-for-stop')
+        }
 
         // Prevent throw new Error from crashing the app
         // TODO: Get rid of this and send proper error message to ui
