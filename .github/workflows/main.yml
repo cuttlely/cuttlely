@@ -547,7 +547,7 @@ jobs:
                   CUTTLELY_TEST_PG_REQUIRED: '1'
                   CUTTLELY_TEST_PG_URL: postgres://postgres@localhost:5432/postgres
               run: pnpm --filter @cuttlely/components test:pinned
-            - name: Interrupted work on SQLite and PostgreSQL
+            - name: Interrupted work on PostgreSQL
               env:
                   PGPASSWORD: postgres
                   CUTTLELY_TEST_PG_REQUIRED: '1'

@@ -3,12 +3,11 @@ import { randomUUID } from 'node:crypto'
 import { assertHarnessCaller, serializableCaller, serializableNestedFlowCaller } from './caller.mjs'
 import { HarnessError } from './errors.mjs'
 import { validateRunMode } from './run-mode.mjs'
-import { localWorkOwner } from './try-live.mjs'
-import { database, immediate, lockTtlMs, turnBusyError } from './lock.mjs'
+import { claimedJob, database, immediate, jobTurnOwner, lockTtlMs, turnBusyError } from './lock.mjs'
 import { promptImages } from './images.mjs'
 import { sessionKey } from './session.mjs'
 import { acceptedUsageJob, claimQueuedJobSql, openUsageRun } from './side-store-schema.mjs'
-import { harnessUsesPostgres, queueOwner, listenForQueueWork, notifyQueueWorkers } from './side-store-postgres.mjs'
+import { harnessUsesPostgres, listenForQueueWork, notifyQueueWorkers } from './side-store-postgres.mjs'
 import { accountReturnedBackgroundRun, finishHarnessRun, getRun, newRunId, queuedHistoryIdSql, settleLostQueueRun } from './history.mjs'
 import { getHarness } from './store.mjs'
 import availability from './availability.cjs'
@@ -27,7 +26,6 @@ import {
 export { appendEvent }
 
 const localRuns = new Map()
-const localOwner = localWorkOwner || 'unknown.' + randomUUID()
 let inlineActive = 0
 let workerContextFor = null
 
@@ -162,29 +160,24 @@ function failLostJob(db, id, payload, now) {
     ).run(message, now, historyId ? JSON.stringify({ runId: historyId }) : null, id)
 }
 
-// Read candidates before probing membership. No asynchronous wait holds the queue writer lock.
+// Probe without holding the queue writer lock. Recheck the claim before settling it and its turn together.
 export async function settleInterruptedQueue(gone) {
-    const db = database()
-    const jobs = db.prepare("SELECT id,status,payload FROM jobs WHERE status IN ('queued','running')").all()
-    const turns = db.prepare('SELECT session_key,owner FROM turns').all()
-    for (const job of jobs) {
-        let payload
+    if (!harnessUsesPostgres()) return
+    const jobs = database().prepare("SELECT id,payload FROM jobs WHERE status='running'").all()
+    for (const { id, payload } of jobs) {
+        let claim
         try {
-            payload = JSON.parse(job.payload)
+            claim = JSON.parse(payload)
         } catch {
             continue
         }
-        if (!payload || typeof payload !== 'object') continue
-        if (job.status === 'queued' && payload.external) continue
-        if (!(await gone(payload.workOwner))) continue
-        immediate((tx) => {
-            const row = tx.prepare('SELECT status,payload FROM jobs WHERE id=?').get(job.id)
-            if (row?.status === job.status && row.payload === job.payload) failLostJob(tx, job.id, job.payload, Date.now())
+        if (!(await gone(claim?.workOwner))) continue
+        immediate((db) => {
+            const row = db.prepare("SELECT session_key,payload FROM jobs WHERE id=? AND status='running'").get(id)
+            if (row?.payload !== payload) return
+            failLostJob(db, id, payload, Date.now())
+            db.prepare('DELETE FROM turns WHERE session_key=? AND owner=?').run(row.session_key, jobTurnOwner({ id, payload: claim }))
         })
-    }
-    for (const turn of turns) {
-        if (await gone(turn.owner.split(':')[0]))
-            db.prepare('DELETE FROM turns WHERE session_key=? AND owner=?').run(turn.session_key, turn.owner)
     }
 }
 
@@ -265,8 +258,6 @@ export function enqueueHarnessJob(args) {
     const id = `job_${randomUUID()}`
     const now = Date.now()
     const admitted = jobPayload(args)
-    if (queueMode() === 'external') admitted.external = true
-    else admitted.workOwner = harnessUsesPostgres() ? queueOwner() : localOwner
     // A synchronous waiter has no precreated history row. Reserve its id before dispatch
     // so another process can settle that exact row without opting into background result retention.
     if (!admitted.runId) admitted.syncHistoryId = newRunId()
@@ -303,10 +294,7 @@ export function claimJob(idlePoll = false) {
     // The statement claims the first queued job and returns that same row to exactly one worker.
     const db = database()
     const now = Date.now()
-    const row =
-        db.dialect === 'postgres'
-            ? db.claimQueuedJob(now, idlePoll)
-            : db.prepare(claimQueuedJobSql).get(now, localOwner, queueMode() === 'external' ? null : localOwner)
+    const row = db.dialect === 'postgres' ? db.claimQueuedJob(now, idlePoll) : db.prepare(claimQueuedJobSql).get(now)
     if (!row) return null
     return { id: row.id, payload: JSON.parse(row.payload), cancelRequested: row.cancel_requested === 1 }
 }
@@ -647,6 +635,7 @@ async function executeClaimedJob(job, selected) {
         local?.onRecorded?.(row)
     }
     const runArgs = {
+        [claimedJob]: job,
         name: job.payload.name,
         // Omission in an admitted job represents Router, even if a later publish changes the default.
         mode: job.payload.mode ?? 'router',
@@ -851,19 +840,9 @@ export async function waitForJob(id, { onEvent, signal, timeoutMs } = {}) {
 function kickInline() {
     if (queueMode() !== 'inline') return
     const limit = workerConcurrency()
-    for (const [id, request] of localRuns) {
-        if (inlineActive >= limit || jobsStopped()) return
-        if (request.claimed) continue
-        // Only the waiting request can start its inline job, even while another replica is booting.
-        const row = database()
-            .prepare(
-                `UPDATE jobs SET status='running',updated_at=?
-            WHERE id=? AND status='queued' RETURNING id,payload,cancel_requested`
-            )
-            .get(Date.now(), id)
-        request.claimed = true
-        if (!row) continue
-        const job = { id, payload: JSON.parse(row.payload), cancelRequested: row.cancel_requested === 1 }
+    while (inlineActive < limit) {
+        const job = claimJob()
+        if (!job) return
         inlineActive += 1
         executeJob(job)
             .catch(() => {
@@ -891,21 +870,22 @@ export async function runQueuedHarness(args) {
     const { assertHarnessWorkspace } = await import('./run.mjs')
     assertHarnessWorkspace(args.name, args.flowOptions, args.record)
     availability.assertRuntimeAvailable(undefined, selectAgentEngine(args.name))
-    const job = enqueueHarnessJob(args)
+    let job
+    try {
+        job = enqueueHarnessJob(args)
+    } catch (error) {
+        // A crashed process can leave a queued row. Claiming it here lets that chat accept a later turn.
+        if (error?.code === 'busy') kickInline()
+        throw error
+    }
     if (queueHooks.afterEnqueue) await queueHooks.afterEnqueue(job)
     localRuns.set(job.id, { args, disconnect: args.signal && jobDisconnect(job.id) })
     try {
         kickInline()
         return await waitForJob(job.id, { onEvent: args.onEvent, signal: args.signal, timeoutMs: args.timeoutMs })
     } finally {
-        const pending = localRuns.get(job.id)
+        // An external worker cannot remove the waiting process's request context.
         localRuns.delete(job.id)
-        if (queueMode() === 'inline' && pending && !pending.claimed) {
-            immediate((db) => {
-                const row = db.prepare("SELECT payload FROM jobs WHERE id=? AND status='queued'").get(job.id)
-                if (row) failLostJob(db, job.id, row.payload, Date.now())
-            })
-        }
     }
 }
 

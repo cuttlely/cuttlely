@@ -1,5 +1,5 @@
 import { assertJobsAllowed, assertStorageReady } from './side-store-maintenance.mjs'
-import { harnessUsesPostgres, openHarnessPostgres, queueOwner, tryProfileLease, releaseProfileLease } from './side-store-postgres.mjs'
+import { harnessUsesPostgres, openHarnessPostgres, tryProfileLease, releaseProfileLease } from './side-store-postgres.mjs'
 import { QUEUE_SCHEMA, insertTurnLease, turnLeaseStatements } from './side-store-schema.mjs'
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
@@ -9,7 +9,7 @@ import { turnBudgetMs } from './budget.mjs'
 import { HarnessError } from './errors.mjs'
 import { dataRoot } from './paths.mjs'
 import { sessionKey } from './session.mjs'
-import { localWorkOwner, processGone, processStartTicks } from './try-live.mjs'
+import { processStartTicks } from './try-live.mjs'
 
 export const BUSY_MESSAGE = 'A reply is still in progress in this chat. Try again in a moment.'
 
@@ -92,9 +92,15 @@ function writeTurnLease(action, ...params) {
     return db.prepare(turnLeaseStatements[action]).run(...params)
 }
 
-export function acquireTurn(name, chatId) {
+// Only a claimed PostgreSQL job can identify its exact turn during recovery.
+export const claimedJob = Symbol('claimedJob')
+export function jobTurnOwner(job) {
+    if (harnessUsesPostgres() && job?.payload.workOwner) return `${job.payload.workOwner}:${job.id}`
+}
+
+export function acquireTurn(name, chatId, job) {
     const key = sessionKey(name, chatId)
-    const owner = `${queueOwner() || localWorkOwner || process.pid}:${randomUUID()}`
+    const owner = jobTurnOwner(job) || `${process.pid}:${randomUUID()}`
     const now = Date.now()
     try {
         const acquired = writeTurnLease('acquire', key, owner, expiresAt(now))
@@ -197,7 +203,14 @@ export async function acquireTryProfileTurn(scope, { wait = false } = {}) {
         const acquired = immediate((db) => {
             const row = db.prepare('SELECT owner, pid, started_at FROM try_profile_turns WHERE scope = ?').get(scope)
             if (row) {
-                if (!processGone(row.pid, row.started_at)) return false
+                let alive = true
+                try {
+                    process.kill(row.pid, 0)
+                } catch (error) {
+                    alive = error?.code !== 'ESRCH'
+                }
+                const currentStart = processStartTicks(row.pid)
+                if (alive && (!row.started_at || !currentStart || row.started_at === currentStart)) return false
                 db.prepare('DELETE FROM try_profile_turns WHERE scope = ? AND owner = ?').run(scope, row.owner)
             }
             db.prepare('INSERT INTO try_profile_turns (scope, owner, pid, started_at) VALUES (?, ?, ?, ?)').run(

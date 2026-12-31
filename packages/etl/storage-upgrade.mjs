@@ -122,7 +122,7 @@ export async function startStorageUpgrade({
     const q = async (sql, params = []) => (await execute(sql, params)).rows
     let state = { phase: 'sqlite', files: [] }
     const leases = new Set()
-    const workOwner = randomUUID()
+    const workOwner = process.env.MODE === 'queue' ? undefined : randomUUID()
     const members = new Set()
     let releaseOwner
     async function tryLease(key, held = leases) {
@@ -938,8 +938,10 @@ export async function startStorageUpgrade({
         maintenance(progressing(state.phase))
         if (!progressing(state.phase)) await activate()
         // Use the existing reserved session. Membership must never count as a running ETL job.
-        releaseOwner = await tryLease('work:' + workOwner, members)
-        if (!releaseOwner) refuse('Could not register this storage member.')
+        if (workOwner) {
+            releaseOwner = await tryLease('work:' + workOwner, members)
+            if (!releaseOwner) refuse('Could not register this storage member.')
+        }
         scheduleHeartbeat()
         return {
             workOwner,
@@ -964,7 +966,7 @@ export async function startStorageUpgrade({
                 try {
                     if (heartbeatFlight) await heartbeatFlight
                     await releaseJobPause(!memberLost)
-                    if (!memberLost) await releaseOwner()
+                    if (!memberLost) await releaseOwner?.()
                     if (!memberLost) await q('SELECT pg_advisory_unlock_shared(' + lock + ')')
                 } catch (error) {
                     closeError = error

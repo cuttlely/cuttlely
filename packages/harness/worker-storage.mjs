@@ -8,13 +8,7 @@ export function loadWorkerSettings() {
 }
 
 export async function startWorkerStorage() {
-    const dialect = process.env.DATABASE_TYPE?.toLowerCase() || 'sqlite'
-    if (dialect === 'sqlite') {
-        const { settleInterruptedWork } = await import('../etl/interrupted-work.mjs')
-        await settleInterruptedWork({ dialect }, undefined, true)
-        return
-    }
-    if (dialect !== 'postgres') return
+    if (process.env.DATABASE_TYPE?.toLowerCase() !== 'postgres') return
     const { getDataSource } = server('./dist/DataSource.js')
     const { verifyInstallationKey } = server('./dist/settings/keyGuard.js')
     const { registerAppCredentialSource } = server('./dist/utils/credentialSource.js')

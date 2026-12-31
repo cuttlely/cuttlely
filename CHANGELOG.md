@@ -6,7 +6,7 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Fixed
 
--   Outside BullMQ queue mode, startup can release chat locks and fail interrupted team jobs, terminate direct Agentflow runs and fail running schedule entries when the recorded owner is gone. PostgreSQL uses coordinator leases. Local SQLite requires the same Linux boot and PID namespace plus process start information. MySQL, MariaDB, document loaders and BullMQ stalled-job replay remain outside this fix (part of #907).
+-   Outside BullMQ queue mode, PostgreSQL startup recovery now checks the recorded process’s advisory lease on its reserved coordinator session. If the lease is gone, startup fails running agent team jobs and releases only their turns, terminates active direct Agentflow executions and fails running direct schedule occurrences. It never replays work or changes schedules. Queued jobs, ownerless rows, document loaders and other storage drivers remain outside this fix (part of #907).
 
 -   If a new PostgreSQL installation stops during its first storage setup, Cuttlely retries on restart or stops for operator review. It no longer opens local SQLite side stores after the interruption (#906).
 
