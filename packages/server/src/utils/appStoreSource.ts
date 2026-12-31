@@ -221,6 +221,8 @@ export async function registerAppStoreSource<FileStore = unknown>(
 
 type CoordinatorFailure = { code: string; message: string }
 type Coordinator = {
+    workOwner: string
+    ownerGone: (owner: string) => Promise<boolean>
     jobsPaused: () => boolean
     paused: () => boolean
     failure: () => CoordinatorFailure | null
@@ -234,6 +236,13 @@ type Coordinator = {
 }
 let coordinator: Coordinator | undefined
 let admitted = 0
+
+export const workOwner = () => coordinator?.workOwner
+
+export async function settleInterruptedWork(dataSource: DataSource, queueOnly = false) {
+    const recovery = await loadStoreModule('etl', 'interrupted-work.mjs')
+    await recovery.settleInterruptedWork(makeAppStoreSource(dataSource), coordinator, queueOnly)
+}
 
 export const storageCoordinatorFailure = () => coordinator?.failure()
 

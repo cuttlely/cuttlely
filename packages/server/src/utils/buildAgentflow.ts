@@ -1,3 +1,4 @@
+import { workOwner } from './appStoreSource'
 import { assertPublishedFlow } from './unpublishedFlow'
 import { resolveShowToolEvents, streamChatflowSafe } from '@cuttlely/components'
 import { DataSource } from 'typeorm'
@@ -228,6 +229,7 @@ const addExecution = async (
     const bodyExecution = {
         agentflowId,
         state: 'INPROGRESS',
+        workOwner: workOwner(),
         sessionId,
         workspaceId,
         executionData: JSON.stringify(agentFlowExecutedData)
@@ -262,6 +264,7 @@ const updateExecution = async (appDataSource: DataSource, executionId: string, w
     }
     if (data && data.state) {
         bodyExecution.state = data.state
+        bodyExecution.workOwner = data.state === 'INPROGRESS' ? workOwner() : null
 
         if (data.state === 'STOPPED') {
             bodyExecution.stoppedDate = new Date()

@@ -25,6 +25,7 @@ const mockAppServer = {
     AppDataSource: mockAppDataSource
 }
 
+jest.mock('../../utils/appStoreSource', () => ({ workOwner: () => 'member-1' }))
 jest.mock('../../database/entities/ScheduleRecord', () => ({
     ScheduleRecord: class ScheduleRecord {},
     ScheduleTriggerType: { AGENTFLOW: 'AGENTFLOW' }
@@ -470,6 +471,7 @@ describe('createTriggerLog', () => {
             expect.objectContaining({
                 scheduleRecordId: 'rec-1',
                 status: ScheduleTriggerStatus.RUNNING,
+                workOwner: 'member-1',
                 targetId: 'flow-1'
             })
         )
@@ -500,7 +502,7 @@ describe('updateTriggerLog', () => {
 
         expect(mockRepo.update).toHaveBeenCalledWith(
             { id: 'log-1' },
-            { status: ScheduleTriggerStatus.SUCCEEDED, elapsedTimeMs: 1234, executionId: 'exec-1' }
+            { status: ScheduleTriggerStatus.SUCCEEDED, elapsedTimeMs: 1234, executionId: 'exec-1', workOwner: null }
         )
     })
 

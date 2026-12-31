@@ -1,11 +1,14 @@
+import { queueOwner } from './side-store-postgres.mjs'
+
 // Ordinary admission, save/delete, and maintenance retain their common PostgreSQL queue writer fence.
 // Equal timestamps permit either oldest job in the serial queue. Resolve such ties identically in
 // both reads of the preview. An incompatible or unexamined queue head is never skipped.
-const queuedHead = "SELECT id FROM jobs WHERE status='queued' ORDER BY created_at, id LIMIT 1"
+const queuedHead = () => `SELECT id FROM jobs WHERE status='queued'
+    ${queueOwner() ? "AND payload::jsonb->>'external' = 'true'" : ''} ORDER BY created_at, id LIMIT 1`
 
 // Undefined means the queue can be polled again. False means a queued job must wait for a free worker.
 export function inspectHead(db, classify) {
-    const row = db.prepare(`SELECT id,payload FROM jobs WHERE id=(${queuedHead})`).get()
+    const row = db.prepare(`SELECT id,payload FROM jobs WHERE id=(${queuedHead()})`).get()
     if (!row) return
     let payload
     try {
@@ -22,13 +25,15 @@ export function claimInspectedHead(db, inspected) {
     // Both text comparisons are byte-exact even with a case-insensitive database collation.
     // A direct concurrent UPDATE/DELETE of the existing roster row must finish before it can qualify.
     // The generic adapter takes the unchanged exclusive queue writer fence before this statement.
-    const sql = `UPDATE jobs SET status='running',updated_at=?
-        WHERE id=? AND status='queued' AND payload COLLATE "C"=? AND id=(${queuedHead})
+    const owner = queueOwner()
+    const stamp = owner ? ", payload=(payload::jsonb || jsonb_build_object('workOwner',?::text))::text" : ''
+    const sql = `UPDATE jobs SET status='running',updated_at=?${stamp}
+        WHERE id=? AND status='queued' AND payload COLLATE "C"=? AND id=(${queuedHead()})
           AND EXISTS (SELECT 1 FROM harness_records WHERE entry=? AND content COLLATE "C"=? FOR SHARE)
         RETURNING id,payload,cancel_requested`
     let row
     try {
-        row = db.prepare(sql).get(Date.now(), id, payloadBytes, selected.entry, selected.content)
+        row = db.prepare(sql).get(Date.now(), ...(owner ? [owner] : []), id, payloadBytes, selected.entry, selected.content)
     } catch (error) {
         // A SELECT-only role may have no tuple-lock privilege on the roster. Leave this job queued
         // until it can run alone under the normal reader policy.

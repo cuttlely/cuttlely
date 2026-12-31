@@ -1,3 +1,4 @@
+import { workOwner } from '../../utils/appStoreSource'
 import { Document } from '@langchain/core/documents'
 import {
     addArrayFilesToStorage,
@@ -757,7 +758,8 @@ export const previewChunks = async ({ appDataSource, componentNodes, data, orgId
 const saveProcessingLoader = async (
     appDataSource: DataSource,
     data: IDocumentStoreLoaderForPreview,
-    workspaceId: string
+    workspaceId: string,
+    processingOwner?: string
 ): Promise<IDocumentStoreLoader> => {
     try {
         const entity = await appDataSource.getRepository(DocumentStore).findOneBy({
@@ -796,6 +798,8 @@ const saveProcessingLoader = async (
                 splitterConfig: data.splitterConfig,
                 totalChunks: 0,
                 totalChars: 0,
+                workOwner: processingOwner,
+                error: undefined,
                 status: DocumentStoreStatus.SYNCING
             }
             if (data.credential) {
@@ -815,6 +819,7 @@ const saveProcessingLoader = async (
                 splitterConfig: data.splitterConfig,
                 totalChunks: 0,
                 totalChars: 0,
+                workOwner: processingOwner,
                 status: DocumentStoreStatus.SYNCING
             }
             if (data.credential) {
@@ -1061,6 +1066,8 @@ const _saveChunksToStorage = async (
             loader.totalChunks = response.totalChunks
             loader.totalChars = totalChars
         }
+        delete loader.workOwner
+        delete loader.error
         loader.status = 'SYNC'
         // have a flag and iterate over the loaders and update the entity status to SYNC
         const allSynced = existingLoaders.every((ldr: IDocumentStoreLoader) => ldr.status === 'SYNC')
@@ -1916,7 +1923,7 @@ const upsertDocStore = async (
     }
 
     try {
-        const newLoader = await saveProcessingLoader(appDataSource, processData, workspaceId)
+        const newLoader = await saveProcessingLoader(appDataSource, processData, workspaceId, workOwner())
         const result = await processLoader({
             appDataSource,
             componentNodes,

@@ -1,5 +1,5 @@
 import { assertJobsAllowed, assertStorageReady } from './side-store-maintenance.mjs'
-import { harnessUsesPostgres, openHarnessPostgres, tryProfileLease, releaseProfileLease } from './side-store-postgres.mjs'
+import { harnessUsesPostgres, openHarnessPostgres, queueOwner, tryProfileLease, releaseProfileLease } from './side-store-postgres.mjs'
 import { QUEUE_SCHEMA, insertTurnLease, turnLeaseStatements } from './side-store-schema.mjs'
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
@@ -94,7 +94,7 @@ function writeTurnLease(action, ...params) {
 
 export function acquireTurn(name, chatId) {
     const key = sessionKey(name, chatId)
-    const owner = `${process.pid}:${randomUUID()}`
+    const owner = `${queueOwner() || process.pid}:${randomUUID()}`
     const now = Date.now()
     try {
         const acquired = writeTurnLease('acquire', key, owner, expiresAt(now))

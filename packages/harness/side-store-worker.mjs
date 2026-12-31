@@ -2,7 +2,7 @@
 import { parentPort, workerData } from 'node:worker_threads'
 import { createRequire } from 'node:module'
 import { harnessSchema, queueWakeChannel, registerSideSchema } from './side-store-identity.mjs'
-import { claimQueuedJobSql, postgresHarnessDdl, turnLeaseStatements } from './side-store-schema.mjs'
+import { postgresHarnessDdl, turnLeaseStatements } from './side-store-schema.mjs'
 
 const requireServer = createRequire(new URL('../server/package.json', import.meta.url))
 const { Pool, Client, escapeIdentifier, escapeLiteral } = requireServer('pg')
@@ -164,7 +164,13 @@ async function finish(client, command) {
 // operators explicitly, just as the transactional queue path selects its own schema.
 const queueSchema = harnessSchema('queue')
 // A standalone claim sends the fixed UPDATE with the fence, then commits after checking its returned integers.
-const claimAfterQueueFence = `${transactionStart('queue')}; ${claimQueuedJobSql}`
+function postgresClaim(owner) {
+    const stamp = owner ? `, payload = (payload::jsonb || jsonb_build_object('workOwner', ${escapeLiteral(owner)}::text))::text` : ''
+    const external = owner ? "AND payload::jsonb->>'external' = 'true'" : ''
+    return `UPDATE jobs SET status='running', updated_at=? ${stamp}
+        WHERE id = (SELECT id FROM jobs WHERE status='queued' ${external} ORDER BY created_at LIMIT 1)
+        AND status='queued' RETURNING id,payload,cancel_requested`
+}
 // A subsequent SELECT gets a fresh snapshot after Cuttlely writers release the queue lock.
 const queueReadFence = `SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
                         SELECT pg_catalog.pg_advisory_xact_lock_shared(pg_catalog.hashtext(${escapeLiteral(queueSchema)}));`
@@ -399,9 +405,10 @@ async function execute({ scope, op, sql, params, owner, key, payload, usage, dea
     let result
     try {
         if (claim) {
+            const claimQueuedJobSql = postgresClaim(owner)
             const response = active
                 ? await client.query(claimQueuedJobSql.replace('?', '$1'), params)
-                : (await client.query(claimAfterQueueFence.replace('?', String(params[0])))).at(-1)
+                : (await client.query(transactionStart('queue') + '; ' + claimQueuedJobSql.replace('?', String(params[0])))).at(-1)
             normalizeBigInts(response)
             result = response.rows[0]
         } else if (op === 'appendJobEvent') {

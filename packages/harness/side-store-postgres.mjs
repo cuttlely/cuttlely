@@ -13,11 +13,14 @@ const requireServer = createRequire(new URL('../server/package.json', import.met
 
 let worker
 let config
+let workOwner
+export const queueOwner = () => workOwner
 let records
 export function harnessRecordDatabase() {
     return (records ??= openHarnessPostgres('queue'))
 }
-export function configureHarnessPostgres(options) {
+export function configureHarnessPostgres(options, owner) {
+    workOwner = owner
     if (worker) void worker.terminate()
     worker = undefined
     records = undefined
@@ -203,7 +206,7 @@ export function openHarnessPostgres(scope, { existingOnly = false, prepared } = 
         ...(scope === 'queue' && {
             pollJob,
             claimQueuedJob(now, idlePoll) {
-                return request({ scope, op: 'claimQueuedJob', params: [now], action: idlePoll ? 'poll' : undefined })
+                return request({ scope, op: 'claimQueuedJob', owner: workOwner, params: [now], action: idlePoll ? 'poll' : undefined })
             },
             writeTurnLease(action, params) {
                 return request({ scope, op: 'writeTurnLease', action, params })

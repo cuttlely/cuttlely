@@ -6,7 +6,9 @@ export const turnLeaseStatements = Object.freeze({
 })
 
 export const claimQueuedJobSql = `UPDATE jobs SET status = 'running', updated_at = ?
-    WHERE id = (SELECT id FROM jobs WHERE status = 'queued' ORDER BY created_at LIMIT 1)
+    WHERE id = (SELECT id FROM jobs WHERE status = 'queued'
+        AND (json_extract(payload, '$.workOwner') IS NULL OR json_extract(payload, '$.workOwner') = ?)
+        ORDER BY created_at LIMIT 1)
       AND status = 'queued' RETURNING id, payload, cancel_requested`
 
 export const QUEUE_SCHEMA = `CREATE TABLE IF NOT EXISTS turns (
