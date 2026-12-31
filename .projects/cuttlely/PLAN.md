@@ -144,7 +144,7 @@ Cuttlely 2.0.0 and later use CHROMATA and do not bundle the Hermes runtime. Cutt
 
 ## Next concrete tasks
 
-The dependency updates in [#881](https://github.com/cuttlely/cuttlely/pull/881), [#882](https://github.com/cuttlely/cuttlely/pull/882) and [#920](https://github.com/cuttlely/cuttlely/pull/920) are on main. Initial PostgreSQL activation recovery is branch work for [#906](https://github.com/cuttlely/cuttlely/issues/906). Keep the remaining coordinator work separate in [#907](https://github.com/cuttlely/cuttlely/issues/907) and [#909](https://github.com/cuttlely/cuttlely/issues/909).
+The dependency updates in [#881](https://github.com/cuttlely/cuttlely/pull/881), [#882](https://github.com/cuttlely/cuttlely/pull/882) and [#920](https://github.com/cuttlely/cuttlely/pull/920) are on main. Initial PostgreSQL activation recovery landed in [#921](https://github.com/cuttlely/cuttlely/pull/921). Startup cleanup for interrupted work is branch work for [#907](https://github.com/cuttlely/cuttlely/issues/907). Keep [#909](https://github.com/cuttlely/cuttlely/issues/909) separate.
 
 [#854](https://github.com/cuttlely/cuttlely/pull/854) landed on `main` in `69da446c` and refreshes the project handoff after [#851](https://github.com/cuttlely/cuttlely/pull/851). [#859](https://github.com/cuttlely/cuttlely/pull/859) landed on `main` at `1a056eb7` and describes the 2.7.2 changes in the docs, README, FAQ and website.
 
