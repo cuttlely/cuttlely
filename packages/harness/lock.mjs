@@ -9,7 +9,7 @@ import { turnBudgetMs } from './budget.mjs'
 import { HarnessError } from './errors.mjs'
 import { dataRoot } from './paths.mjs'
 import { sessionKey } from './session.mjs'
-import { processStartTicks } from './try-live.mjs'
+import { localWorkOwner, processGone, processStartTicks } from './try-live.mjs'
 
 export const BUSY_MESSAGE = 'A reply is still in progress in this chat. Try again in a moment.'
 
@@ -94,7 +94,7 @@ function writeTurnLease(action, ...params) {
 
 export function acquireTurn(name, chatId) {
     const key = sessionKey(name, chatId)
-    const owner = `${queueOwner() || process.pid}:${randomUUID()}`
+    const owner = `${queueOwner() || localWorkOwner || process.pid}:${randomUUID()}`
     const now = Date.now()
     try {
         const acquired = writeTurnLease('acquire', key, owner, expiresAt(now))
@@ -197,14 +197,7 @@ export async function acquireTryProfileTurn(scope, { wait = false } = {}) {
         const acquired = immediate((db) => {
             const row = db.prepare('SELECT owner, pid, started_at FROM try_profile_turns WHERE scope = ?').get(scope)
             if (row) {
-                let alive = true
-                try {
-                    process.kill(row.pid, 0)
-                } catch (error) {
-                    alive = error?.code !== 'ESRCH'
-                }
-                const currentStart = processStartTicks(row.pid)
-                if (alive && (!row.started_at || !currentStart || row.started_at === currentStart)) return false
+                if (!processGone(row.pid, row.started_at)) return false
                 db.prepare('DELETE FROM try_profile_turns WHERE scope = ? AND owner = ?').run(scope, row.owner)
             }
             db.prepare('INSERT INTO try_profile_turns (scope, owner, pid, started_at) VALUES (?, ?, ?, ?)').run(

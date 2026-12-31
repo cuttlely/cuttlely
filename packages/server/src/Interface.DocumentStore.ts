@@ -63,8 +63,6 @@ export interface IDocumentStoreLoader {
     totalChunks?: number
     totalChars?: number
     status?: DocumentStoreStatus
-    workOwner?: string
-    error?: string
     storeId?: string
     files?: IDocumentStoreLoaderFile[]
     source?: string

@@ -264,7 +264,8 @@ const updateExecution = async (appDataSource: DataSource, executionId: string, w
     }
     if (data && data.state) {
         bodyExecution.state = data.state
-        bodyExecution.workOwner = data.state === 'INPROGRESS' ? workOwner() : null
+        const owner = workOwner()
+        if (owner) bodyExecution.workOwner = data.state === 'INPROGRESS' ? owner : null
 
         if (data.state === 'STOPPED') {
             bodyExecution.stoppedDate = new Date()

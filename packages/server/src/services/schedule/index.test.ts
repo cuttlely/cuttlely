@@ -68,6 +68,10 @@ import { ScheduleTriggerType } from '../../database/entities/ScheduleRecord'
 import { ScheduleTriggerStatus } from '../../database/entities/ScheduleTriggerLog'
 import { AppError } from '../../errors/appError'
 import scheduleService from './index'
+import { executeScheduleJob } from '../../schedule/ScheduleExecutor'
+jest.mock('../../utils/buildAgentflow', () => ({}))
+jest.mock('../../utils/flowHarnessCaller', () => ({}))
+jest.mock('../../utils/quotaUsage', () => ({}))
 
 // Expose the typed mock for convenience
 const mockGetApp = getRunningExpressApp as jest.Mock
@@ -448,6 +452,22 @@ describe('toggleScheduleEnabled', () => {
 })
 
 // ─── createTriggerLog ─────────────────────────────────────────────────────────
+
+it('records the running owner and clears it when the schedule executor fails', async () => {
+    const repo = {
+        findOneBy: jest.fn().mockResolvedValueOnce(makeRecord()).mockResolvedValueOnce(null),
+        create: (log: unknown) => log,
+        save: jest.fn(async (log) => log),
+        update: jest.fn()
+    }
+    const appDataSource = { getRepository: () => repo }
+    await expect(executeScheduleJob({ appDataSource } as any, 'rec-1')).rejects.toThrow('ChatFlow flow-1 not found')
+    expect(repo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'RUNNING', workOwner: 'member-1' }))
+    expect(repo.update).toHaveBeenCalledWith(
+        { id: repo.save.mock.calls[0][0].id },
+        expect.objectContaining({ status: 'FAILED', workOwner: null })
+    )
+})
 
 describe('createTriggerLog', () => {
     const logData = {

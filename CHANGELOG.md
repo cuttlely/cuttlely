@@ -6,7 +6,7 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Fixed
 
--   After a restart, Cuttlely releases chat locks and marks interrupted team jobs, Agentflow runs, scheduled runs and document refreshes when it can tell their process stopped. It leaves live work alone and does not replay interrupted requests (#907).
+-   Outside BullMQ queue mode, startup can release chat locks and fail interrupted team jobs, terminate direct Agentflow runs and fail running schedule entries when the recorded owner is gone. PostgreSQL uses coordinator leases. Local SQLite requires the same Linux boot and PID namespace plus process start information. MySQL, MariaDB, document loaders and BullMQ stalled-job replay remain outside this fix (part of #907).
 
 -   If a new PostgreSQL installation stops during its first storage setup, Cuttlely retries on restart or stops for operator review. It no longer opens local SQLite side stores after the interruption (#906).
 

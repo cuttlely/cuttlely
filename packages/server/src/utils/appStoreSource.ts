@@ -237,11 +237,13 @@ type Coordinator = {
 let coordinator: Coordinator | undefined
 let admitted = 0
 
-export const workOwner = () => coordinator?.workOwner
+// Only web startup registers a direct execution owner. Broker workers never enter this path.
+let directOwner: string | undefined
+export const workOwner = () => directOwner
 
 export async function settleInterruptedWork(dataSource: DataSource, queueOnly = false) {
     const recovery = await loadStoreModule('etl', 'interrupted-work.mjs')
-    await recovery.settleInterruptedWork(makeAppStoreSource(dataSource), coordinator, queueOnly)
+    directOwner = await recovery.settleInterruptedWork(makeAppStoreSource(dataSource), coordinator, queueOnly)
 }
 
 export const storageCoordinatorFailure = () => coordinator?.failure()
@@ -300,6 +302,7 @@ export async function changeSideStores(
     }
 }
 export async function closeSideStores() {
+    directOwner = undefined
     await coordinator?.close()
     coordinator = undefined
 }

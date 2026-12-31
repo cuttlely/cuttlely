@@ -34,6 +34,40 @@ export function processStartTicks(pid) {
     }
 }
 
+// PID checks are meaningful only in the same boot and PID namespace. No age fallback here.
+function localScope() {
+    try {
+        const boot = fs.readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim()
+        const namespace = fs.statSync('/proc/self/ns/pid').ino
+        if (boot && namespace && fs.readlinkSync('/proc/self') === String(process.pid)) return `${boot}.${namespace}`
+    } catch {
+        // Without procfs a subsequent process cannot verify this owner.
+    }
+}
+
+const scope = localScope()
+const ticks = processStartTicks(process.pid)
+export const localWorkOwner = scope && ticks ? `${scope}.${process.pid}.${ticks}` : undefined
+
+export function localOwnerGone(owner) {
+    if (!scope || typeof owner !== 'string' || !owner.startsWith(scope + '.')) return false
+    const match = /^([1-9]\d*)\.([1-9]\d*)$/.exec(owner.slice(scope.length + 1))
+    if (!match) return false
+    const pid = Number(match[1])
+    if (pid > 0x7fffffff) return false
+    return processGone(pid, match[2])
+}
+
+export function processGone(pid, startedAt) {
+    try {
+        process.kill(pid, 0)
+    } catch (error) {
+        return error.code === 'ESRCH'
+    }
+    const current = processStartTicks(pid)
+    return Boolean(startedAt && current && current !== startedAt)
+}
+
 function writeLock(name, { create }) {
     const file = lockFile(name)
     const dir = path.dirname(file)

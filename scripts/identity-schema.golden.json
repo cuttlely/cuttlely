@@ -2734,7 +2734,7 @@
                 },
                 {
                     "name": "workOwner",
-                    "type": "varchar(36)",
+                    "type": "varchar(128)",
                     "nullable": true,
                     "default": null,
                     "pk": 0
@@ -3991,7 +3991,7 @@
                 },
                 {
                     "name": "workOwner",
-                    "type": "varchar(36)",
+                    "type": "varchar(128)",
                     "nullable": true,
                     "default": null,
                     "pk": 0
@@ -7779,7 +7779,7 @@
                 },
                 {
                     "name": "workOwner",
-                    "type": "varchar(36)",
+                    "type": "varchar(128)",
                     "nullable": true,
                     "default": null
                 }
@@ -8980,7 +8980,7 @@
                 },
                 {
                     "name": "workOwner",
-                    "type": "varchar(36)",
+                    "type": "varchar(128)",
                     "nullable": true,
                     "default": null
                 }
@@ -13474,7 +13474,7 @@
                 },
                 {
                     "name": "workOwner",
-                    "type": "varchar(36)",
+                    "type": "varchar(128)",
                     "nullable": true,
                     "default": null,
                     "extra": "",
@@ -14911,7 +14911,7 @@
                 },
                 {
                     "name": "workOwner",
-                    "type": "varchar(36)",
+                    "type": "varchar(128)",
                     "nullable": true,
                     "default": null,
                     "extra": "",
@@ -19905,7 +19905,7 @@
                 },
                 {
                     "name": "workOwner",
-                    "type": "varchar(36)",
+                    "type": "varchar(128)",
                     "nullable": true,
                     "default": null,
                     "extra": "",
@@ -21342,7 +21342,7 @@
                 },
                 {
                     "name": "workOwner",
-                    "type": "varchar(36)",
+                    "type": "varchar(128)",
                     "nullable": true,
                     "default": null,
                     "extra": "",

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
@@ -10,20 +11,31 @@ import { createTestSource, skipReason } from './pg-source.mjs'
 import { startStorageUpgrade } from '../storage-upgrade.mjs'
 import { settleInterruptedWork } from '../interrupted-work.mjs'
 import { acquireTurn, closeQueueDb, database, isCurrentTurn } from '../../harness/lock.mjs'
-import { claimJob, enqueueHarnessJob, readJob } from '../../harness/queue.mjs'
+import { claimJob, enqueueHarnessJob, queueHooks, readJob, runQueuedHarness } from '../../harness/queue.mjs'
 import { recordToolPhase } from '../../harness/queue-events.mjs'
 import { getRun, queueHarnessRun } from '../../harness/history.mjs'
 import { configureHarnessPostgres } from '../../harness/side-store-postgres.mjs'
+import { saveHarness } from '../../harness/store.mjs'
+import { rosterFromFlow } from '../../harness/sync-from-flow.mjs'
+import { localOwnerGone, localWorkOwner } from '../../harness/try-live.mjs'
+import { startWorkerStorage } from '../../harness/worker-storage.mjs'
 import { inspectHead, claimInspectedHead } from '../../harness/worker-overlap.mjs'
 
 const server = createRequire(new URL('../../server/package.json', import.meta.url))
 server('ts-node').register({ transpileOnly: true, project: server.resolve('./tsconfig.json') })
+
+test('unsupported application drivers do not register or recover work', async () => {
+    for (const dialect of ['mysql', 'mariadb']) assert.equal(await settleInterruptedWork({ dialect, query: assert.fail }), undefined)
+})
 
 for (const dialect of ['sqlite', 'postgres']) {
     const pg = dialect === 'postgres'
     test(`interrupted work on ${dialect}`, { skip: pg && skipReason }, async (t) => {
         const root = fs.mkdtempSync(path.join(os.tmpdir(), 'interrupted-'))
         const previous = { ...process.env }
+        process.env.CUTTLELY_HERMES_HOME = path.join(root, 'runtime')
+        process.env.DATABASE_TYPE = dialect
+        process.env.MODE = 'main'
         process.env.CUTTLELY_DATA_DIR = root
         process.env.CUTTLELY_ETL_DIR = path.join(root, 'etl')
         process.env.CUTTLELY_HARNESS_LOCK_MS = '0'
@@ -49,7 +61,6 @@ for (const dialect of ['sqlite', 'postgres']) {
             'CREATE TABLE execution (id text PRIMARY KEY, state text, "executionData" text, "stoppedDate" timestamp, "updatedDate" timestamp)'
         )
         await query('CREATE TABLE schedule_trigger_log (id text PRIMARY KEY, status text, error text)')
-        await query('CREATE TABLE document_store (id text PRIMARY KEY, status text, loaders text, "updatedDate" timestamp)')
         const { AddWorkOwner1802200000000 } = server('./src/database/migrations/AddWorkOwner.ts')
         await new AddWorkOwner1802200000000().up({
             hasColumn: async () => false,
@@ -86,43 +97,58 @@ for (const dialect of ['sqlite', 'postgres']) {
             return member
         }
         const name = 'stopped'
-        async function seed(label, member) {
-            const owner = member?.workOwner ?? randomUUID()
+        function admit(label) {
             process.env.CUTTLELY_HARNESS_QUEUE = 'external'
             const running = enqueueHarnessJob({ name, chatId: label, input: 'test' })
-            assert.equal(claimJob().id, running.id)
+            const claimed = claimJob()
+            assert.equal(claimed.id, running.id)
             recordToolPhase(running.id, { callId: label, phase: 'dispatched' })
             const held = acquireTurn(name, label)
             process.env.CUTTLELY_HARNESS_QUEUE = 'inline'
             const chatId = label + '-waiting'
             const run = queueHarnessRun({ name, chatId })
             const waiting = enqueueHarnessJob({ name, chatId, input: 'test', runId: run.id })
-            await query(`INSERT INTO execution(id,state,"executionData","workOwner") VALUES (?, 'INPROGRESS', '[]', ?)`, label, owner)
-            await query(`INSERT INTO schedule_trigger_log(id,status,"workOwner") VALUES (?, 'RUNNING', ?)`, label, owner)
-            const loaders = [
-                { id: 'refresh', status: 'SYNCING', workOwner: owner },
-                { id: 'other', status: 'SYNC', totalChunks: 4 }
-            ]
-            await query(`INSERT INTO document_store(id,status,loaders) VALUES (?, 'SYNC', ?)`, label, JSON.stringify(loaders))
-            return { running, waiting, run, held, loaders }
+            return { running, waiting, run, held, owner: claimed.payload.workOwner }
         }
         const first = await start()
-        const dead = await seed('dead', first)
-        const live = pg && (await seed('live', await start()))
-        if (pg) {
-            await query("INSERT INTO schedule_trigger_log(id,status) VALUES ('unknown','RUNNING')")
-            await query(
-                "INSERT INTO document_store(id,status,loaders) VALUES ('unknown','SYNC',?)",
-                JSON.stringify([{ status: 'SYNCING' }])
-            )
-            database()
-                .prepare(
-                    "INSERT INTO jobs(id,session_key,status,payload,created_at,updated_at) VALUES ('unknown','old','running','{}',0,0)"
-                )
-                .run()
-            await query("INSERT INTO execution(id,state) VALUES ('unknown','INPROGRESS')")
-            database().prepare("INSERT INTO turns VALUES ('unknown','11:legacy',100)").run()
+        // The child exits with a real claim, a waiting request and a non-expiring turn.
+        const dead = pg
+            ? admit('dead')
+            : JSON.parse(
+                  execFileSync(
+                      process.execPath,
+                      [
+                          '--input-type=module',
+                          '-e',
+                          `
+            import assert from 'node:assert/strict'
+            import { acquireTurn } from './lock.mjs'
+            import { enqueueHarnessJob, claimJob } from './queue.mjs'
+            import { recordToolPhase } from './queue-events.mjs'
+            import { queueHarnessRun } from './history.mjs'
+            const name = 'stopped'
+            console.log(JSON.stringify((${admit})('dead')))
+        `
+                      ],
+                      { cwd: new URL('../../harness/', import.meta.url), encoding: 'utf8' }
+                  )
+              )
+        await start()
+        const live = admit('live')
+        for (const [label, owner] of [
+            ['dead', 'direct.' + dead.owner],
+            ['live', 'direct.' + live.owner],
+            ['unknown', null],
+            ['unverified', 'direct.123'],
+            ['legacy', dead.owner]
+        ]) {
+            await query(`INSERT INTO execution(id,state,"executionData","workOwner") VALUES (?, 'INPROGRESS', '[]', ?)`, label, owner)
+            await query(`INSERT INTO schedule_trigger_log(id,status,"workOwner") VALUES (?, 'RUNNING', ?)`, label, owner)
         }
+        database()
+            .prepare("INSERT INTO jobs(id,session_key,status,payload,created_at,updated_at) VALUES ('unknown','old','running','{}',0,0)")
+            .run()
+        database().prepare("INSERT INTO turns VALUES ('unknown','11:legacy',100)").run()
         await query("INSERT INTO execution(id,state) VALUES ('paused','STOPPED')")
         process.env.CUTTLELY_HARNESS_QUEUE = 'external'
         const backlog = enqueueHarnessJob({ name, chatId: 'backlog', input: 'test' })
@@ -132,27 +158,67 @@ for (const dialect of ['sqlite', 'postgres']) {
             await source.query('SELECT pg_advisory_xact_lock(hashtextextended($1,517))', ['work:' + first.workOwner])
             assert.equal(first.failure()?.code, 'coordinator_connection_lost')
         }
-        if (!pg) {
-            // Model a supervised local worker that already claimed work during web startup.
-            database()
-                .prepare("INSERT INTO jobs(id,session_key,status,payload,created_at,updated_at) VALUES ('peer','local','running',?,0,0)")
-                .run(JSON.stringify({ external: true, workOwner: String(process.ppid) }))
-            database()
-                .prepare("INSERT INTO turns VALUES ('local',?,?)")
-                .run(process.ppid + ':peer', Number.MAX_SAFE_INTEGER)
-        }
         const replacement = await start()
-        await settleInterruptedWork(source, replacement)
-        await settleInterruptedWork(source, replacement)
         const row = async (table, id) => (await query('SELECT * FROM ' + table + ' WHERE id=?', id))[0]
+        await t.test('queue mode leaves application work alone', async () => {
+            process.env.MODE = 'queue'
+            try {
+                assert.equal(await settleInterruptedWork(source, replacement), undefined)
+                assert.equal((await row('execution', 'dead')).state, 'INPROGRESS')
+                assert.equal((await row('schedule_trigger_log', 'dead')).status, 'RUNNING')
+            } finally {
+                process.env.MODE = 'main'
+            }
+        })
+        if (!pg && !localWorkOwner) {
+            assert.equal(await settleInterruptedWork(source), undefined)
+            assert.equal(readJob(dead.running.id).status, 'running')
+            assert.equal(isCurrentTurn(dead.held), true)
+            assert.equal((await row('execution', 'dead')).state, 'INPROGRESS')
+            return
+        }
+        if (!pg) {
+            await t.test('local proof rejects foreign boots and incomplete identities and detects PID reuse', () => {
+                assert.equal(localOwnerGone(dead.owner), true)
+                assert.equal(localOwnerGone(dead.owner.replace(/^[^.]+/, randomUUID())), false)
+                assert.equal(localOwnerGone(dead.owner.slice(0, dead.owner.lastIndexOf('.'))), false)
+                assert.equal(localOwnerGone(live.owner), false)
+                assert.equal(localOwnerGone(live.owner + '0'), true)
+            })
+            await t.test('SQLite harness storage with PostgreSQL application tables', async () => {
+                await settleInterruptedWork({ dialect: 'postgres' }, { paused: () => false, ownerGone: assert.fail }, true)
+                assert.equal(readJob(dead.waiting.id).status, 'failed')
+                assert.equal(readJob(live.waiting.id).status, 'queued')
+            })
+            await t.test('replacement SQLite worker uses the same owner proof', async () => {
+                const worker = JSON.parse(
+                    execFileSync(
+                        process.execPath,
+                        [
+                            '--input-type=module',
+                            '-e',
+                            `
+                    import {acquireTurn} from './lock.mjs'
+                    console.log(JSON.stringify(acquireTurn('worker','stopped')))
+                `
+                        ],
+                        { cwd: new URL('../../harness/', import.meta.url), encoding: 'utf8' }
+                    )
+                )
+                await startWorkerStorage()
+                assert.equal(isCurrentTurn(worker), false)
+                assert.equal(isCurrentTurn(live.held), true)
+            })
+        }
+        const owner = await settleInterruptedWork(source, replacement)
+        assert.equal(owner, 'direct.' + (pg ? replacement.workOwner : live.owner))
+        await settleInterruptedWork(source, replacement)
         await t.test('running job and pending tool receipt', () => {
             assert.equal(readJob(dead.running.id).errorCode, 'worker_lost')
             assert.match(readJob(dead.running.id).errorMessage, /could not be confirmed/)
             assert.equal(database().prepare('SELECT count(*) AS n FROM job_events WHERE job_id=?').get(dead.running.id).n, 2)
-            if (live) {
-                assert.equal(readJob(live.running.id).status, 'running')
-                assert.equal(readJob('unknown').status, 'running')
-            } else assert.equal(readJob('peer').status, 'running')
+            assert.equal(readJob(live.running.id).status, 'running')
+            assert.equal(readJob('unknown').status, 'running')
         })
         await t.test('inline requests and external backlog', () => {
             assert.equal(readJob(dead.waiting.id).status, 'failed')
@@ -166,39 +232,78 @@ for (const dialect of ['sqlite', 'postgres']) {
                 assert.equal(job.payload.workOwner, replacement.workOwner)
             } else assert.equal(claimJob().id, backlog.id)
             assert.equal(claimJob(), null)
-            if (live) assert.equal(readJob(live.waiting.id).status, 'queued')
+            assert.equal(readJob(live.waiting.id).status, 'queued')
         })
         await t.test('non-expiring turns', () => {
             assert.equal(isCurrentTurn(dead.held), false)
-            if (live) {
-                assert.equal(isCurrentTurn(live.held), true)
-                assert.ok(database().prepare("SELECT 1 FROM turns WHERE session_key='unknown'").get())
-            } else assert.ok(database().prepare("SELECT 1 FROM turns WHERE session_key='local'").get())
+            assert.equal(isCurrentTurn(live.held), true)
+            assert.ok(database().prepare("SELECT 1 FROM turns WHERE session_key='unknown'").get())
         })
         await t.test('Agentflow executions', async () => {
             const stopped = await row('execution', 'dead')
             assert.equal(stopped.state, 'TERMINATED')
+            assert.equal(stopped.workOwner, null)
             assert.ok(stopped.stoppedDate)
             assert.equal(stopped.executionData, '[]')
             assert.equal((await row('execution', 'paused')).state, 'STOPPED')
-            if (live) for (const id of ['live', 'unknown']) assert.equal((await row('execution', id)).state, 'INPROGRESS')
+            for (const id of ['live', 'unknown', 'unverified', 'legacy']) assert.equal((await row('execution', id)).state, 'INPROGRESS')
         })
         await t.test('scheduled occurrences', async () => {
             const failed = await row('schedule_trigger_log', 'dead')
             assert.equal(failed.status, 'FAILED')
+            assert.equal(failed.workOwner, null)
             assert.match(failed.error, /stopped/)
-            if (live) for (const id of ['live', 'unknown']) assert.equal((await row('schedule_trigger_log', id)).status, 'RUNNING')
+            for (const id of ['live', 'unknown', 'unverified', 'legacy'])
+                assert.equal((await row('schedule_trigger_log', id)).status, 'RUNNING')
         })
-        await t.test('document refresh with a completed sibling', async () => {
-            const store = await row('document_store', 'dead')
-            assert.equal(store.status, 'STALE')
-            const loaders = JSON.parse(store.loaders)
-            assert.equal(loaders[0].status, 'STALE')
-            assert.deepEqual(loaders[1], dead.loaders[1])
-            if (live) {
-                assert.deepEqual(JSON.parse((await row('document_store', 'live')).loaders), live.loaders)
-                assert.equal(JSON.parse((await row('document_store', 'unknown')).loaders)[0].status, 'SYNCING')
-            }
-        })
+        if (pg)
+            await t.test('only a waiting caller runs inline on PostgreSQL', async () => {
+                process.env.CUTTLELY_HARNESS_QUEUE = 'inline'
+                process.env.CUTTLELY_HARNESS_WORKER_CONCURRENCY = '1'
+                process.env.CUTTLELY_AGENT_ENGINE_DEFAULT = 'native'
+                const name = 'inline-test'
+                const workspaceId = 'fixture'
+                const { flowData } = JSON.parse(
+                    fs.readFileSync(new URL('../../../samples/harnesses/calculator.canvas.json', import.meta.url))
+                )
+                saveHarness(rosterFromFlow({ name, chatflowId: randomUUID(), workspaceId, flowData }))
+                const entered = Promise.withResolvers()
+                const release = Promise.withResolvers()
+                let calls = 0
+                class Model {
+                    async init() {
+                        const invoke = async () => {
+                            calls++
+                            entered.resolve()
+                            await release.promise
+                            return { content: 'Finished.' }
+                        }
+                        return { invoke, bindTools: () => ({ invoke }) }
+                    }
+                }
+                const args = {
+                    name,
+                    mode: 'agent',
+                    input: 'Hello',
+                    flowOptions: { workspaceId, harnessCaller: { via: 'session' } },
+                    loadNode: async () => Model
+                }
+                const active = runQueuedHarness({ ...args, chatId: 'active' })
+                try {
+                    await Promise.race([entered.promise, active.then(() => assert.fail('missing model call'))])
+                    let abandoned
+                    queueHooks.afterEnqueue = (job) => {
+                        abandoned = job.id
+                    }
+                    await assert.rejects(runQueuedHarness({ ...args, chatId: 'abandoned', timeoutMs: 1 }), { code: 'worker_timeout' })
+                    assert.equal(readJob(abandoned).errorCode, 'worker_lost')
+                } finally {
+                    queueHooks.afterEnqueue = null
+                    release.resolve()
+                    assert.equal((await active).text, 'Finished.')
+                }
+                assert.equal(calls, 1)
+                assert.equal(readJob(live.waiting.id).status, 'queued')
+            })
     })
 }

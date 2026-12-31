@@ -13,7 +13,7 @@ export enum ScheduleTriggerStatus {
 
 @Entity()
 export class ScheduleTriggerLog implements IScheduleTriggerLog {
-    @Column({ type: 'varchar', length: 36, nullable: true, select: false })
+    @Column({ type: 'varchar', length: 128, nullable: true, select: false })
     workOwner?: string | null
 
     @PrimaryGeneratedColumn('uuid')
