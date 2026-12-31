@@ -13,7 +13,13 @@ import { CachePool } from './CachePool'
 import { ChatFlow } from './database/entities/ChatFlow'
 import { getDataSource } from './DataSource'
 import { registerAppCredentialSource } from './utils/credentialSource'
-import { closeSideStores, prepareInitialStorage, registerAppStoreSource, sideStoreAdmission } from './utils/appStoreSource'
+import {
+    closeSideStores,
+    prepareInitialStorage,
+    registerAppStoreSource,
+    settleInterruptedWork,
+    sideStoreAdmission
+} from './utils/appStoreSource'
 import { initializeSessionGrants } from './utils/sessionOwnership'
 import { initAuthSecrets } from './identity/authSecrets'
 import { applyAuthKitSwitchOnBoot } from './identity/production'
@@ -157,6 +163,7 @@ export class App {
                     }
                 }
             )
+            await settleInterruptedWork(this.AppDataSource)
             const authKitSwitch = await applyAuthKitSwitchOnBoot(this.AppDataSource)
             if (authKitSwitch) {
                 logger.info(

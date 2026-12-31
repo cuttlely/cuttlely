@@ -92,9 +92,15 @@ function writeTurnLease(action, ...params) {
     return db.prepare(turnLeaseStatements[action]).run(...params)
 }
 
-export function acquireTurn(name, chatId) {
+// Only a claimed PostgreSQL job can identify its exact turn during recovery.
+export const claimedJob = Symbol('claimedJob')
+export function jobTurnOwner(job) {
+    if (harnessUsesPostgres() && job?.payload.workOwner) return `${job.payload.workOwner}:${job.id}`
+}
+
+export function acquireTurn(name, chatId, job) {
     const key = sessionKey(name, chatId)
-    const owner = `${process.pid}:${randomUUID()}`
+    const owner = jobTurnOwner(job) || `${process.pid}:${randomUUID()}`
     const now = Date.now()
     try {
         const acquired = writeTurnLease('acquire', key, owner, expiresAt(now))

@@ -1,3 +1,4 @@
+import { AddWorkOwner1802200000000 } from '../AddWorkOwner'
 import { AddQueryLabContracts1802100000000 } from '../AddQueryLabContracts'
 import { AddCliFlowRequest1802000000000 } from '../AddCliFlowRequest'
 import { AddFlowGenerations1801900000000 } from '../AddFlowGenerations'
@@ -186,6 +187,7 @@ export const sqliteMigrations = [
     AddFlowGenerations1801900000000,
     AddCliFlowRequest1802000000000,
     AddQueryLabContracts1802100000000,
+    AddWorkOwner1802200000000,
     AddServerTrafficHour1801700000000,
     AccessKeys1801300000000
 ]
