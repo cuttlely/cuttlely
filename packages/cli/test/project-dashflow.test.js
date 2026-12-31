@@ -308,3 +308,42 @@ test('drilldown validates against CLI schema and validator', async () => {
     badTarget.cards[2].drilldown.cardId = def.cards[0].id
     assert.ok(validate(badTarget).some((issue) => issue.path.endsWith('.drilldown.cardId')))
 })
+test('portable definitions keep strict filter designs and layout exports omit them', async () => {
+    const doc = structuredClone(definition)
+    const first = doc.cards[0].id
+    doc.filters = [
+        {
+            id: 'region',
+            label: 'Region',
+            scope: 'dashboard',
+            control: 'value',
+            targets: [{ cardId: first, param: 'region' }],
+            options: ['EMEA', 'AMER']
+        }
+    ]
+    assert.deepEqual(validate(doc), [])
+    assert.equal(layoutTemplate(doc).filters, undefined)
+    assert.throws(() => boundTemplate(doc), /cannot preserve/)
+    const mirrored = JSON.parse(await readFile(new URL('../schemas/dashflow.schema.json', import.meta.url), 'utf8'))
+    assert.deepEqual(mirrored, schema)
+    for (const patch of [
+        { targets: [{ cardId: 'missing', param: 'region' }] },
+        { scope: 'page' },
+        { endBoundary: 'exclusive' },
+        { targets: [] },
+        { dependsOn: 'region' }
+    ])
+        assert.ok(validate({ ...doc, filters: [{ ...doc.filters[0], ...patch }] }).length)
+    const range = {
+        id: 'period',
+        label: 'Period',
+        scope: 'card',
+        control: 'date-range',
+        targets: [{ cardId: first, param: 'start', endParam: 'end' }],
+        timeZone: 'Europe/Berlin'
+    }
+    assert.deepEqual(validate({ ...doc, filters: [range] }), [])
+    assert.ok(validate({ ...doc, filters: [{ ...range, options: ['2026-01-01'] }] }).length)
+    assert.ok(validate({ ...doc, filters: [range, { ...range, id: 'duplicate' }] }).length)
+    assert.ok(validate({ ...doc, interactive: {} }).length)
+})

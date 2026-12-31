@@ -11,10 +11,10 @@ function sameParams(text, params) {
     }
 }
 
-export default function AdvancedCardData({ card, specs = [], onChange, onInvalid }) {
+export default function AdvancedCardData({ card, specs = [], onChange, onInvalid, children, expand = false }) {
     const [text, setText] = useState(() => JSON.stringify(card.params || {}, null, 2))
     const [error, setError] = useState('')
-    const [open, setOpen] = useState(() => advancedOpen(card, specs))
+    const [open, setOpen] = useState(() => expand || advancedOpen(card, specs))
     const textRef = useRef(text)
     textRef.current = text
     useEffect(() => {
@@ -24,8 +24,8 @@ export default function AdvancedCardData({ card, specs = [], onChange, onInvalid
         setError('')
     }, [card.params])
     useEffect(() => {
-        if (advancedOpen(card, specs)) setOpen(true)
-    }, [card, specs])
+        if (expand || advancedOpen(card, specs)) setOpen(true)
+    }, [card, specs, expand])
     return (
         <details className='df-advanced' open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
             <summary>Advanced</summary>
@@ -56,6 +56,7 @@ export default function AdvancedCardData({ card, specs = [], onChange, onInvalid
                 Nested row array path
                 <input value={card.rowsPath || ''} onChange={(e) => onChange({ rowsPath: e.target.value || undefined })} />
             </label>
+            {children}
         </details>
     )
 }
@@ -63,5 +64,7 @@ AdvancedCardData.propTypes = {
     card: PropTypes.object.isRequired,
     specs: PropTypes.array,
     onChange: PropTypes.func.isRequired,
-    onInvalid: PropTypes.func
+    onInvalid: PropTypes.func,
+    children: PropTypes.node,
+    expand: PropTypes.bool
 }

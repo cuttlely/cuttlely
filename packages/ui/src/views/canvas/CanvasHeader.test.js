@@ -46,7 +46,7 @@ jest.mock('@/views/canvas/ImportVerifyDialog', () => {
         )
     }
 })
-jest.mock('@/ui-component/dialog/SaveChatflowDialog', () => () => null)
+jest.mock('@/ui-component/dialog/SaveChatflowDialog', () => jest.fn(() => null))
 jest.mock('@/views/chatflows/APICodeDialog', () => () => null)
 jest.mock('@/ui-component/dialog/ViewMessagesDialog', () => () => null)
 jest.mock('@/ui-component/dialog/ViewLeadsDialog', () => () => null)
@@ -451,7 +451,7 @@ describe('Canvas header Edit JSON', () => {
         act(() => view.root.unmount())
     })
 
-    test('a new unsaved harness says Query Lab cannot open yet', async () => {
+    test('a new unsaved harness offers Save harness', async () => {
         const container = document.createElement('div')
         document.body.appendChild(container)
         const root = createRoot(container)
@@ -474,9 +474,48 @@ describe('Canvas header Edit JSON', () => {
         })
         const setup = container.querySelector('[data-testid="ql-setup-button"]')
         expect(setup).toBeTruthy()
-        expect(setup.disabled).toBe(true)
+        expect(setup.disabled).toBe(false)
+        expect(setup.textContent).toBe('Save harness')
+        act(() => setup.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+        expect(jest.requireMock('@/ui-component/dialog/SaveChatflowDialog').mock.calls.at(-1)[0].show).toBe(true)
         expect(container.querySelector('[data-testid="ql-missing-reason"]').textContent).toMatch(/Save this harness first/)
         expect(container.querySelector('[data-testid="query-lab-mode-switch"]')).toBeNull()
         act(() => root.unmount())
+    })
+
+    test('saved harness without specialists names the next step', async () => {
+        const view = await open('HARNESS', {
+            isHarnessCanvas: true,
+            queryLabVisible: false,
+            queryLabSpecialistCount: 0,
+            onDraftStatus: jest.fn()
+        })
+        const setup = document.body.querySelector('[data-testid="ql-setup-button"]')
+        expect(setup.disabled).toBe(false)
+        expect(setup.textContent).toBe('Set up Query Lab')
+        expect(document.body.querySelector('[data-testid="ql-missing-reason"]').textContent).toBe(
+            'Query Lab is off. Turn it on, then add a specialist.'
+        )
+        act(() => setup.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+        act(() => view.root.unmount())
+    })
+
+    test('Save harness waits while the save queue is busy', async () => {
+        const view = await open('HARNESS', {
+            chatflow: { name: 'ZZ-TEST unsaved', type: 'HARNESS' },
+            saveQueueBusy: true
+        })
+        const setup = document.body.querySelector('[data-testid="ql-setup-button"]')
+        expect(setup.textContent).toBe('Save harness')
+        expect(setup.disabled).toBe(true)
+        act(() => view.root.unmount())
+    })
+
+    test('saved harness with specialists explains the table selection', async () => {
+        const view = await open('HARNESS', { queryLabSpecialistCount: 1 })
+        expect(document.body.querySelector('[data-testid="ql-missing-reason"]').textContent).toBe(
+            'Query Lab is off. Turn it on to pick the tables this team can query.'
+        )
+        act(() => view.root.unmount())
     })
 })

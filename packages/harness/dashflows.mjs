@@ -10,6 +10,10 @@ import { resolvePublicationPassword, sanitizePublication } from './dashflow-pass
 export { hashDashflowPassword, verifyDashflowPassword, sanitizePublication } from './dashflow-password.mjs'
 import { sourceObservation } from './dashflow-observation.mjs'
 import { sameDashboardData, currentDefinition, revisionHistory, saveRevision, needsOpenRefresh } from './dashflow-revisions.mjs'
+export { sameDashboardBindings } from './dashflow-revisions.mjs'
+import { validateFilterShape, validateFilters } from './dashflow-filters.mjs'
+export * from './dashflow-filters.mjs'
+export { baseCardScope, effectiveCardScope, readerSafeSnapshotCard, readerCardRows } from './dashflow-audience.mjs'
 import { checkedPeriods, comparisonColumns, comparePeriods, periodLabel } from './dashflow-periods.mjs'
 import { describeAggregate, aggregateRows } from './dashflow-aggregate.mjs'
 import { assertStorageReady } from './side-store-maintenance.mjs'
@@ -24,7 +28,7 @@ import path from 'node:path'
 import { dataRoot } from './paths.mjs'
 import { reviewedAggregate, reportingColumns, reportingRows, reviewedTable } from './dashflow-source-contracts.mjs'
 import { parsePinnedQueries, validPinnedQueryName } from './pinned-names.mjs'
-import { collectParamProblems, compilePinned, pinnedStatementLimit, validateArgs } from './runtime/pinned-query.mjs'
+import { collectParamProblems, compilePinned, pinnedStatementLimit, validateArgs, paramComparisons } from './runtime/pinned-query.mjs'
 
 export class DashFlowError extends Error {
     constructor(message, status = 400) {
@@ -201,6 +205,7 @@ function* sourceCandidates(record, keys) {
 function describeSource({ key, specialist, bindingIndex, pin }) {
     try {
         const compiled = compilePinned(pin)
+        const comparisons = paramComparisons(pin)
         return {
             key,
             specialist: specialist.name,
@@ -216,6 +221,7 @@ function describeSource({ key, specialist, bindingIndex, pin }) {
                 name,
                 type,
                 required,
+                ...(comparisons.has(name) ? { comparison: comparisons.get(name) } : {}),
                 ...(defaultValue !== undefined ? { default: defaultValue } : {}),
                 ...(allowedValues ? { allowedValues } : {}),
                 ...(min !== undefined ? { min } : {}),
@@ -290,6 +296,82 @@ export function publicationLayout(definition) {
     return { ...definition, cards: definition.cards.map(({ review: _review, ...card }) => card) }
 }
 
+export function projectFrozenPublicationLayout(definition) {
+    const { filters: _filters, ...layout } = publicationLayout(definition)
+    return layout
+}
+
+export function withoutConnectionIdentity(snapshot) {
+    if (!snapshot) return snapshot
+    const source = (value) => {
+        if (!value) return value
+        const { effectiveConnectionFingerprint: _identity, ...rest } = value
+        return { ...rest, ...(value.lookup ? { lookup: source(value.lookup) } : {}) }
+    }
+    const card = (value) => ({ ...value, source: source(value.source) })
+    return {
+        ...snapshot,
+        ...(snapshot.cards ? { cards: snapshot.cards.map(card) } : {}),
+        ...(snapshot.pipelineViews
+            ? {
+                  pipelineViews: {
+                      ...snapshot.pipelineViews,
+                      views: Object.fromEntries(
+                          Object.entries(snapshot.pipelineViews.views).map(([key, view]) => [key, { ...view, cards: view.cards.map(card) }])
+                      )
+                  }
+              }
+            : {})
+    }
+}
+
+export function externalDashflowPayload(body) {
+    if (Array.isArray(body)) return body.map(externalDashflowPayload)
+    if (!object(body)) return body
+    return {
+        ...body,
+        ...(body.snapshot ? { snapshot: withoutConnectionIdentity(body.snapshot) } : {}),
+        ...(object(body.publication) ? { publication: externalDashflowPayload(body.publication) } : {})
+    }
+}
+
+export function snapshotConnectionIdentity(snapshot) {
+    return {
+        snapshot: snapshot?.id ?? null,
+        cards: Object.fromEntries(
+            (snapshot?.cards || []).map((c) => [
+                c.cardId,
+                {
+                    source: c.source?.effectiveConnectionFingerprint ?? null,
+                    lookup: c.source?.lookup?.effectiveConnectionFingerprint ?? null
+                }
+            ])
+        )
+    }
+}
+
+export function validateInteractiveOption(interactive, definition, makePublic = false) {
+    if (makePublic) fail('Interactive filters need a signed-in team publication.', 400)
+    if (
+        !object(interactive) ||
+        Object.keys(interactive).some((key) => !['filters', 'freshnessSeconds'].includes(key)) ||
+        !Array.isArray(interactive.filters) ||
+        !interactive.filters.length ||
+        new Set(interactive.filters).size !== interactive.filters.length ||
+        interactive.filters.some((id) => !definition.filters?.some((f) => f.id === id)) ||
+        ![0, 300, 3600, 21600].includes(interactive.freshnessSeconds)
+    )
+        fail('Choose existing filters and a supported freshness interval.', 422)
+    return structuredClone(interactive)
+}
+
+export function viewFenceMatches(row, fence) {
+    if (!row) return false
+    if (typeof fence === 'string') return !!row.published && JSON.parse(row.published).publicationId === fence
+    return object(fence) && row.revision === fence.revision && !!row.snapshot && JSON.parse(row.snapshot).id === fence.snapshot
+}
+export const viewCacheKey = (key) => (key.startsWith('view:') ? key : `view:${key}`)
+
 export const DASHFLOW_LIMITS = Object.freeze({
     maxCards: 72,
     maxPages: 24,
@@ -325,6 +407,7 @@ export function validateDashboardLinkUrl(raw) {
 }
 
 export function validateDefinition(value) {
+    if (object(value) && Object.hasOwn(value, 'interactive')) fail('Interactive options belong to a publication.')
     if (
         !object(value) ||
         !text(value.title) ||
@@ -592,8 +675,10 @@ export function validateDefinition(value) {
             return { id, kind, text: content, x, y, width, height, ...(page ? { page } : {}), ...(kind === 'image' ? { src } : {}) }
         })
     }
+    const filters = validateFilterShape(value.filters, cards, value.harness)
     return {
         title: value.title.trim(),
+        ...(filters !== undefined ? { filters } : {}),
         ...(blocks?.length ? { blocks } : {}),
         ...(value.layout === 'canvas' ? { layout: 'canvas' } : {}),
         ...(value.delivery ? { delivery: value.delivery } : {}),
@@ -746,7 +831,7 @@ export function cardOutputColumns(card, items) {
 // Pure check of a validated definition against catalog() items. It does not compile or run a source.
 // Opening, refreshing and published reads do not call this. A dashboard saved earlier fails here only
 // on its next save.
-export function validateBindings(definition, catalogItems) {
+export function validateBindings(definition, catalogItems, { filters = true, relations } = {}) {
     const problems = []
     const items = Array.isArray(catalogItems) ? catalogItems : []
     const cards = definition && Array.isArray(definition.cards) ? definition.cards : []
@@ -800,9 +885,10 @@ export function validateBindings(definition, catalogItems) {
             problems.push(bindingProblem(card, 'aggregateSql', 'invalid_measure', error.message))
         }
     }
+    if (filters) problems.push(...validateFilters(definition, items, relations))
     return problems
 }
-function checkedResult(raw, pin, card) {
+export function checkedResult(raw, pin, card) {
     const result = typeof raw === 'string' ? JSON.parse(raw) : raw
     if (
         !object(result) ||
@@ -1056,12 +1142,16 @@ export async function materialize(definition, record, execute, sourceTime = () =
                 scope: card.scope
             })
             checked.source.harness = definition.harness
+            const connection = options.sourceConnection?.(rhs.item, ref.params)
+            if (typeof connection === 'string') checked.source.effectiveConnectionFingerprint = connection
             lookup = { snapshot: checked, columns: rhs.item.columns.length ? rhs.item.columns : executed.get(key)?.dashflowColumns || [] }
             lookupMeta = { key, item: rhs.item, params: ref.params }
         }
         const snapshot = validateSnapshot(raw, pin, card, lookup)
         snapshot.fetchedAt = sourceTime(item, card.params) || snapshot.fetchedAt
         snapshot.source.harness = definition.harness
+        const connection = options.sourceConnection?.(item, card.params)
+        if (typeof connection === 'string') snapshot.source.effectiveConnectionFingerprint = connection
         snapshots.push(snapshot)
         releaseExecuted(cacheKey)
         if (onKeyValidated) await onKeyValidated(item, card.params)
@@ -1107,9 +1197,11 @@ export async function materializeCached(
     const remainingUses = new Map()
     const maxSnapshotBytes = options?.maxSnapshotBytes ?? DASHFLOW_LIMITS.maxSnapshotBytes
     const onStateChange = options?.onStateChange
+    const connectionFingerprints = new Map(options.connectionFingerprints || [])
+    const connectionFor = (item) => connectionFingerprints.get(`${item.specialist}:${item.bindingIndex}`) ?? null
     const keyFor = (item, args) =>
         createHash('sha256')
-            .update(JSON.stringify([definition.harness, item, Object.entries(args).sort()]))
+            .update(JSON.stringify([definition.harness, item, Object.entries(args).sort(), connectionFor(item)]))
             .digest('hex')
     const countRef = (source, params) => {
         try {
@@ -1149,11 +1241,23 @@ export async function materializeCached(
             inflight.set(
                 key,
                 (async () => {
-                    const candidate = preferCache || resumeSince ? await cache.get(key) : null
+                    const fp = connectionFor(item)
+                    const candidate = typeof fp === 'string' && (preferCache || resumeSince) ? await cache.get(key) : null
                     // A retry may reuse only validated results fetched during this refresh chain.
                     const cached =
-                        candidate && (preferCache || Date.parse(candidate.fetchedAt) >= Date.parse(resumeSince)) ? candidate : null
-                    pending.set(key, cached || { raw: await execute(item, args), fetchedAt: new Date().toISOString() })
+                        candidate &&
+                        candidate.effectiveConnectionFingerprint === fp &&
+                        (preferCache || Date.parse(candidate.fetchedAt) >= Date.parse(resumeSince))
+                            ? candidate
+                            : null
+                    pending.set(
+                        key,
+                        cached || {
+                            raw: await execute(item, args),
+                            fetchedAt: new Date().toISOString(),
+                            effectiveConnectionFingerprint: fp
+                        }
+                    )
                     onStateChange?.({ pendingSize: pending.size, inflightSize: inflight.size, persistedSize: persisted.size })
                 })()
             )
@@ -1165,7 +1269,7 @@ export async function materializeCached(
     // Persist each validated source result once and evict raw payloads once their last consumer validates.
     const onKeyValidated = async (item, args) => {
         const key = keyFor(item, args)
-        if (!persisted.has(key) && pending.has(key)) {
+        if (!persisted.has(key) && pending.has(key) && typeof pending.get(key).effectiveConnectionFingerprint === 'string') {
             await cache.put(key, pending.get(key))
             persisted.add(key)
         }
@@ -1179,7 +1283,8 @@ export async function materializeCached(
         }
         onStateChange?.({ pendingSize: pending.size, inflightSize: inflight.size, persistedSize: persisted.size })
     }
-    const snapshot = await materialize(definition, record, run, time, onProgress, { maxSnapshotBytes, onKeyValidated })
+    const sourceConnection = (item, args) => pending.get(keyFor(item, args))?.effectiveConnectionFingerprint
+    const snapshot = await materialize(definition, record, run, time, onProgress, { maxSnapshotBytes, onKeyValidated, sourceConnection })
     if (cards.length) {
         const views = {}
         const active = new Set()
@@ -1213,7 +1318,8 @@ export async function materializeCached(
                     }))
                     const view = await materialize({ ...definition, cards: rangedCards }, record, run, time, () => {}, {
                         maxSnapshotBytes,
-                        onKeyValidated
+                        onKeyValidated,
+                        sourceConnection
                     })
                     const evidenceRows = view.cards[0].evidenceRows || view.cards[0].rows
                     views[`${region}:${key}`] = {
@@ -1354,7 +1460,13 @@ function sqliteDashStore(file) {
             published: Boolean(pub),
             publicToken: pub?.publicToken || null,
             passwordProtected: Boolean(pub?.passwordHash),
-            ...(pub ? { publicationAudience: pub.definition?.audience, publicMode: pub.publicMode } : {}),
+            ...(pub
+                ? {
+                      publicationAudience: pub.definition?.audience,
+                      publicationInteractive: pub.definition?.interactive,
+                      publicMode: pub.publicMode
+                  }
+                : {}),
             error: row.error,
             nextRefresh: row.next_refresh || null,
             refreshing: row.lease_until > Date.now(),
@@ -1364,6 +1476,48 @@ function sqliteDashStore(file) {
     }
     return {
         close: () => db.close(),
+        interactiveView(id, workspace) {
+            const row = rowFor(id, workspace)
+            if (!row.published) fail('This dashboard is not published.', 404)
+            return { owner: row.owner, publication: sanitizePublication({ id, ...JSON.parse(row.published) }) }
+        },
+        snapshotConnections(id, workspace) {
+            const row = rowFor(id, workspace)
+            return snapshotConnectionIdentity(row.snapshot ? JSON.parse(row.snapshot) : null)
+        },
+        viewCache(id, workspace) {
+            rowFor(id, workspace)
+            return {
+                get(key) {
+                    const row = db
+                        .prepare('SELECT value FROM dash_flow_query_cache WHERE dashboard=? AND workspace=? AND cache_key=? AND expires>?')
+                        .get(id, workspace, viewCacheKey(key), Date.now())
+                    return row ? JSON.parse(row.value) : null
+                },
+                put(key, value, fence, { signal } = {}) {
+                    return writeTransaction(() => {
+                        if (signal?.aborted) return 'omitted'
+                        const row = db.prepare('SELECT * FROM dash_flow WHERE id=? AND workspace=?').get(id, workspace)
+                        if (!viewFenceMatches(row, fence)) return 'stale'
+                        const seconds = typeof fence === 'string' ? JSON.parse(row.published).definition.interactive?.freshnessSeconds : 300
+                        if (!seconds) return 'omitted'
+                        const json = JSON.stringify(value)
+                        if (Buffer.byteLength(json) > 2 * 1024 * 1024) return 'omitted'
+                        db.prepare('INSERT OR REPLACE INTO dash_flow_query_cache VALUES(?,?,?,?,?)').run(
+                            id,
+                            workspace,
+                            viewCacheKey(key),
+                            json,
+                            Date.parse(value.executedAt) + seconds * 1000
+                        )
+                        db.prepare(
+                            "DELETE FROM dash_flow_query_cache WHERE dashboard=? AND workspace=? AND cache_key LIKE 'view:%' AND (expires<=? OR cache_key NOT IN (SELECT cache_key FROM dash_flow_query_cache WHERE dashboard=? AND workspace=? AND cache_key LIKE 'view:%' ORDER BY expires DESC, cache_key LIMIT 256))"
+                        ).run(id, workspace, Date.now(), id, workspace)
+                        return 'stored'
+                    })
+                }
+            }
+        },
         queryCache(id, workspace, claim) {
             rowFor(id, workspace)
             return {
@@ -1388,7 +1542,7 @@ function sqliteDashStore(file) {
                         )
                         db.prepare('DELETE FROM dash_flow_query_cache WHERE expires<=?').run(Date.now())
                         db.prepare(
-                            `DELETE FROM dash_flow_query_cache WHERE dashboard=? AND workspace=? AND cache_key NOT IN (SELECT cache_key FROM dash_flow_query_cache WHERE dashboard=? AND workspace=? ORDER BY expires DESC LIMIT ${DASHFLOW_LIMITS.maxQueryCacheEntries})`
+                            `DELETE FROM dash_flow_query_cache WHERE dashboard=? AND workspace=? AND cache_key NOT LIKE 'view:%' AND cache_key NOT IN (SELECT cache_key FROM dash_flow_query_cache WHERE dashboard=? AND workspace=? AND cache_key NOT LIKE 'view:%' ORDER BY expires DESC LIMIT ${DASHFLOW_LIMITS.maxQueryCacheEntries})`
                         ).run(id, workspace, id, workspace)
                     })
                 }
@@ -1440,6 +1594,10 @@ function sqliteDashStore(file) {
                 db.prepare(
                     'UPDATE dash_flow SET definition=?, revision=revision+1, published=NULL,snapshot=NULL,next_refresh=0,error=NULL WHERE id=? AND workspace=?'
                 ).run(saveRevision(row, definition), id, workspace)
+                db.prepare("DELETE FROM dash_flow_query_cache WHERE dashboard=? AND workspace=? AND cache_key LIKE 'view:%'").run(
+                    id,
+                    workspace
+                )
                 return decode(rowFor(id, workspace))
             })
         },
@@ -1591,6 +1749,11 @@ function sqliteDashStore(file) {
                     definition.audience = options.audience
                 }
                 const snapshot = JSON.parse(row.snapshot)
+                if (options.expectedSnapshot !== undefined && snapshot.id !== options.expectedSnapshot)
+                    fail('Refresh the saved draft before publishing.', 409)
+                const interactive =
+                    options.interactive === undefined ? undefined : validateInteractiveOption(options.interactive, definition, makePublic)
+                if (interactive && !Array.isArray(options.filterDescriptors)) fail('Resolve filter descriptors before publishing.', 422)
                 if (definition.audience && (makePublic || !scopeReady(definition, snapshot)))
                     fail('This audience requires a signed-in publication with a verified scope on every flat result row.', 403)
                 if (
@@ -1614,7 +1777,10 @@ function sqliteDashStore(file) {
                 const { passwordHash, unlockVersion } = resolvePublicationPassword(makePublic, passwordInput, existingPub, fail)
                 const hasPassword = Boolean(passwordHash)
                 const publication = {
-                    definition: publicationLayout(definition),
+                    definition: interactive
+                        ? { ...publicationLayout(definition), interactive }
+                        : projectFrozenPublicationLayout(definition),
+                    ...(interactive ? { filterDescriptors: options.filterDescriptors, publicationId: randomUUID() } : {}),
                     ...(makePublic && !hasPassword ? { publicMode: 'display' } : {}),
                     snapshot,
                     publicToken: makePublic === true ? existingPub?.publicToken || randomUUID() : null,
@@ -1646,12 +1812,22 @@ function sqliteDashStore(file) {
                         workspace
                     )
                 }
+                db.prepare("DELETE FROM dash_flow_query_cache WHERE dashboard=? AND workspace=? AND cache_key LIKE 'view:%'").run(
+                    id,
+                    workspace
+                )
                 return { ...sanitizePublication(publication), revision: row.revision }
             })
         },
         unpublish(id, workspace) {
-            rowFor(id, workspace)
-            db.prepare('UPDATE dash_flow SET published=NULL WHERE id=? AND workspace=?').run(id, workspace)
+            return writeTransaction(() => {
+                rowFor(id, workspace)
+                db.prepare('UPDATE dash_flow SET published=NULL WHERE id=? AND workspace=?').run(id, workspace)
+                db.prepare("DELETE FROM dash_flow_query_cache WHERE dashboard=? AND workspace=? AND cache_key LIKE 'view:%'").run(
+                    id,
+                    workspace
+                )
+            })
         },
         assertActive,
         heartbeat(id, workspace, claim) {

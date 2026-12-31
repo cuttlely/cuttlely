@@ -4,21 +4,47 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [2.7.3] - 2026-12-30
+
 ### Added
+
+-   [First-run tutorials](./docs/how-to/README.md#tutorials) cover first sign-in, a sample Agent Team, Query Lab with the bakery sample, a Dashflow from sample sales and a tour of the New UI (#893).
+
+-   Captioned onboarding and walkthrough videos are embedded in the [task guides](./docs/how-to/README.md#video-walkthroughs). The in-app **Help → Tutorials** link opens the video index (#894).
+
+-   Opt-in interactive Dashflows for signed-in team publications: typed dashboard and card filters, inclusive date ranges, temporary reader selections, explicit freshness and refresh controls, prior-result labels and displayed-result evidence. Published rows keep their default labels through unavailable responses, failed updates and republish conflicts. Invalid text or number drafts preserve submitted updates. Cancel and Escape discard unapplied edits while preserving the last applied selection and active updates. Each manual Apply closes evidence for the previous result. Builders can test filters and save server-resolved defaults before refreshing and republishing. Publications remain frozen by default, public links remain frozen, and CSV export reflects the published snapshot (#663).
 
 -   Dashflows adds a searchable tested-source picker, schema-aware field and parameter controls, exact-number JSON checks and Advanced nested-row settings in both card editors. Visual Studio stages Data-tab changes until validation succeeds, supports discarding incomplete edits and resumes autosave on the next edit after a failed save. Source validation uses current eligible metadata, including private-upload column metadata (#659).
 
 -   Self-serve enterprise renewal evaluation runner, synthetic PostgreSQL fixtures and guide with reference contract checks and traceable dashboard evidence.
 -   Capability maturity reference with CI coverage, preview live-check limits and operational practices, linked from Enterprise, Platform, releases and the docs index.
+-   Clearer navigation groups, area descriptions, Help links and next steps for empty pages; separate setup-code instructions. Starter examples are visible and support direct template links. The Chatflows examples start on OpenAI and fill in a single matching key. If you have no OpenAI key, they can switch to another supported provider you have a key for. The supported providers are OpenAI, Anthropic, xAI, Google Gemini, Mistral, Groq, DeepSeek and OpenRouter. Tool and evaluation dialogs have Cancel and close controls (#890, #891, #896, #898).
 
 ### Changed
+
+-   [Start here](./docs/how-to/README.md) offers short task guides for Agent Teams, Analyst nodes, Query Lab and Dashflows. Technical details live in reference pages, and release highlights have their own page (#892).
+
+-   The homepage adds a three-step walkthrough of connecting data, asking a scoped agent team a question and verifying its answer. The Enterprise page explains runtime enforcement, advisory checks and operating limits (#863).
+
+-   Dashflows simplifies the card settings dialog, card wizard, start screen, Shape dialog and toolbar tooltips, keeps multiple empty chart boxes on the canvas during editing, and places new cards without overlap. One-click dashboard templates include Executive KPI overview, Sales and revenue breakdown, and Operations table and trends. With a ready dataset, **Fill this dashboard** saves the cards it verifies in one undo step and leaves boxes that need input open. Template layouts also carry into spreadsheet and sample-data dashboards (#887, #888, #895, #897).
 
 -   Refresh the bundled model catalog for December 28, 2026: add Claude Opus 5.6 and Claude Sonnet 5.6 to the Anthropic, Amazon Bedrock, Vertex AI, OpenRouter and CometAPI lists, update the OpenRouter prices for `deepseek/deepseek-v4.1-flash`, `deepseek/deepseek-v4-pro-0813`, `moonshotai/kimi-k3` and `z-ai/glm-5.3` to the public OpenRouter model API, and show Adaptive Thinking for Claude Opus 5.6, Claude Sonnet 5.6 and Claude Fable 5.2 in the Anthropic chat node. Always-on thinking models (Claude Fable 5, Fable 5.1, Fable 5.2, Opus 5.5, Opus 5.6, Sonnet 5.5 and Sonnet 5.6) use adaptive thinking by default and ignore saved manual thinking budgets; explicit effort still requires Adaptive Thinking to be enabled.
 
 ### Fixed
 
+-   Cuttlely restarts automatically after losing the PostgreSQL storage coordinator connection. Interrupted work follows the same recovery path as after a crash and restart.
+-   ETL search suggestions find matching nodes. Postgres shows **Block all tables** in settings, including Custom Assistant tools. On the top-level Chatflow and Agentflow canvas, cards keep free drop points in both canvas looks, and sticky notes avoid overlapping nearby cards. Query Lab uses the current saved-table action names. Dashboard Back and **+ New dashboard** stay in the app after autosave, and browser Back can reopen the saved dashboard. Starter cards explain when the provider can switch. Template notes list each model change as its own entry when there are multiple destinations.
+-   Add searchable node suggestions, clearer Postgres settings in both card looks, dismissible canvas starter guides with working examples, readable Query Lab setup guidance and open-space node placement (#886, #889). New harness Postgres cards in Studio and `project init --catalog` now start with team SQL datasets off; the switch stays disabled until a saved connection and selected tables exist. Existing saved settings stay unchanged.
 -   Vertex AI chat nodes with Region left blank use the global endpoint for newer Claude models, including custom model names. Older regional Claude models keep the provider default, and explicit Region selections take precedence.
--   Version History GitHub copying offers explicit review and comparison of proven version-file clashes, with final queued outcomes and overwrite acknowledgement before copying resumes (#774). Foreign files remain protected. The duplicate-message fix (#772) first ships in this release.
+-   Version History GitHub copying offers explicit review and comparison of proven version-file clashes, with final queued outcomes and overwrite acknowledgement before copying resumes (#774). Foreign files remain protected.
+-   The SQL datasets page labels its agent team picker, explains how SQL datasets differ from Dashflows and Datasets, offers a way to connect a database or open an agent team when there is nothing to choose, and keeps **Back to Dashflows** available in every state. When pinned queries are off, it says how a server owner turns them on and lets saved versions be read without previewing or saving. Query Lab explains its steps once, uses plain labels, keeps the table selection buttons visible, shows one clear next step including **Connect database credential**, and adds **Cancel**, which undoes table changes applied but not saved and leaves Query Lab without a reload (#884, #885).
+
+### Security
+
+-   Update `mysql2` from 3.24.5 to 3.25.0 for [GHSA-f763-mv98-7rv9](https://github.com/advisories/GHSA-f763-mv98-7rv9).
+-   Update `axios` from 1.20.0 to 1.22.0 for [GHSA-6746-99mh-37fc](https://github.com/advisories/GHSA-6746-99mh-37fc) and [GHSA-26pv-57r2-4g6r](https://github.com/advisories/GHSA-26pv-57r2-4g6r).
+-   Update `papaparse` from 5.4.1 to 5.7.1 for [GHSA-2m3w-6mh6-8j3w](https://github.com/advisories/GHSA-2m3w-6mh6-8j3w).
+-   Update `sanitize-html` from 2.18.1 to 2.18.2 for [GHSA-8g6g-w2rq-xcmc](https://github.com/advisories/GHSA-8g6g-w2rq-xcmc).
 
 ## [2.7.2] - 2026-12-24
 
@@ -1706,7 +1732,8 @@ Back up your data directory, including its encryption key, before any upgrade. [
 -   **Node 24.** Running from source needs Node 24 (`.nvmrc`).
 -   **Data directory.** Data lives in `~/.cuttlely`, or `/var/cuttlely/data` in Docker and on Render. Keep the encryption key with the database.
 
-[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.7.2...HEAD
+[Unreleased]: https://github.com/cuttlely/cuttlely/compare/v2.7.3...HEAD
+[2.7.3]: https://github.com/cuttlely/cuttlely/compare/v2.7.2...v2.7.3
 [2.7.2]: https://github.com/cuttlely/cuttlely/compare/v2.7.1...v2.7.2
 [2.7.1]: https://github.com/cuttlely/cuttlely/compare/v2.7.0...v2.7.1
 [2.7.0]: https://github.com/cuttlely/cuttlely/compare/v2.6.0...v2.7.0

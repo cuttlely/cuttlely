@@ -43,13 +43,15 @@ Node 20+ 和 Docker
 
 **2.0.4 修正了验证报告已交付、可选解读缺乏证据时的运行状态。** 此版本还更新了依赖项和 Gmail MIME 编码。[更新日志](../CHANGELOG.md)。
 
+**2.7.3 新增入门指南和视频、可选的仪表板筛选，以及 PostgreSQL 协调器自动恢复。** 查看简短的[任务指南](../docs/how-to/README.md#task-guides)、[初次使用教程](../docs/how-to/README.md#tutorials)和[带字幕的视频演示](../docs/how-to/README.md#video-walkthroughs)，也可通过 **Help → Tutorials** 打开视频索引。分组导航、按安装方式提供的设置说明、可搜索的节点建议和可运行的画布示例让上手更容易。SQL 数据集和 Query Lab 会说明表访问权限和后续步骤，Dashflows 新增仪表板模板并简化卡片设置。失去 PostgreSQL 协调器连接后，Cuttlely 会在[数据库恢复连通时自动重启](../docs/how-to/postgres-side-stores.md#coordinator-connection-health)。已登录的团队读者可以[更改获准使用的筛选条件](../docs/reference/dashflows.md#let-readers-change-filters)，公开链接仍保持固定快照。通过[基于模式的卡片控件](../docs/reference/dashflows.md#build-with-a-wizard-a-visual-measure-or-sql)搜索已测试的数据源并输入精确的数值参数。在恢复 Version History 复制前，[审查 GitHub 复制冲突](../docs/how-to/versioning.md#review-version-file-changes)。运行[自助续约评估](../docs/how-to/enterprise-evaluation.md)，并查看[功能成熟度](../docs/reference/capability-maturity.md)。[模型目录](../docs/reference/model-list.md)新增 Claude Opus 5.6 和 Sonnet 5.6，更新 OpenRouter 价格并支持自适应思考。[其他修复和安全更新](../CHANGELOG.md)涵盖 Vertex AI 全局端点和四个依赖包。
+
 **2.7.2 扩展 Query Lab 和仪表板生命周期管理。** Query Lab 可[连接 BigQuery 或 Databricks](../docs/how-to/query-lab.md#connect-snowflake-salesforce-bigquery-or-databricks)，两者的真实环境验证仍待完成。Query Lab 入口更易查找，并说明映射、范围和保存步骤。可以[归档、恢复仪表板，或在归档后永久删除](../docs/how-to/dashflows.md#archive-restore-and-permanently-delete-a-dashboard)，通过 Studio 或 [CLI](../docs/how-to/developer-cli.md#archive-restore-and-delete-a-dashboard) 操作。在已保存的 Harness 画布上，可从 [Settings 打开 Schedule](../docs/how-to/harnesses.md#run-it-on-a-schedule)。[批量测试固定查询](../docs/how-to/pinned-queries.md#testing-all-pinned-queries-in-a-harness)可在 PostgreSQL 测试前，请求已保存的 Harness Prime 模型补充缺少的日期、数字和布尔值示例。
 
 **2.7.1 支持从 PostgreSQL 创建仪表板。** 选择表和汇总方式，预览后保存为[私有草稿](../docs/how-to/dashflows.md#build-from-postgresql)。Query Lab 可以[按工作区配置模型](../docs/how-to/server-settings.md#query-lab-assistant)，也可以不使用 AI 浏览表。
 
 **2.7.0 的 Query Lab 支持审批指标和验证查询结果。** [用三笔订单核对营收](../docs/how-to/query-lab.md#test-a-revenue-total)，并在私有仪表板中追溯数据来源。
 
-最新稳定版是 **2.7.2**。请固定镜像 `2.7.2`，或安装 `cuttlely@2.7.2`。[2.7.2 发行说明](https://github.com/cuttlely/cuttlely/releases/tag/v2.7.2) · [更新日志](../CHANGELOG.md)。
+最新稳定版是 **2.7.3**。请固定镜像 `2.7.3`，或安装 `cuttlely@2.7.3`。[2.7.3 发行说明](https://github.com/cuttlely/cuttlely/releases/tag/v2.7.3) · [更新日志](../CHANGELOG.md)。
 
 **1.7.0 是安全例外版本。若你是从更早的版本升级，必须采取行动。** 请先备份数据库、加密密钥和设置，并在部署前阅读[操作员的指定与恢复](../docs/how-to/instance-operator.md)，以免被锁在浏览器管理之外。完整检查清单（包括以主机日志一次性代码提出的申请、`CUTTLELY_INSTANCE_OPERATOR`，以及访问密钥强制执行默认保持关闭）见[升级注意事项](../docs/upgrading.md)（“1.7.0 security-exception upgrade”节）和[更新日志](../CHANGELOG.md)。初始设置代码只会创建第一个账号，而且只有在主机已开启本地登录时才有效（Docker 和 `npx cuttlely start` 默认会开启）。它不能用来配置服务，也不会指定实例操作员。[登录](../docs/how-to/sign-in.md) · [快速上手（Your first 10 minutes）](../README.md#your-first-10-minutes)。
 

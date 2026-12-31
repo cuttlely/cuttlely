@@ -1,22 +1,28 @@
 WEBVTT
 
-1
-00:00:00.300 --> 00:00:06.420
-Query Lab Beta lets you inspect a live PostgreSQL catalog right inside Harness Studio.
+00:00:00.280 --> 00:00:05.128
+Set up Query Lab to inspect the tables and
+views available to a saved agent team.
 
-2
-00:00:06.870 --> 00:00:20.670
-Open Settings, choose Configuration, then Advanced and Query Lab. Turn on Enable Query Lab Beta, choose a saved model configuration, click Save and enable, and close the dialog with Escape or X.
+00:00:05.787 --> 00:00:11.595
+On the saved canvas, select Set up
+Query Lab. Turn on Enable Query Lab.
 
-3
-00:00:21.120 --> 00:00:29.496
-Switch to Query Lab in the header to filter tables, partitioned tables, views, and materialized views by schema, kind, or keyword.
+00:00:12.253 --> 00:00:17.749
+Choose Enable without AI to browse without
+a model, then close Harness Configuration.
 
-4
-00:00:29.946 --> 00:00:38.946
-Select any relation to inspect columns, keys, comments, and approximate row counts from catalog metadata, without running table scans.
+00:00:18.420 --> 00:00:24.228
+Select Query Lab beside Canvas, choose the
+analyst, and refresh its database catalog.
 
-5
-00:00:39.396 --> 00:00:46.164
-Turn Beta off anytime to hide the workbench while keeping your saved model settings and specialist scopes intact.
+00:00:24.887 --> 00:00:31.007
+Filter by Stored view. Select the daily revenue
+view to inspect the columns, types, and comments.
 
+00:00:31.653 --> 00:00:36.813
+Catalog inspection reads metadata. It
+does not scan the rows in your tables.
+
+00:00:37.453 --> 00:00:40.381
+Now choose the tables this specialist can use.

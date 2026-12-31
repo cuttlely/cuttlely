@@ -371,9 +371,9 @@ export function sync({ check = true, write = true } = {}) {
     const start = {
         label: 'Get started',
         items: [
+            { label: 'Start here', link: '/docs/how-to/' },
             { label: 'Quickstart', link: '/quickstart/' },
             { label: 'Docs overview', link: '/docs/' },
-            { label: 'How-to guides', link: '/docs/how-to/' },
             { label: titles['/docs/how-to/try-the-demo/'] || 'Try the demo', link: '/docs/how-to/try-the-demo/' }
         ]
     }

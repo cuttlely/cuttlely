@@ -20,6 +20,7 @@ import { initNode, showHideInputParams, initializeDefaultNodeData } from '@/util
 import { flowContext } from '@/store/context/ReactFlowContext'
 import { FLOWISE_CREDENTIAL_ID } from '@/store/constant'
 import { configurationLoadFailureMessage } from '@/utils/errorSummary'
+import { displayParam, isPostgresPanel } from '@/utils/postgresPanel'
 
 export const ConfigInput = ({ data, inputParam, disabled = false, arrayIndex = null, parentParamForArray = null }) => {
     const theme = useTheme()
@@ -347,7 +348,11 @@ export const ConfigInput = ({ data, inputParam, disabled = false, arrayIndex = n
                                 <NodeInputHandler
                                     disabled={disabled}
                                     key={index}
-                                    inputParam={inputParam}
+                                    inputParam={
+                                        isPostgresPanel(selectedComponentNodeData) && inputParam.name === 'analystDenyAll'
+                                            ? displayParam(inputParam)
+                                            : inputParam
+                                    }
                                     data={selectedComponentNodeData}
                                     isAdditionalParams={true}
                                     onCustomDataChange={onCustomDataChange}

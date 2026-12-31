@@ -50,7 +50,7 @@ const NodeSidePanel = ({ node, onClose, onDuplicate, onDelete, readOnly = false,
     const section = (title) => (
         <>
             <Divider />
-            <Box sx={{ background: theme.palette.asyncSelect.main, px: 2, py: 1 }}>
+            <Box sx={{ bgcolor: 'background.paper', px: 2, py: 1 }}>
                 <Typography sx={{ fontWeight: 500 }}>{title}</Typography>
             </Box>
             <Divider />
@@ -82,7 +82,7 @@ const NodeSidePanel = ({ node, onClose, onDuplicate, onDelete, readOnly = false,
             <Box sx={{ flexGrow: 1, minWidth: 0, height: '100%', overflowY: 'auto', overflowX: 'hidden' }}>
                 <NodePanelHeader
                     label={label}
-                    subtitle={locked ? `${data.id}, read only` : data.id}
+                    subtitle={locked ? 'Read only' : undefined}
                     nodeName={data.name}
                     readOnly={locked}
                     onDuplicate={onDuplicate}
@@ -100,7 +100,7 @@ const NodeSidePanel = ({ node, onClose, onDuplicate, onDelete, readOnly = false,
                                 height: 36,
                                 flexShrink: 0,
                                 borderRadius: '50%',
-                                backgroundColor: 'white',
+                                backgroundColor: 'background.paper',
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'center'
@@ -153,6 +153,9 @@ const NodeSidePanel = ({ node, onClose, onDuplicate, onDelete, readOnly = false,
                         disabled={readOnly}
                     />
                 ))}
+                <Typography data-testid='panel-card-id' variant='caption' color='text.secondary' component='p' sx={{ p: 2, m: 0 }}>
+                    Card ID: {data.id}
+                </Typography>
             </Box>
         </Box>
     )

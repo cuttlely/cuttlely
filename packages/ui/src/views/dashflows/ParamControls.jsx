@@ -71,7 +71,7 @@ function Parameter({ spec, value, onChange, problems }) {
     const selected = choices.findIndex((v) =>
         numericSpec ? canonicalDigits(v, spec.type === 'int8') === canonicalDigits(effective, spec.type === 'int8') : v === effective
     )
-    const inputProps = { id, 'aria-invalid': !!error, 'aria-describedby': id + '-help' }
+    const inputProps = { id, required: !!spec.required, 'aria-invalid': !!error, 'aria-describedby': id + '-help' }
     const localDateTime = control === 'datetime' && spec.type === 'timestamp' ? dateTimeLocalValue(effective) : ''
     const nativeTimestamp = control === 'datetime' && spec.type === 'timestamp' && isDateTimeLocalRepresentable(localDateTime)
     return (
@@ -119,6 +119,8 @@ function Parameter({ spec, value, onChange, problems }) {
                 <input
                     {...inputProps}
                     type={control === 'date' ? 'date' : nativeTimestamp ? 'datetime-local' : 'text'}
+                    min={control === 'date' ? spec.min : undefined}
+                    max={control === 'date' ? spec.max : undefined}
                     step={nativeTimestamp ? 'any' : undefined}
                     inputMode={control === 'integer' ? 'numeric' : control === 'decimal' ? 'decimal' : undefined}
                     value={['integer', 'decimal'].includes(control) ? raw : nativeTimestamp ? localDateTime : String(effective)}

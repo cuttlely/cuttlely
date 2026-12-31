@@ -302,6 +302,182 @@ export function assertCheckRunPair(runText, checkText, spans) {
 }
 export const statementHash = (entry) => compilePinned(entry).statementHash
 
+// Conservative proofs from the tested statement only. Output columns cannot prove
+// the type of an operand in WHERE, and parameter casts must preserve their type.
+export function paramComparisons(entry) {
+    const temporal = (entry.params || []).filter((p) => ['date', 'timestamp', 'timestamptz'].includes(p.type))
+    const result = new Map(temporal.map((p) => [p.name, { bound: 'unsupported', operandType: null, dayOperand: false }]))
+    let tokens
+    try {
+        tokens = scan(String(entry.sql || ''))
+    } catch {
+        return result
+    }
+    const word = (t) => (t && !t.quoted ? t.text.toUpperCase() : '')
+    const isType = (t) => ['DATE', 'TIMESTAMP', 'TIMESTAMPTZ'].includes(word(t))
+    const identifier = (t) => t && (t.quoted ? t.text.startsWith('"') : /^[A-Za-z_][A-Za-z0-9_$]*$/.test(t.text))
+    const group = (ts, start) => {
+        if (ts[start]?.text !== '(' || ts.at(-1)?.text !== ')') return false
+        let depth = 0
+        for (let i = start; i < ts.length; i++) {
+            if (ts[i].text === '(') depth++
+            if (ts[i].text === ')') depth--
+            if (depth === 0 && i !== ts.length - 1) return false
+            if (depth < 0) return false
+        }
+        return depth === 0
+    }
+    const bareColumn = (ts) =>
+        (ts.length === 1 && identifier(ts[0])) || (ts.length === 3 && identifier(ts[0]) && ts[1].text === '.' && identifier(ts[2]))
+    const operand = (ts) => {
+        if (!ts.length) return null
+        const ps = ts.filter((t) => t.param)
+        if (ps.length) {
+            if (ps.length !== 1) return null
+            const spec = temporal.find((p) => p.name === ps[0].param)
+            if (!spec) return null
+            const identity = (t) => word(t) === spec.type.toUpperCase()
+            if (
+                (ts.length === 1 && ts[0].param) ||
+                (ts.length === 3 && ts[0].param && ts[1].text === '::' && identity(ts[2])) ||
+                (ts.length === 6 &&
+                    word(ts[0]) === 'CAST' &&
+                    ts[1].text === '(' &&
+                    ts[2].param &&
+                    word(ts[3]) === 'AS' &&
+                    identity(ts[4]) &&
+                    ts[5].text === ')')
+            )
+                return { param: spec.name }
+            return null
+        }
+        if (word(ts[0]) === 'CAST' && group(ts, 1) && word(ts.at(-3)) === 'AS' && isType(ts.at(-2))) {
+            const inside = ts.slice(2, -3)
+            if (inside.length && inside.every((t) => t.depth > ts[1].depth || !['AS', 'SELECT'].includes(word(t))))
+                return { operandType: ts.at(-2).text.toLowerCase() }
+            // The expression's AS is at the cast group's depth; nested groups are allowed.
+            if (inside.length && !inside.some((t) => t.depth === ts[1].depth && word(t) === 'AS'))
+                return { operandType: ts.at(-2).text.toLowerCase() }
+        }
+        if (ts.at(-2)?.text === '::' && isType(ts.at(-1))) {
+            const base = ts.slice(0, -2)
+            if (bareColumn(base) || group(base, 0) || (identifier(base[0]) && !base[0].quoted && group(base, 1)))
+                return { operandType: ts.at(-1).text.toLowerCase() }
+            return null
+        }
+        if (bareColumn(ts) || (ts.at(-2)?.text === '::' && identifier(ts.at(-1)) && bareColumn(ts.slice(0, -2))))
+            return { operandType: null }
+        return null
+    }
+    const leftWords = new Set(['WHERE', 'AND', 'OR', 'ON', 'HAVING'])
+    const rightWords = new Set([
+        'AND',
+        'OR',
+        'GROUP',
+        'ORDER',
+        'HAVING',
+        'WINDOW',
+        'LIMIT',
+        'OFFSET',
+        'FETCH',
+        'FOR',
+        'UNION',
+        'INTERSECT',
+        'EXCEPT'
+    ])
+    const left = (i) => {
+        const depth = tokens[i].depth
+        let j = i - 1
+        while (j >= 0) {
+            const t = tokens[j]
+            if (t.depth < depth || (t.depth === depth && (leftWords.has(word(t)) || t.text === '('))) break
+            j--
+        }
+        return j
+    }
+    const right = (i) => {
+        const depth = tokens[i].depth
+        let j = i + 1
+        while (j < tokens.length) {
+            const t = tokens[j]
+            if (t.depth < depth || (t.depth === depth && rightWords.has(word(t)))) break
+            j++
+        }
+        return j
+    }
+    const seen = new Map()
+    const record = (p, other, bound, positions) => {
+        if (!p?.param || !other || Object.hasOwn(other, 'param')) return
+        const entry = { bound, operandType: other.operandType, dayOperand: other.operandType === 'date' }
+        for (const t of positions.filter((t) => t.param === p.param)) seen.set(t.start, entry)
+    }
+    for (let i = 0; i < tokens.length; i++) {
+        const t = tokens[i]
+        if (t.text === '<' || t.text === '>') {
+            const equal = tokens[i + 1]?.text === '=' && t.end === tokens[i + 1].start
+            const op = t.text + (equal ? '=' : '')
+            const l = left(i),
+                r = right(i)
+            if (l < 0 || (tokens[l].text !== '(' && !leftWords.has(word(tokens[l])))) continue
+            const a = tokens.slice(l + 1, i),
+                b = tokens.slice(i + (equal ? 2 : 1), r)
+            const x = operand(a),
+                y = operand(b)
+            if (!x || !y) continue
+            if (y.param) record(y, x, { '>=': 'lower-inclusive', '<': 'upper-exclusive', '<=': 'upper-inclusive' }[op] || 'unsupported', b)
+            if (x.param) record(x, y, { '<=': 'lower-inclusive', '>': 'upper-exclusive', '>=': 'upper-inclusive' }[op] || 'unsupported', a)
+        }
+        if (word(t) === 'BETWEEN') {
+            const l = left(i),
+                middle = right(i)
+            if (l < 0 || word(tokens[middle]) !== 'AND') continue
+            const r = right(middle)
+            const column = operand(tokens.slice(l + 1, i)),
+                a = tokens.slice(i + 1, middle),
+                b = tokens.slice(middle + 1, r)
+            record(operand(a), column, 'lower-inclusive', a)
+            record(operand(b), column, 'upper-inclusive', b)
+        }
+    }
+    const blocked = new Set(),
+        stack = []
+    let caseDepth = 0
+    for (let i = 0; i < tokens.length; i++) {
+        const token = tokens[i]
+        if (word(token) === 'CASE') caseDepth++
+        if (word(token) === 'END') caseDepth = Math.max(0, caseDepth - 1)
+        if (token.text === '(') stack.push(word(tokens[i - 1]) === 'NOT' || stack.at(-1) === true)
+        if (token.text === ')') stack.pop()
+        if (token.param && (caseDepth || stack.at(-1))) blocked.add(token.start)
+    }
+    for (const p of temporal) {
+        const occurrences = tokens.filter((t) => t.param === p.name)
+        const proofs = occurrences.map((t) => (blocked.has(t.start) ? undefined : seen.get(t.start)))
+        if (!proofs.length || proofs.some((v) => !v) || proofs.some((v) => v.bound !== proofs[0].bound)) continue
+        const operandType = proofs.every((v) => v.operandType === proofs[0].operandType) ? proofs[0].operandType : null
+        result.set(p.name, { bound: proofs[0].bound, operandType, dayOperand: operandType === 'date' })
+    }
+    return result
+}
+
+// Ordering differs from constraint equality: timestamp spellings and offsets may
+// denote the same instant. Exact decimal and integer ordering stays lossless.
+export function compareParamValues(type, a, b) {
+    const x = valueString(type, a),
+        y = valueString(type, b)
+    if (type === 'numeric') return decimalCompare(x, y)
+    if (type === 'int8') return BigInt(x) < BigInt(y) ? -1 : BigInt(x) > BigInt(y) ? 1 : 0
+    if (type === 'timestamp' || type === 'timestamptz') {
+        const instant = (s) => {
+            const normalized = s.replace(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(?=Z|[+-]|$)/, '$1:00') + (type === 'timestamp' ? 'Z' : '')
+            const micros = BigInt((normalized.match(/\.(\d+)/)?.[1] || '').padEnd(6, '0'))
+            return BigInt(Date.parse(normalized.replace(/\.\d+/, ''))) * 1000n + micros
+        }
+        return instant(x) < instant(y) ? -1 : instant(x) > instant(y) ? 1 : 0
+    }
+    return x < y ? -1 : x > y ? 1 : 0
+}
+
 function decimalString(s) {
     const m = /^([+-]?)(\d*(?:\.\d*)?)(?:[eE]([+-]?\d+))?$/.exec(s)
     if (!m || s.length > 4096) throw Error()

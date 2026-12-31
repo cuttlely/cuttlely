@@ -50,3 +50,35 @@ it('allows an explicit retry of an unchanged failed draft', async () => {
     expect(client.put).toHaveBeenCalledTimes(2)
     expect(result.current.dirty).toBe(false)
 })
+
+it('adopts server-resolved defaults without losing edits made while that save was in flight', () => {
+    const { result } = renderHook(() => useStudioDraft({ client: {}, initial, definition, sources: [] }))
+    const finishSave = result.current.adoptSaved
+    act(() => result.current.change({ ...definition, title: 'Later title', cards: [{ ...definition.cards[0], note: 'Later note' }] }))
+    act(() =>
+        finishSave({
+            ...initial,
+            revision: 2,
+            snapshot: null,
+            definition: { ...definition, cards: [{ ...definition.cards[0], params: { region: 'APAC' } }] }
+        })
+    )
+    expect(result.current.record.revision).toBe(2)
+    expect(result.current.draft).toMatchObject({ title: 'Later title', cards: [{ note: 'Later note', params: { region: 'APAC' } }] })
+    expect(result.current.dirty).toBe(true)
+    expect(result.current.history.past).toHaveLength(1)
+})
+
+it('two changes in one tick each get their own undo step', () => {
+    const { result } = renderHook(() => useStudioDraft({ client: {}, initial, definition, sources: [] }))
+    const a = { ...definition, title: 'First edit' }
+    const b = { ...definition, title: 'Second edit' }
+    act(() => {
+        result.current.change(a)
+        result.current.change(b)
+    })
+    act(() => result.current.move(true))
+    expect(result.current.draft).toEqual(a)
+    act(() => result.current.move(true))
+    expect(result.current.draft).toEqual(definition)
+})

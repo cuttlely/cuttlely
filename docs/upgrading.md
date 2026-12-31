@@ -6,6 +6,24 @@ Read the release's entry in the [changelog](../CHANGELOG.md) first. Anything you
 
 On the starting page after an in-place restart, liveness can already answer 200 while sign-in and `/api` still answer 503. Wait for startup to finish before signing in or calling the API.
 
+## Upgrading to 2.7.3
+
+Upgrade the server. Existing harnesses keep their saved settings, selected model IDs and specialist relation scopes. Query Lab remains optional and off unless enabled.
+
+Review the table selection when adding a Postgres (MCP) node to a harness. **Allow team SQL datasets in Dashflows** now starts off for new harness cards in Studio and `project init --catalog`. The switch stays disabled until a saved database connection and at least one selected table or view exist, with **Block all tables** off. Turn it on explicitly before publishing to let team SQL authors use the approved selection. Existing saved settings stay unchanged. A saved on setting can still be turned off while setup is incomplete. Upgrading alone grants no additional access on existing nodes.
+
+If the [PostgreSQL storage coordinator](./how-to/postgres-side-stores.md#coordinator-connection-health) loses its dedicated connection, Cuttlely stops the affected process and its children. The web and queue launchers and direct PostgreSQL starts check database connectivity before restarting, starting after two seconds and backing off to one minute. Startup reacquires the coordinator lock and checks the saved storage state. Interrupted work follows normal crash recovery. Check readiness and review interrupted storage operations in **Server Settings**. If PostgreSQL refuses sign-in or the database is missing, correct the host configuration and restart.
+
+After upgrading, use [Start here](./how-to/README.md#task-guides) for the new navigation and task steps. Both layouts open the [captioned walkthroughs](./how-to/README.md#video-walkthroughs) from **Help → Tutorials**.
+
+Existing dashboard publications stay frozen unless a publisher explicitly enables [reader filters](./reference/dashflows.md#let-readers-change-filters). Interactive filters are available only for signed-in team publications. Public links stay frozen, including after password unlock. Define and test filters, refresh the saved draft and republish to opt in. Older snapshots need a refresh before their first interactive publication. Reader selections are temporary and do not change saved defaults. CSV export uses the published snapshot. Reset filtered cards before exporting. In the builder's test controls, **Save as default** saves the tested selection under the saved draft revision. Refresh and republish before readers receive those defaults.
+
+Both card editors use [schema-aware source and parameter controls](./reference/dashflows.md#build-with-a-wizard-a-visual-measure-or-sql). Review any fields or parameters marked invalid when a source changes. Use quoted digit strings in Exact parameters (JSON) for numbers whose spelling would change during JSON parsing.
+
+If Version History copying stops on a proven version-file clash, [review the comparison](./how-to/versioning.md#review-version-file-changes) and explicitly acknowledge replacements or removals before retrying. Upgrading alone does not approve overwrites.
+
+The [model catalog](./reference/model-list.md) adds Claude Opus 5.6 and Sonnet 5.6 and updates OpenRouter prices. Always-on thinking Claude models use adaptive thinking and ignore saved manual thinking budgets. Explicit effort still requires Adaptive Thinking to be enabled. For newer Claude models in Vertex AI, a blank Region uses the global endpoint. An explicit Region still takes precedence.
+
 ## Upgrading to 2.7.2
 
 Upgrade the server. Existing harnesses keep their settings, models and specialist scopes. [Query Lab](./how-to/query-lab.md) stays optional and off unless enabled. Browsing table metadata without AI still works; a workspace assistant remains separate from the relations a specialist may read.
@@ -96,7 +114,7 @@ This patch requires no database migration or new grants. On a harness dashboard,
 
 ## Upgrading to 2.1.4
 
-Review the table selection when adding a Postgres (MCP) node to a harness. **Allow team SQL datasets in Dashflows** starts on for newly placed nodes. At publication, team SQL authors can use the approved selection with a readable saved credential. Turn the switch off before publishing if the connection is only for the harness. Upgrading alone grants no additional access on existing nodes.
+In 2.1.4, **Allow team SQL datasets in Dashflows** started on for newly placed Postgres (MCP) nodes on a harness. At publication, team SQL authors could use the approved tables and views with a readable saved credential. For a connection intended only for the harness, turn the switch off before publishing. Upgrading alone grants no additional access on existing nodes.
 
 ## Upgrading to 2.1.0
 
@@ -108,7 +126,7 @@ Before upgrading, confirm that the 2.0.2 image is published and available. Relea
 
 The PostgreSQL **Tables and views** picker now recognizes equivalent quoted spellings without duplicate selections or false missing warnings. Existing saved selections remain restricted, including names that discovery cannot find. Quoted case differences still identify distinct tables; no selection reset or permission change is needed. [Table selection](./how-to/analyst.md#tick-tables-and-views).
 
-PostgreSQL storage coordinators now send a bounded SQL heartbeat on their reserved connection every five minutes. A lost connection still blocks ordinary API traffic and fails health probes until Cuttlely restarts; this change does not reconnect automatically. Host logs include only the driver code, connection age, time since the last successful coordinator query and backend PID when available. [Coordinator health](./how-to/postgres-side-stores.md).
+Version 2.0.2 added a bounded SQL heartbeat every five minutes on the PostgreSQL storage coordinator’s reserved connection. Host logs include only the driver code, connection age, time since the last successful coordinator query and backend PID when available. See [coordinator connection health](./how-to/postgres-side-stores.md#coordinator-connection-health) for current restart behavior.
 
 Application and queue-worker images now include node manifests generated from the final installed packages. Node descriptors remain lazy across starts and restarts, including read-only and arbitrary-UID deployments. The application tree stays root-owned. No data migration or permission change is needed for this correction. Extra mounted node packs still need their own prebuilt manifest or a writable package directory. [Node-pack caching](./how-to/node-packs.md).
 
@@ -141,7 +159,7 @@ Check **Return Source Documents** on imported Retriever Tool cards. Earlier vers
 
 Verify an off-host backup of the application database, runtime data and original installation key before replacing a container or changing storage. To move supported data to PostgreSQL, keep the original disk available and open **Server Settings → Database → Upgrade storage**. **Stop all jobs** cancels active work, clears abandoned waits and pauses new jobs through cutover. The panel shows what is still stopping and the current upgrade or restore step.
 
-If the API reports `coordinator_connection_lost`, both readiness and liveness return HTTP 503. Restore PostgreSQL connectivity and let the host restart Cuttlely so it can reacquire the storage lock and check the durable state. Verify readiness before resuming work or retiring the original disk. Follow the [storage upgrade and rollback guide](./how-to/postgres-side-stores.md).
+Version 1.8.0 reported `coordinator_connection_lost` through the API and health probes. With [automatic coordinator recovery](./how-to/postgres-side-stores.md#coordinator-connection-health), Cuttlely restarts when PostgreSQL is reachable and both probes may fail to connect during the restart. Verify readiness before resuming work or retiring the original disk. Follow the [storage upgrade and rollback guide](./how-to/postgres-side-stores.md).
 
 ## Upgrading to 1.7.17
 

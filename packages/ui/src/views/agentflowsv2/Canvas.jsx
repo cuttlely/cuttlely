@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useCallback, useContext } from 'react'
-import ReactFlow, { addEdge, Controls, MiniMap, Background, ReactFlowProvider, useNodesState, useEdgesState } from 'reactflow'
+import ReactFlow, { addEdge, Controls, MiniMap, Background, ReactFlowProvider, useEdgesState } from 'reactflow'
 import 'reactflow/dist/style.css'
 import './index.css'
 import { useReward } from 'react-rewards'
@@ -27,6 +27,10 @@ import AgentFlowEdge from './AgentFlowEdge'
 import ConnectionLine from './ConnectionLine'
 import StickyNote from './StickyNote'
 import CanvasHeader from '@/views/canvas/CanvasHeader'
+import CanvasStarterChecklist from '@/views/canvas/CanvasStarterChecklist'
+import { placeCanvasNode } from '@/utils/canvasStarter'
+import useCanvasDropPlacement from '@/hooks/useCanvasDropPlacement'
+import { useAuth } from '@/hooks/useAuth'
 import { untrustFlow } from '@/utils/importVerify'
 import CanvasLoadGuard, {
     canvasLoadBlocked,
@@ -113,6 +117,7 @@ const edgeTypes = { agentFlow: AgentFlowEdge }
 const AgentflowCanvas = () => {
     const theme = useTheme()
     const navigate = useNavigate()
+    const { hasPermission } = useAuth()
     const customization = useSelector((state) => state.customization)
 
     const { pathname, state } = useLocation()
@@ -176,7 +181,7 @@ const AgentflowCanvas = () => {
 
     // ==============================|| ReactFlow ||============================== //
 
-    const [nodes, setNodes, onNodesChange] = useNodesState()
+    const [nodes, setNodes, applyNodesChange] = useCanvasDropPlacement()
     // Keyboard Delete and Backspace emit remove changes. Those go through deleteNode and deleteEdge. The pipeline
     // canvas uses the chatflow handler, which does the same.
     // New look: a click on a card opens its settings in a side panel instead of the dialog.
@@ -191,10 +196,10 @@ const AgentflowCanvas = () => {
     const deleteQueue = useMemo(() => createCanvasDeleteQueue((batch) => deleteSelectionRef.current?.(batch)), [])
     const handleNodesChange = useCallback(
         (changes) => {
-            if (applyingDelete?.current) onNodesChange(changes)
-            else deleteQueue.nodes(changes, onNodesChange)
+            if (applyingDelete?.current) applyNodesChange(changes)
+            else deleteQueue.nodes(changes, applyNodesChange)
         },
-        [applyingDelete, deleteQueue, onNodesChange]
+        [applyingDelete, applyNodesChange, deleteQueue]
     )
     const handleEdgesChange = useCallback(
         (changes) => {
@@ -756,11 +761,8 @@ const AgentflowCanvas = () => {
             const newNodeId = getUniqueNodeId(nodeData, reactFlowInstance.getNodes())
             const newNodeLabel = getUniqueNodeLabel(nodeData, nodes)
 
-            const newNode = {
-                id: newNodeId,
-                position,
-                data: { ...initNode(nodeData, newNodeId, true), label: newNodeLabel }
-            }
+            const data = { ...initNode(nodeData, newNodeId, true), label: newNodeLabel }
+            const newNode = { id: newNodeId, position, data }
 
             if (nodeData.type === 'Iteration') {
                 newNode.type = 'iteration'
@@ -838,6 +840,7 @@ const AgentflowCanvas = () => {
                     y: position.y - parentNode.position.y
                 }
             }
+            Object.assign(newNode, placeCanvasNode(data, newNode.position, parentNode ? [] : nodes))
 
             setSelectedNode(newNode)
             setNodes((nds) => {
@@ -1569,6 +1572,13 @@ const AgentflowCanvas = () => {
                                             )}
                                             {!chatPopupOpen && <ValidationPopUp isAgentCanvas={true} chatflowid={chatflowId} />}
                                         </ReactFlow>
+                                        <CanvasStarterChecklist
+                                            kind='agentflow'
+                                            nodes={nodes}
+                                            edges={edges}
+                                            saved={Boolean(chatflow?.id || chatflowId)}
+                                            canUseTemplates={hasPermission('templates:marketplace,templates:custom')}
+                                        />
                                     </div>
                                     {panelOpen && (
                                         <EditNodeDialog

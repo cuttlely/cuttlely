@@ -31,9 +31,17 @@ async function uploadedSnapshot(definition: any, workspace: string, actor?: stri
     }
 }
 
-async function checkedDashboard(input: unknown, workspace: string, previous?: unknown, catalogOnly = false) {
+export async function checkedDashboard(
+    input: unknown,
+    workspace: string,
+    previous?: unknown,
+    catalogOnly = false,
+    { paramsOnly = false } = {}
+) {
     const mod = await runtime()
     const definition = mod.validateDefinition(input)
+    if (paramsOnly && (!previous || !mod.sameDashboardBindings(previous, definition)))
+        throw new AppError(422, 'A parameter-only save must keep the dashboard bindings unchanged.')
     const resolution = await resolveCardSources(definition.harness, workspace, {
         mode: 'execute',
         cards: definition.cards,
@@ -55,14 +63,18 @@ async function checkedDashboard(input: unknown, workspace: string, previous?: un
         if (catalogOnly && bindings.some(({ item }) => !item.columns?.length)) {
             throw new AppError(422, 'This source needs column discovery. Test it in the dashboard editor before importing JSON.')
         }
-        if (layoutOnly && bindings.some(({ item }) => !item.columns.length)) {
+        if ((layoutOnly || paramsOnly) && bindings.some(({ item }) => !item.columns.length)) {
             for (const { item, params } of bindings) mod.checkSourceArguments(item, params)
         } else cards.push(card)
     }
-    const read = designReader(mod, record)
+    const read = paramsOnly
+        ? async () => {
+              throw new AppError(422, 'Parameter-only saves cannot execute a source.')
+          }
+        : designReader(mod, record)
     const checked = { ...definition, cards }
-    const resolved = catalogOnly ? items : await resolveBindings(mod, record, checked, items, read)
-    const problems = mod.validateBindings(checked, resolved)
+    const resolved = catalogOnly ? items : await resolveBindings(mod, record, checked, items, read, { skipColumnDiscovery: paramsOnly })
+    const problems = [...mod.validateBindings(checked, resolved, { filters: false }), ...mod.validateFilters(definition, items)]
     if (problems.length) {
         const error = new AppError(422, problems.map((problem: { message: string }) => problem.message).join(' '))
         error.problems = problems
@@ -85,6 +97,7 @@ export async function validateDashboardJson(body: unknown, workspace: string) {
               'title',
               'harness',
               'cards',
+              'filters',
               'layout',
               'theme',
               'accent',
@@ -118,17 +131,20 @@ export async function validateDashboardJson(body: unknown, workspace: string) {
 }
 
 export async function saveDashboard(req: Request, workspace: string) {
-    const file = isUpload(req.body.definition?.harness)
+    return saveDashboardDefinition(req, workspace, req.body.definition, req.body.revision)
+}
+
+export async function saveDashboardDefinition(req: Request, workspace: string, input: any, revision: number, { paramsOnly = false } = {}) {
+    const file = isUpload(input?.harness)
     const mod = await runtime()
     const store = mod.dashStore()
     const before = req.params.id ? await store.get(req.params.id, workspace) : undefined
     // Reject obsolete requests before discovery. The store repeats both checks atomically.
-    if (before && before.revision !== req.body.revision)
-        throw new AppError(409, 'The dashboard changed. Check the latest draft before saving.')
+    if (before && before.revision !== revision) throw new AppError(409, 'The dashboard changed. Check the latest draft before saving.')
     if (before?.refreshing) throw new AppError(409, 'The dashboard is refreshing. Save again when it finishes.')
     const definition = file
-        ? mod.validateDefinition(req.body.definition)
-        : (await checkedDashboard(req.body.definition, workspace, before?.definition)).definition
+        ? mod.validateDefinition(input)
+        : (await checkedDashboard(input, workspace, before?.definition, false, { paramsOnly })).definition
     if (file) await uploadedSnapshot(definition, workspace, req.user?.apiKeyId ? undefined : req.user?.id)
     if (definition.delivery) {
         if (req.user?.apiKeyId) throw new AppError(403, 'Sign in to schedule email.')
@@ -136,7 +152,7 @@ export async function saveDashboard(req: Request, workspace: string) {
         if (!smtpReady())
             throw new AppError(422, 'Email is not configured. Disable the email option or ask the administrator to configure SMTP.')
     }
-    const saved = await store.save(req.params.id || null, workspace, req.user!.id, definition, req.body.revision)
+    const saved = await store.save(req.params.id || null, workspace, req.user!.id, definition, revision)
     if (JSON.stringify(before?.definition.audience) !== JSON.stringify(definition.audience))
         await auditDashboard(req, workspace, saved.id, 'change-audience')
     return saved
@@ -344,7 +360,8 @@ export async function refreshDashboard(id: string, workspace: string, started?: 
                     await assertActive()
                     await store.progress(id, workspace, claim, progress)
                 })),
-            claim.resumeSince
+            claim.resumeSince,
+            { connectionFingerprints: resolution.connectionFingerprints }
         )
         const result = await store.settle(id, workspace, claim, snapshot, null)
         if (
@@ -418,6 +435,9 @@ export async function startDashboardRefresh(
 
 let timer: NodeJS.Timeout | undefined
 let ticking = false
+export function ownerMayRunSources(access: { owner?: boolean; permissions?: string[] | null }) {
+    return access.owner === true || !!access.permissions?.some((grant) => ['chatflows:update', 'dashflows:design'].includes(grant))
+}
 export async function tickDashflows() {
     if (!dashFlowsEnabled() || ticking || isDraining() || isShuttingDown()) return
     ticking = true
@@ -428,7 +448,7 @@ export async function tickDashflows() {
             // row.owner is the creator. A later edit records last_editor and does not change who this refresh runs as.
             const access = await resolveTeamAccess(row.owner, row.workspace)
             if (isDraining() || isShuttingDown()) break
-            if (!access.owner && !access.permissions?.some((grant) => ['chatflows:update', 'dashflows:design'].includes(grant))) {
+            if (!ownerMayRunSources(access)) {
                 const claim = await mod.dashStore().claim(row.id, row.workspace)
                 await mod
                     .dashStore()

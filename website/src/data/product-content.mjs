@@ -4,24 +4,76 @@ const guide = (title, slug, description) => ({ title, href: `/docs/how-to/${slug
 const feature = (title, text, href, status = 'Available today') => ({ title, text, href, status })
 
 export const demoLibrary = {
+    'first-sign-in': {
+        title: 'Sign in for the first time',
+        file: '/media/onboarding/first-sign-in.mp4',
+        poster: '/media/onboarding/first-sign-in.webp',
+        captions: '/media/onboarding/first-sign-in.vtt',
+        duration: '0:52',
+        summary: 'Find the one-time setup code, create the owner account and sign back in.',
+        guide: '/docs/how-to/first-sign-in/#first-sign-in-video'
+    },
+    'first-agent-team': {
+        title: 'Build your first Agent Team',
+        file: '/media/onboarding/first-agent-team.mp4',
+        poster: '/media/onboarding/first-agent-team.webp',
+        captions: '/media/onboarding/first-agent-team.vtt',
+        duration: '1:28',
+        summary: 'Open the Chief of Staff template and check the researcher’s run on a sample note.',
+        guide: '/docs/how-to/first-agent-team/#agent-team-video'
+    },
+    'new-ui-tour': {
+        title: 'Find your way around the New UI',
+        file: '/media/onboarding/new-ui-tour.mp4',
+        poster: '/media/onboarding/new-ui-tour.webp',
+        captions: '/media/onboarding/new-ui-tour.vtt',
+        duration: '1:00',
+        summary: 'Switch layouts, visit the five areas and return to your workspace home.',
+        guide: '/docs/how-to/new-ui-tour/#new-ui-tour-video'
+    },
+    'first-dashflow': {
+        title: 'Build your first Dashflow',
+        file: '/media/walkthroughs/first-dashflow.mp4',
+        poster: '/media/walkthroughs/first-dashflow.webp',
+        captions: '/media/walkthroughs/first-dashflow.vtt',
+        duration: '0:52',
+        summary: 'Turn the built-in sales data into a personal dashboard and check the evidence for Europe.',
+        guide: '/docs/how-to/dashflows-tutorials/#dashflow-video'
+    },
+    'analyst-nodes': {
+        title: 'Connect and scope an Analyst node',
+        file: '/media/walkthroughs/analyst-nodes.mp4',
+        poster: '/media/walkthroughs/analyst-nodes.webp',
+        captions: '/media/walkthroughs/analyst-nodes.vtt',
+        duration: '0:51',
+        summary: 'Select a read-only reporting connection, choose one view and inspect the query in the run.',
+        guide: '/docs/how-to/analyst/#analyst-node-video'
+    },
+    'compare-and-publish': {
+        title: 'Turn an answer into a test and publish',
+        file: '/media/walkthroughs/compare-and-publish.mp4',
+        poster: '/media/walkthroughs/compare-and-publish.webp',
+        captions: '/media/walkthroughs/compare-and-publish.vtt',
+        duration: '1:16',
+        summary: 'Save an expected answer, compare Live with the draft and require a passing test set before publishing.',
+        guide: '/docs/how-to/tests-from-answers/#testing-walkthrough'
+    },
     'query-lab-beta-catalog': {
         title: 'Query Lab · Inspect a PostgreSQL catalog',
         file: '/media/query-lab/beta-and-catalog.mp4',
         poster: '/media/query-lab/beta-and-catalog.webp',
         captions: '/media/query-lab/beta-and-catalog.vtt',
-        duration: '0:49',
-        summary:
-            'Turn on Query Lab in Harness Configuration, inspect live tables, views, and materialized views from catalog metadata, and turn Query Lab off without losing saved scopes.',
+        duration: '0:41',
+        summary: 'Enable Query Lab without AI, filter the live PostgreSQL catalog and inspect column metadata.',
         guide: '/docs/how-to/query-lab/#configuring-query-lab'
     },
     'query-lab-mapping-scope': {
-        title: 'Query Lab · Map relations and split scopes',
+        title: 'Query Lab · Map a specialist’s scope',
         file: '/media/query-lab/mapping-and-scope.mp4',
         poster: '/media/query-lab/mapping-and-scope.webp',
         captions: '/media/query-lab/mapping-and-scope.vtt',
-        duration: '0:43',
-        summary:
-            'Assign per-specialist PostgreSQL scopes, preview Split by scope on a shared pin-free node, apply mapping changes, and save the harness.',
+        duration: '0:39',
+        summary: 'Choose the approved tables for a specialist, review and apply the change, then save the scope.',
         guide: '/docs/how-to/query-lab/#mapping-relations-per-specialist'
     },
     'query-lab-suggestions-qa': {
@@ -29,8 +81,8 @@ export const demoLibrary = {
         file: '/media/query-lab/suggestions-and-qa.mp4',
         poster: '/media/query-lab/suggestions-and-qa.webp',
         captions: '/media/query-lab/suggestions-and-qa.vtt',
-        duration: '0:45',
-        summary: 'Stage unchecked model relation proposals, verify in-scope answers on Draft and Live, and confirm out-of-scope refusals.',
+        duration: '0:55',
+        summary: 'Stage a model suggestion, save the scope, and test the allowed and refused questions in chat.',
         guide: '/docs/how-to/query-lab/#requesting-bounded-model-suggestions'
     },
     'query-lab-dashflows': {
@@ -38,26 +90,26 @@ export const demoLibrary = {
         file: '/media/query-lab/dashflows-from-scope.mp4',
         poster: '/media/query-lab/dashflows-from-scope.webp',
         captions: '/media/query-lab/dashflows-from-scope.vtt',
-        duration: '0:32',
-        summary: 'Reuse published Query Lab analyst relations in Grasp SQL datasets and Dashflows with zero duplicate configuration.',
+        duration: '1:27',
+        summary:
+            'With pinned queries enabled, publish an approved PostgreSQL scope, save a tested SQL dataset and use it in a Dashflow chart.',
         guide: '/docs/how-to/query-lab/#using-mapped-scopes-with-pinned-queries-and-dashflows'
     },
     'visual-canvas': {
-        title: 'Grasp · The visual canvas',
+        title: 'Grasp · Review renewal risk',
         file: '/media/grasp/visual-canvas.mp4',
         poster: '/media/grasp/visual-canvas.webp',
         captions: '/media/grasp/visual-canvas.vtt',
-        duration: '0:48',
-        summary:
-            'Ask which renewals are due in the next 30 days. In Reading view, check the $1.6m at risk against the two contracts and see who should call first. Copy the meeting brief for your team.',
-        guide: '/docs/how-to/dashflows-tutorials/#your-first-dashboard-on-the-canvas'
+        duration: '0:45',
+        summary: 'Compare the total and at-risk renewal values, inspect the supporting contracts and copy the meeting brief.',
+        guide: '/docs/how-to/dashflows-tutorials/#renewal-walkthrough'
     },
     'renewal-review': {
         title: 'Build a renewal dashboard',
         file: '/media/grasp/renewal-review.mp4',
         poster: '/media/grasp/renewal-review.webp',
         captions: '/media/grasp/renewal-review.vtt',
-        duration: '0:36',
+        duration: '0:49',
         summary: 'Ask for renewals due in the next 30 days. Review the proposed cards and refine the draft before saving.',
         guide: '/docs/how-to/dashflows-tutorials/#lead-a-renewal-review'
     },
@@ -66,7 +118,7 @@ export const demoLibrary = {
         file: '/media/grasp/investigate.mp4',
         poster: '/media/grasp/investigate.webp',
         captions: '/media/grasp/investigate.vtt',
-        duration: '0:47',
+        duration: '0:51',
         summary: 'See who owns a critical renewal. Open the calculation, then ask for a regional breakdown.',
         guide: '/docs/how-to/dashflows-tutorials/#lead-a-renewal-review'
     },
@@ -75,7 +127,7 @@ export const demoLibrary = {
         file: '/media/grasp/file-dashboard.mp4',
         poster: '/media/grasp/file-dashboard.webp',
         captions: '/media/grasp/file-dashboard.vtt',
-        duration: '0:43',
+        duration: '0:50',
         summary: 'Build a private sales dashboard from a file without a model. Select Europe to check the three sales behind its total.',
         guide: '/docs/how-to/dashflows/#start-with-your-data'
     },
@@ -84,7 +136,7 @@ export const demoLibrary = {
         file: '/media/grasp/prompt-dashboard.mp4',
         poster: '/media/grasp/prompt-dashboard.webp',
         captions: '/media/grasp/prompt-dashboard.vtt',
-        duration: '0:35',
+        duration: '0:55',
         summary: 'Ask for median sales by region and total sales. Review the proposed fields and calculations before saving.',
         guide: '/docs/how-to/dashflows/#design-a-file-dashboard-in-your-own-words'
     },
@@ -203,6 +255,9 @@ export const productContent = {
             )
         ],
         demos: [
+            'first-sign-in',
+            'first-agent-team',
+            'new-ui-tour',
             'harnesses',
             'build-with-ai',
             'query-lab-beta-catalog',
@@ -356,7 +411,7 @@ export const productContent = {
                 '/docs/how-to/ab-testing/'
             )
         ],
-        demos: ['testing', 'customer-care'],
+        demos: ['compare-and-publish', 'testing', 'customer-care'],
         demoContext:
             'See how replay and evaluation controls support publication decisions, and how a team gathers source facts and policy evidence. Use the guides to configure the checks your application requires.',
         walkthrough: {
@@ -424,7 +479,16 @@ export const productContent = {
                 'Available by default'
             )
         ],
-        demos: ['visual-canvas', 'renewal-review', 'investigate', 'file-dashboard', 'prompt-dashboard', 'query-lab-dashflows'],
+        demos: [
+            'visual-canvas',
+            'first-dashflow',
+            'analyst-nodes',
+            'renewal-review',
+            'investigate',
+            'file-dashboard',
+            'prompt-dashboard',
+            'query-lab-dashflows'
+        ],
         demoContext: 'Follow a sales team from a renewal question to a call list, or use a spreadsheet to explore pipeline and churn.',
         walkthrough: {
             title: 'Find the renewals that need a call',

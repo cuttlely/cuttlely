@@ -26,7 +26,13 @@ class MockDashFlowError extends Error {
     }
 }
 const mockOpenDashStore = jest.fn(() => ({ list: async () => [{ id: 'board', definition: { title: 'Board' } }] }))
-jest.mock('../dashflows', () => ({ runtime: async () => ({ dashStore: () => mockOpenDashStore(), DashFlowError: MockDashFlowError }) }))
+jest.mock('../dashflows', () => ({
+    runtime: async () => ({
+        dashStore: () => mockOpenDashStore(),
+        DashFlowError: MockDashFlowError,
+        externalDashflowPayload: (body: unknown) => body
+    })
+}))
 jest.mock('../dashflows/enabled', () => ({ dashFlowsEnabled: () => true }))
 import { accessKeyOptions, createAccessKey, target, validateAccessKey } from './management'
 const app = express()

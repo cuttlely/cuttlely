@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { QUEUE_SCHEMA } from '../packages/harness/side-store-schema.mjs'
 import fs from 'node:fs'
+import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
@@ -359,7 +360,9 @@ if (process.argv.includes('--fixture-worker')) {
                         queue.close()
                     }
                 }
-                await boot(first, { ...pg, ...stores, ...operator })
+                // In crash tests the fixture supervises this boot so SIGKILL reaches the serving process.
+                const supervision = crash ? { CUTTLELY_COORDINATOR_SUPERVISED: '1' } : {}
+                await boot(first, { ...pg, ...stores, ...operator, ...supervision })
                 if (initial === 'existing-postgres') {
                     const status = await api('server-settings/storage')
                     assert.ok(status.stores.some((store) => store.active.includes('running jobs')))
@@ -392,7 +395,11 @@ if (process.argv.includes('--fixture-worker')) {
                     )
                     const exit = once(running.child, 'exit')
                     running.child.kill('SIGKILL')
-                    await exit
+                    assert.deepEqual(await exit, [null, 'SIGKILL'])
+                    // The replacement must be able to bind the original port before we discard the disk.
+                    const listener = net.createServer().listen(port, '127.0.0.1')
+                    await once(listener, 'listening')
+                    listener.close()
                 } else await running.stop()
                 running = null
                 fs.rmSync(first, { recursive: true })

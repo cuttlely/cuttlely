@@ -1,7 +1,15 @@
+import isEqual from 'lodash/isEqual'
+import cloneDeep from 'lodash/cloneDeep'
+import FilterBar, { FilterResultStatus } from './FilterBar'
+import FilterEditor from './FilterEditor'
+import InteractivePublish from './InteractivePublish'
+import useFilteredView from './useFilteredView'
+import { cardView, resolveCardSnapshot, pruneFilters, selectionLabels, labelText, EXPORT_SNAPSHOT_HELP } from './filterSelections'
 import SourcePicker from './SourcePicker'
 import ParamControls from './ParamControls'
 import FieldSelect, { TableFields } from './FieldSelect'
 import AdvancedCardData from './AdvancedCardData'
+import DashflowDialogTheme from './DialogTheme'
 import { exactParamsFromJson, reconcileCardForSource } from './paramControls'
 import { findCatalogQueryByKey } from './queryPalette'
 import DisplaySettings from './DisplaySettings'
@@ -58,7 +66,20 @@ import BusinessView from './BusinessView'
 import ReviewThread from './ReviewThread'
 import ResizeHandle from './ResizeHandle'
 import ReuseCards from './ReuseCards'
-import { PAGE, arrange, cardPosition, views, themes, designPage } from './business'
+import {
+    PAGE,
+    arrange,
+    cardPosition,
+    cardFootprint,
+    placeCards,
+    keepOrMove,
+    views,
+    themes,
+    designPage,
+    cardTypeValue,
+    applyCardType,
+    cardTypeLabel
+} from './business'
 import { useDraftTools } from './useDraftTools'
 import Briefing from './Briefing'
 import PrepareSource from './PrepareSource'
@@ -91,6 +112,7 @@ export { default as SourceTable } from './SourceTable'
 import Chart from './Charts'
 import GroupedChart from './GroupedChart'
 
+const noFilterDescriptors = []
 const blank = { title: 'Untitled dashboard', theme: 'cuttlely', harness: '', intervalSeconds: 0, cards: [] }
 const cell = (v) => (v === null || v === undefined ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v))
 const date = (v) => (v ? new Date(v).toLocaleString() : 'Not refreshed')
@@ -148,9 +170,48 @@ const cardTypes = {
     pipeline: [IconChartFunnel, 'Pipeline']
 }
 
+const bindingOf = (card) =>
+    cloneDeep(
+        Object.fromEntries(
+            [
+                'source',
+                'hash',
+                'params',
+                'kind',
+                'valueField',
+                'labelField',
+                'seriesField',
+                'columns',
+                'sort',
+                'filterField',
+                'aggregateSql',
+                'lookup',
+                'comparison',
+                'rowsPath',
+                'completePath',
+                'selectionCountPath',
+                'view',
+                'target',
+                'due',
+                'grain',
+                'unitHint',
+                'formats',
+                'sourceUnits'
+            ].map((key) => [key, card[key]])
+        )
+    )
+
+function sampleFor(samples, card) {
+    const entry = samples.get(card.id)
+    return entry && isEqual(entry.binding, bindingOf(card)) ? entry.sample : undefined
+}
+
 export function DashboardCard({ data }) {
     const { snapshot, inspect, remove, edit } = data
-    const card = useMemo(() => withUnits(data.card, snapshot), [data.card, snapshot])
+    const card = useMemo(
+        () => withUnits({ ...data.card, scope: snapshot?.source?.scope ?? data.card.scope }, snapshot),
+        [data.card, snapshot]
+    )
     const element = useRef(null)
     useEffect(() => {
         if (data.sample && !element.current?.closest('.react-flow')) element.current?.scrollIntoView?.({ block: 'center' })
@@ -165,7 +226,9 @@ export function DashboardCard({ data }) {
         <>
             <article
                 ref={element}
-                className={`df-card df-card-${card.kind}${custom ? ' df-custom-card' : ''}`}
+                className={`df-card df-card-${card.kind}${custom ? ' df-custom-card' : ''}${
+                    data.view?.state === 'loading' ? ' df-filter-loading' : ''
+                }`}
                 data-size={card.size}
                 style={custom ? { '--df-card-w': dimensions.width + 'px', '--df-card-h': dimensions.height + 'px' } : undefined}
             >
@@ -180,7 +243,12 @@ export function DashboardCard({ data }) {
                         </button>
                     )}
                     {data.duplicate && (
-                        <button className='nodrag df-edit' aria-label={'Duplicate ' + card.title} onClick={() => data.duplicate(card)}>
+                        <button
+                            className='nodrag df-edit'
+                            title='Duplicate card'
+                            aria-label={'Duplicate ' + card.title}
+                            onClick={() => data.duplicate(card)}
+                        >
                             ＋
                         </button>
                     )}
@@ -188,19 +256,33 @@ export function DashboardCard({ data }) {
                         <button
                             className='nodrag df-edit'
                             aria-label={`Filters and settings for ${card.title}`}
+                            title='Card settings'
                             onClick={() => edit(data.card)}
                         >
                             <IconSettings size={15} aria-hidden='true' />
                         </button>
                     )}
                     {remove && (
-                        <button className='nodrag df-remove' aria-label={`Remove ${card.title}`} onClick={() => remove(card.id)}>
+                        <button
+                            className='nodrag df-remove'
+                            title='Remove card'
+                            aria-label={`Remove ${card.title}`}
+                            onClick={() => remove(card.id)}
+                        >
                             ×
                         </button>
                     )}
                 </div>
                 <h3>{card.title}</h3>
-                {card.scope && <p className='df-scope'>{card.scope}</p>}
+                {(snapshot?.source?.scope || card.scope) && <p className='df-scope'>{snapshot?.source?.scope || card.scope}</p>}
+                {data.filterControls}
+                {data.defaultFilterLabels?.map((entry, i) => (
+                    <span className='df-tag' key={i}>
+                        {entry.label}: {entry.display} · {entry.origin}
+                    </span>
+                ))}
+                {data.defaultFilterLabels?.length > 0 && <small>Published {date(snapshot?.fetchedAt)}</small>}
+                {data.view && <FilterResultStatus view={data.view} retry={data.retryFilters} />}
                 {card.comparison && rows.length === 2 && snapshot?.source?.periodChange != null && (
                     <p>Change from earlier period · {displayValue(snapshot.source.periodChange, card.valueField, card)}</p>
                 )}
@@ -218,7 +300,9 @@ export function DashboardCard({ data }) {
                 ) : !snapshot ? (
                     <div className='df-await'>Ready for its first refresh</div>
                 ) : rows.length === 0 ? (
-                    <div className='df-await'>No rows in this scope</div>
+                    <div className='df-await'>
+                        {data.view?.state === 'empty' ? 'No rows for ' + labelText(data.view.labels) : 'No rows in this scope'}
+                    </div>
                 ) : card.view && views[card.view]?.[0] === card.kind && card.kind !== 'table' ? (
                     <BusinessView card={card} rows={rows} inspect={(i) => inspect(card, snapshot, i)} />
                 ) : card.kind === 'metric' ? (
@@ -266,7 +350,21 @@ export function DashboardCard({ data }) {
                 {snapshot?.source?.observation?.last && (
                     <small className='df-observed'>Source data through {date(snapshot.source.observation.last)}</small>
                 )}
-                {data.exportRows && snapshot && <Button onClick={data.exportRows}>Export card CSV</Button>}
+                {(data.exportRows || data.exportDisabled) && snapshot && (
+                    <Button
+                        onClick={data.exportRows || undefined}
+                        disabled={data.exportDisabled}
+                        title={data.exportDisabled ? EXPORT_SNAPSHOT_HELP : undefined}
+                        aria-describedby={data.exportDisabled ? 'df-export-help-' + card.id : undefined}
+                    >
+                        Export card CSV
+                    </Button>
+                )}
+                {data.exportDisabled && (
+                    <span hidden id={'df-export-help-' + card.id}>
+                        {EXPORT_SNAPSHOT_HELP}
+                    </span>
+                )}
                 {!data.displayOnly && (!data.sample || snapshot) && (
                     <button className='df-evidence nodrag' disabled={!snapshot} onClick={() => inspect(card, snapshot)}>
                         <IconShieldCheck size={16} /> {snapshot ? 'Inspect evidence' : 'Source not yet checked'}{' '}
@@ -318,13 +416,16 @@ export default function DashFlows({ published = false, publicLink = false }) {
 function TeamDashFlows({ published }) {
     const team = useSelector((state) => JSON.stringify([state.auth.user?.activeWorkspaceId, state.auth.user?.id]))
     const { id } = Router.useParams()
+    const location = Router.useLocation()
     const { hasPermission } = useAuth()
     if (!published && !id && !hasPermission('dashflows:design,dashflows:publish,dashflows:manage,chatflows:update'))
         return <PublishedDashboards key={team} />
     return (
         <DashFlowsEnabled
             visual={!new URLSearchParams(window.location.search).has('advanced')}
-            key={team + ':' + (id || 'new')}
+            // A same-path New dashboard link needs a fresh studio after the first draft save.
+            // The saved address uses replaceState so routing to it here would interrupt the active studio.
+            key={team + ':' + (id || (new URLSearchParams(location.search).has('advanced') ? 'new' : 'new:' + location.key))}
             published={published}
         />
     )
@@ -341,6 +442,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
     const { enabled: workspaceUi } = useWorkspaceUi()
     const compact = useMediaQuery('(max-width:650px)')
     const changeRoute = useRouteChange()
+    const routeState = Router.useLocation().state
     // Inside the app's data router, RouterExitGuard asks once before any exit, including Back to Dashflows.
     const dataRouter = Boolean(useContext(UNSAFE_DataRouterContext))
     const { hasPermission } = useAuth()
@@ -349,10 +451,13 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
     const canShare = hasPermission('dashflows:share-public,chatflows:update')
     const [record, setRecord] = useState(null)
     const [definition, setDefinition] = useState(blank)
+    const definitionRef = useRef(definition)
+    definitionRef.current = definition
     const editable = designer && !definition.archived
     const [dashboards, setDashboards] = useState([])
     const [harnesses, setHarnesses] = useState([])
     const [sources, setSources] = useState([])
+    const [sourcesLoaded, setSourcesLoaded] = useState(false)
     const [busy, setBusy] = useState(false)
     const [cancelling, setCancelling] = useState(false)
     const operationSequence = useRef(0)
@@ -396,6 +501,10 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
     const [error, setError] = useState('')
     const [notice, setNotice] = useState('')
     const [editor, setEditor] = useState(null)
+    const closeEditor = () => {
+        setEditor(null)
+        setError('')
+    }
     const [editorCatalog, setEditorCatalog] = useState([])
     const [cardCheck, setCardCheck] = useState({ pending: true, problems: [], warnings: [] })
     const [clearedFields, setClearedFields] = useState([])
@@ -464,7 +573,19 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
     const [transferTo, setTransferTo] = useState(null)
     // Local previews are deliberately separate from saved definitions and evidence.
     const [samples, setSamples] = useState(new Map())
+    useEffect(() => {
+        setSamples((previous) => {
+            const kept = new Map(
+                [...previous].filter(([id, entry]) => {
+                    const card = definitionRef.current.cards.find((c) => c.id === id)
+                    return card && isEqual(entry.binding, bindingOf(card))
+                })
+            )
+            return kept.size === previous.size ? previous : kept
+        })
+    }, [definition.cards])
     const [wizard, setWizard] = useState(false)
+    const [uploadProblem, setUploadProblem] = useState('')
     const [loadOnSave, setLoadOnSave] = useState(false)
     const [assisted, setAssisted] = useState(false)
     const pinnedOn = (useConfig() || {}).config?.PINNED_QUERIES === true
@@ -479,6 +600,24 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
     const [evidence, setEvidence] = useState(null)
     const [flow, setFlow] = useState(null)
     const [publishDialog, setPublishDialog] = useState(false)
+    const [filterEditorOpen, setFilterEditorOpen] = useState(false)
+    const [publishInteractive, setPublishInteractive] = useState(null)
+    const publishInteractiveTouched = useRef(false)
+    const filteredView = useFilteredView({
+        client,
+        id: record?.id,
+        publicationId: record?.publicationId,
+        snapshot: record?.snapshot?.id,
+        descriptors: !publicLink && published ? record?.filterDescriptors || noFilterDescriptors : noFilterDescriptors,
+        enabled: published && !publicLink
+    })
+    const viewState = filteredView.state
+    useEffect(() => {
+        setEvidence(null)
+    }, [viewState.appliedGeneration, viewState.resetKey, viewState.terminal])
+    useEffect(() => {
+        setEvidence((prev) => (prev ? { ...prev, view: cardView(prev.card, viewState) } : null))
+    }, [viewState])
     const [deleteDialog, setDeleteDialog] = useState(false)
     const [deleteError, setDeleteError] = useState('')
     const [publishPublic, setPublishPublic] = useState(false)
@@ -606,11 +745,13 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
         setFilters({})
         setEditor(null)
         setWizard(false)
+        setUploadProblem('')
         setScoping(false)
         setHistory(null)
         setPublishDialog(false)
         setDashboards([])
         setSources([])
+        setSourcesLoaded(false)
         setHarnesses([])
         setDefinition(blank)
         setSamples(new Map())
@@ -705,11 +846,15 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
     useEffect(() => {
         let active = true
         setSources([])
+        setSourcesLoaded(false)
         if (definition.harness && editable)
             client
                 .get(`/dashflows/sources/${encodeURIComponent(definition.harness)}`)
                 .then(({ data }) => {
-                    if (active) setSources(data.sources)
+                    if (active) {
+                        setSources(data.sources)
+                        setSourcesLoaded(true)
+                    }
                 })
                 .catch(() => {
                     if (active)
@@ -723,48 +868,85 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
             active = false
         }
     }, [definition.harness, editable])
+    useEffect(() => {
+        if (!id && editable && routeState?.upload) {
+            changeRoute('/dashflows?advanced=1', { replace: true, state: null })
+            setWizard(false)
+            setUploadProblem('')
+            setFileOpen({ question: '' })
+        }
+    }, [id, editable, routeState, changeRoute])
+    const openUpload = () => {
+        setUploadProblem('')
+        if (id) return changeRoute('/dashflows?advanced=1', { state: { upload: true } })
+        if (drafts.backup) return setUploadProblem('Recover or discard your backed-up draft before starting a file import.')
+        if (dirty && !window.confirm('Discard unsaved dashboard changes?')) return
+        setWizard(false)
+        setFileOpen({ question: '' })
+    }
     const change = (patch) => {
         setNotice('')
         if (drafts.backup && !dirty) drafts.clear()
         drafts.remember()
-        setDefinition((d) => ({ ...d, ...patch }))
+        setDefinition((d) => {
+            const p = typeof patch === 'function' ? patch(d) : patch
+            return pruneFilters({ ...d, ...p }, d)
+        })
         setDirty(true)
     }
-    const remove = (cardId) => change({ cards: definition.cards.filter((c) => c.id !== cardId) })
-    const inspect = useCallback((card, snapshot, row) => {
-        // An aggregated bar passes its first source row plus every contributing row, so the evidence explains the total.
-        if (row && typeof row === 'object' && Array.isArray(row.indexes)) {
-            setEvidence({
-                card,
-                snapshot,
-                row: row.index,
-                aggregate: { indexes: row.indexes, summed: Boolean(row.summed), value: row.value }
-            })
-            return
-        }
-        setEvidence({ card, snapshot, row })
-    }, [])
+    const remove = (cardId) => change((d) => ({ cards: d.cards.filter((c) => c.id !== cardId) }))
+    const inspect = useCallback(
+        (card, snapshot, row) => {
+            card = { ...card, scope: snapshot.source?.scope ?? card.scope }
+            const view = cardView(card, viewState)
+            // An aggregated bar passes its first source row plus every contributing row, so the evidence explains the total.
+            if (row && typeof row === 'object' && Array.isArray(row.indexes)) {
+                setEvidence({
+                    card,
+                    snapshot,
+                    view,
+                    row: row.index,
+                    aggregate: { indexes: row.indexes, summed: Boolean(row.summed), value: row.value }
+                })
+                return
+            }
+            setEvidence({ card, snapshot, row, view })
+        },
+        [viewState]
+    )
     const displayedSnapshot = selectPipelineView(record?.snapshot, viewKey)
     const detailSnapshots = useMemo(() => {
         if (!evidence) return null
         const map = {}
         for (const card of definition.cards) {
             if (card.kind !== 'table') continue
-            const stored = displayedSnapshot?.cards.find((item) => item.cardId === card.id)
+            const stored = resolveCardSnapshot(
+                card,
+                displayedSnapshot?.cards.find((item) => item.cardId === card.id),
+                viewState
+            )
             const filtered = filterCardSnapshot(card, stored, filters[card.filterField])
             if (filtered) map[card.id] = filtered
         }
         return map
-    }, [evidence, definition.cards, displayedSnapshot, filters])
+    }, [evidence, definition.cards, displayedSnapshot, filters, viewState])
     const displayedCards = pageCards.map((card) => {
-        const stored = displayedSnapshot?.cards.find((item) => item.cardId === card.id)
+        const stored = resolveCardSnapshot(
+            card,
+            displayedSnapshot?.cards.find((item) => item.cardId === card.id),
+            viewState
+        )
         return viewKey && stored ? { ...card, scope: stored.source.scope } : card
     })
     const choices = new Map()
     for (const card of displayedCards) {
         if (!card.filterField) continue
         const options = choices.get(card.filterField) || new Set()
-        const snap = displayedSnapshot?.cards.find((item) => item.cardId === card.id)
+        const snap = resolveCardSnapshot(
+            card,
+            displayedSnapshot?.cards.find((item) => item.cardId === card.id),
+            viewState
+        )
         for (const row of snap?.rows || []) {
             const val = row[card.filterField]
             if (val != null && typeof val !== 'object' && String(val)) options.add(String(val))
@@ -809,15 +991,38 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
         position: { x: card.x, y: card.y },
         data: {
             card,
-            sample: editable && !viewKey && !filters[card.filterField] ? samples.get(card) : undefined,
+            sample: editable && !viewKey && !filters[card.filterField] ? sampleFor(samples, card) : undefined,
             snapshot: filterCardSnapshot(
                 card,
-                displayedSnapshot?.cards.find((s) => s.cardId === card.id),
+                resolveCardSnapshot(
+                    card,
+                    displayedSnapshot?.cards.find((s) => s.cardId === card.id),
+                    viewState
+                ),
                 filters[card.filterField]
             ),
+            view: cardView(card, viewState),
+            defaultFilterLabels:
+                cardView(card, viewState).state === 'default' && record?.filterDescriptors
+                    ? selectionLabels(card.id, record.filterDescriptors, {
+                          selections: {},
+                          cardOverrides: {}
+                      })
+                    : undefined,
+            filterControls:
+                published && !publicLink && record?.filterDescriptors ? (
+                    <FilterBar controller={filteredView} cards={definition.cards} cardId={card.id} />
+                ) : null,
+            retryFilters: filteredView.retry,
+            exportDisabled:
+                cardView(card, viewState).state !== 'default' &&
+                ((published && !publicLink && hasPermission('dashflows:export')) ||
+                    (publicLink && record?.definition?.allowPublicCsvExport === true)),
             exportRows:
-                (published && !publicLink && hasPermission('dashflows:export')) ||
-                (publicLink && publicToken && record?.definition?.allowPublicCsvExport === true)
+                cardView(card, viewState).state !== 'default'
+                    ? null
+                    : (published && !publicLink && hasPermission('dashflows:export')) ||
+                      (publicLink && publicToken && record?.definition?.allowPublicCsvExport === true)
                     ? () => run(() => exportCard(card))
                     : null,
             explore:
@@ -877,10 +1082,23 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
             scope: '',
             valueField: '',
             labelField: '',
-            x: Math.max(0, Math.min(5000, position?.x ?? (pageCards.length % 2) * 400)),
-            y: Math.max(0, Math.min(5000, position?.y ?? Math.floor(pageCards.length / 2) * 370)),
             ...initial
         }
+        const existing = definitionRef.current.cards.filter((c) => (c.page || PAGE) === current)
+        const footprint = cardFootprint(placement)
+        Object.assign(
+            placement,
+            position
+                ? keepOrMove(
+                      existing,
+                      { x: Math.max(0, Math.min(5000, position.x)), y: Math.max(0, Math.min(5000, position.y)) },
+                      footprint
+                  )
+                : cardPosition(
+                      existing.map((c) => ({ ...c, ...cardFootprint(c) })),
+                      footprint
+                  )
+        )
         if (fileBoard) setEditor({ ...placement, scope: placement.scope || 'All imported records' })
         else if (initial.source) setEditor(placement)
         else setAssisted({ placement })
@@ -916,14 +1134,14 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
             setCardCheck(data)
             if (data.problems?.length) return
             if (!source || !editor.title.trim() || !editor.scope.trim() || !params || Array.isArray(params) || typeof params !== 'object')
-                throw new Error('Choose a source, title, scope and parameter object.')
+                throw new Error('Choose a dataset, add a title and say what the card covers.')
             if (editor.kind !== 'table' && !editor.valueField) throw new Error('Choose a numeric value field.')
             if (['bar', 'trend', 'donut', 'scatter', 'pipeline', 'pivot', 'stacked'].includes(editor.kind) && !editor.labelField)
                 throw new Error('Choose a label field.')
             const { paramsText: _paramsText, ...card } = editor
             if (card.view && views[card.view]?.[0] !== card.kind) delete card.view
             const destination = (card.page || PAGE).trim() || PAGE
-            if (definition.cards.filter((c) => c.id !== card.id && (c.page || PAGE) === destination).length >= 12)
+            if (definitionRef.current.cards.filter((c) => c.id !== card.id && (c.page || PAGE) === destination).length >= 12)
                 throw new Error('Choose a page with space for the card.')
             setPage(destination)
             const nextCard = {
@@ -933,10 +1151,21 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                 hash: source.hash,
                 id: card.id || crypto.randomUUID()
             }
-            change({ cards: card.id ? definition.cards.map((c) => (c.id === card.id ? nextCard : c)) : [...definition.cards, nextCard] })
+            change((d) => {
+                const existing = d.cards.filter((c) => c.id !== card.id && (c.page || PAGE) === destination)
+                const previous = d.cards.find((c) => c.id === card.id)
+                // A data-only edit keeps an existing layout, including older overlapping cards.
+                const needsPlacement =
+                    !previous ||
+                    !isEqual(cardFootprint(previous), cardFootprint(nextCard)) ||
+                    (previous.page || PAGE) !== destination ||
+                    previous.x !== nextCard.x ||
+                    previous.y !== nextCard.y
+                const placed = needsPlacement ? { ...nextCard, ...keepOrMove(existing, nextCard, cardFootprint(nextCard)) } : nextCard
+                return { cards: card.id ? d.cards.map((c) => (c.id === card.id ? placed : c)) : [...d.cards, placed] }
+            })
             if (card.id && record) setRecord({ ...record, snapshot: null })
-            setEditor(null)
-            setError('')
+            closeEditor()
         } catch (e) {
             setError(e.message)
         }
@@ -1201,6 +1430,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
     const fileDialog = !id && editable && fileOpen && (
         <FileDashboard
             initial={fileOpen.question}
+            layout={fileOpen.layout}
             key={JSON.stringify([workspaceId, user])}
             harnesses={harnesses}
             client={client}
@@ -1227,7 +1457,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
             <>
                 <VisualStudio
                     onDatabase={canPrepare && (owner || harnesses.length) ? (name) => setDatabase({ name }) : undefined}
-                    onFile={!id && !drafts.backup ? (question) => setFileOpen({ question }) : undefined}
+                    onFile={!id && !drafts.backup ? (question, layout) => setFileOpen({ question, layout }) : undefined}
                     client={client}
                     initial={record}
                     definition={definition}
@@ -1412,7 +1642,9 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                     <h1>{definition.title}</h1>
                     <p>
                         {published
-                            ? 'Published snapshot'
+                            ? record?.publicationId
+                                ? 'Interactive publication'
+                                : 'Published snapshot'
                             : definition.archived
                             ? 'Archived dashboard'
                             : dirty
@@ -1423,12 +1655,15 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                 </div>
                 {!launch && (
                     <div className='df-actions'>
+                        {editable && !fileBoard && <Button onClick={() => setFilterEditorOpen(true)}>Dashboard filters</Button>}
                         {editable && (
                             <Button
                                 startIcon={<IconPlus size={17} />}
                                 variant='outlined'
-                                disabled={busy || !sources.length || !capacity}
-                                onClick={() => (fileBoard ? setWizard(true) : setAssisted({ single: true, question: '' }))}
+                                disabled={busy || !capacity || (!sources.length && !sourcesLoaded)}
+                                onClick={() =>
+                                    fileBoard || !sources.length ? setWizard(true) : setAssisted({ single: true, question: '' })
+                                }
                             >
                                 {fileBoard ? 'Add card with wizard' : 'Add card'}
                             </Button>
@@ -1467,7 +1702,15 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                             <Button
                                 variant='contained'
                                 disabled={!id || busy || record?.refreshing || (!record?.published && (dirty || !record?.snapshot))}
-                                onClick={() => setPublishDialog(true)}
+                                onClick={() => {
+                                    const ids = new Set((definition.filters || []).map((f) => f.id))
+                                    const keep = (choice) =>
+                                        choice ? { ...choice, filters: (choice.filters || []).filter((id) => ids.has(id)) } : null
+                                    setPublishInteractive((current) =>
+                                        keep(publishInteractiveTouched.current ? current : record?.publicationInteractive)
+                                    )
+                                    setPublishDialog(true)
+                                }}
                             >
                                 Publish &amp; share <IconArrowUpRight size={17} />
                             </Button>
@@ -1650,6 +1893,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                     {notice}
                 </Alert>
             )}
+            {published && !publicLink && <FilterBar controller={filteredView} cards={definition.cards} onReload={() => changeRoute(0)} />}
             {!published && (
                 <RefreshStatus
                     dirty={dirty || saving}
@@ -1702,7 +1946,10 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                 className={`df-toolbar ${!building && id ? 'df-toolbar-collapsed' : ''}`}
             >
                 {published ? (
-                    <span className='df-tag'>Team access · published {date(record?.publishedAt)}</span>
+                    <span className='df-tag'>
+                        Team access · published {date(record?.publishedAt)} ·{' '}
+                        {record?.publicationInteractive || record?.publicationId ? 'Interactive' : 'Frozen'}
+                    </span>
                 ) : (
                     <>
                         <TextField
@@ -1902,6 +2149,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                         )}
                         {!!pageCards.length && (
                             <Button
+                                title='Tidy this page: group cards, resize tables and arrange the layout. Undo to revert.'
                                 disabled={busy}
                                 onClick={() => {
                                     change({
@@ -1917,7 +2165,11 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                             </Button>
                         )}
                         {!!capacity && !!definition.harness && (
-                            <Button disabled={busy} onClick={() => setReuse(true)}>
+                            <Button
+                                title='Copy cards from another dashboard in this workspace'
+                                disabled={busy}
+                                onClick={() => setReuse(true)}
+                            >
                                 Reuse cards
                             </Button>
                         )}
@@ -1947,7 +2199,9 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                 {Object.values(filters).some(Boolean) && <Button onClick={() => setFilters({})}>Reset filters</Button>}
                 {!!record?.snapshot && (
                     <>
-                        <Button onClick={() => setBrief(true)}>Review insights</Button>
+                        <Button title='Open a meeting brief with highlights and data checks' onClick={() => setBrief(true)}>
+                            Review insights
+                        </Button>
                         <Button
                             onClick={() => {
                                 setBuilding(false)
@@ -2320,7 +2574,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                         : dirty
                         ? 'Unsaved draft'
                         : record?.snapshot
-                        ? 'Materialized snapshot'
+                        ? 'Showing saved data from the last refresh'
                         : 'Awaiting first refresh'}
                 </span>
                 <span>
@@ -2408,7 +2662,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                 </DialogActions>
             </Dialog>
             {launch && databaseDialog}
-            {launch && fileDialog}
+            {fileDialog}
             {editingJson &&
                 editable &&
                 !fileBoard &&
@@ -2524,41 +2778,53 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                                 )
                                 setLoadOnSave(true)
                             }
-                            const cards = proposal.cards.map((c, i) => ({
+                            const cards = proposal.cards.map((c) => ({
                                 ...c,
                                 ...(current !== PAGE ? { page: current } : {}),
                                 ...(assisted?.placement?.view ? { view: assisted.placement.view } : {}),
                                 id: crypto.randomUUID(),
-                                x: assisted?.placement?.x ?? ((pageCards.length + i) % 2) * 400,
-                                y: assisted?.placement?.y ?? Math.floor((pageCards.length + i) / 2) * 370
+                                x: assisted?.placement?.x ?? c.x,
+                                y: assisted?.placement?.y ?? c.y
                             }))
-                            if (assisted?.single) {
-                                const single = cards[0]
-                                const singleSize =
-                                    single.width || single.kind !== 'table'
-                                        ? { width: single.width, height: single.height }
-                                        : { width: 752, height: 420 }
-                                Object.assign(single, cardPosition(pageCards, singleSize))
-                            }
-                            const patch = {
-                                cards: [...definition.cards, ...(launch ? arrange(cards, current) : cards)],
-                                ...(!assisted?.single && !assisted?.breakdown && !assisted?.placement && proposal.theme
-                                    ? { theme: proposal.theme }
-                                    : {}),
-                                ...(!assisted?.single && !assisted?.breakdown && definition.title === blank.title
-                                    ? { title: proposal.title }
-                                    : {})
+                            const patchFor = (d) => {
+                                const placed = []
+                                const samePage = (c) => (c.page || PAGE) === current
+                                const existing = d.cards.filter(samePage)
+                                if (!launch)
+                                    for (const card of cards) {
+                                        const neighbours = [...existing, ...placed]
+                                        const initial =
+                                            card.x !== undefined && card.y !== undefined ? card : placeCards([card], neighbours)[0]
+                                        placed.push({ ...card, ...keepOrMove(neighbours, initial, cardFootprint(card)) })
+                                    }
+                                return {
+                                    cards: [...d.cards, ...(launch ? arrange(cards, current) : placed)],
+                                    ...(!assisted?.single && !assisted?.breakdown && !assisted?.placement && proposal.theme
+                                        ? { theme: proposal.theme }
+                                        : {}),
+                                    ...(!assisted?.single && !assisted?.breakdown && d.title === blank.title
+                                        ? { title: proposal.title }
+                                        : {})
+                                }
                             }
                             if (personalSave && launch && !drafts.backup && !busy) {
                                 return run(async () => {
-                                    await save({ ...definition, ...patch, visibility: 'personal' }, true)
+                                    await save(
+                                        { ...definitionRef.current, ...patchFor(definitionRef.current), visibility: 'personal' },
+                                        true
+                                    )
                                     setAssisted(false)
                                 })
                             }
-                            change(patch)
+                            change(patchFor)
                             if (sample) {
                                 setSamples((previous) =>
-                                    new Map([...previous].filter(([card]) => definition.cards.includes(card))).set(cards[0], sample)
+                                    new Map(
+                                        [...previous].filter(([id, entry]) => {
+                                            const card = definitionRef.current.cards.find((c) => c.id === id)
+                                            return card && isEqual(entry.binding, bindingOf(card))
+                                        })
+                                    ).set(cards[0].id, { sample, binding: bindingOf(cards[0]) })
                                 )
                                 setNotice('Added “' + cards[0].title + '” to your draft. Save & load data to refresh the dashboard.')
                                 if (building)
@@ -2572,285 +2838,328 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
             {wizard && (
                 <GuidedCard
                     sources={sources}
-                    onClose={() => setWizard(false)}
+                    theme={definition.theme}
+                    accent={definition.accent}
+                    createHref={
+                        !fileBoard && hasPermission('dashflows:author-sql')
+                            ? '/dashflows-sql?harness=' + encodeURIComponent(definition.harness)
+                            : undefined
+                    }
+                    createLabel={!fileBoard && hasPermission('dashflows:author-sql') ? 'Create a SQL dataset' : 'Upload a spreadsheet'}
+                    onCreate={fileBoard || !hasPermission('dashflows:author-sql') ? openUpload : undefined}
+                    createError={uploadProblem}
+                    onClose={() => {
+                        setWizard(false)
+                        setUploadProblem('')
+                    }}
                     onChoose={(initial) => {
+                        setUploadProblem('')
                         setWizard(false)
                         add(initial.kind, null, initial)
                     }}
                 />
             )}
-            <Dialog open={!!editor} onClose={() => setEditor(null)} fullWidth maxWidth='sm'>
-                <DialogTitle>Pin a source to your {editor?.kind}</DialogTitle>
-                <DialogContent>
-                    {editor && (
-                        <div className='df-form'>
-                            <TextField
-                                label='Card title'
-                                value={editor.title}
-                                onChange={(e) => setEditor({ ...editor, title: e.target.value })}
-                            />
-                            <ReviewThread review={editor.review} onChange={(review) => setEditor({ ...editor, review })} />
-                            <TextField
-                                label='Annotation visible to dashboard readers'
-                                inputProps={{ maxLength: 500 }}
-                                value={editor.note || ''}
-                                onChange={(e) => setEditor({ ...editor, note: e.target.value.trim() ? e.target.value : undefined })}
-                            />
-                            <TextField
-                                label='Page'
-                                value={editor.page || PAGE}
-                                inputProps={{ maxLength: 48 }}
-                                onChange={(e) => setEditor({ ...editor, page: e.target.value })}
-                            />
-                            <TextField
-                                select
-                                label='Business view'
-                                value={editor.view || 'standard'}
-                                onChange={(e) => setEditor({ ...editor, view: e.target.value === 'standard' ? undefined : e.target.value })}
-                            >
-                                <MenuItem value='standard'>Standard</MenuItem>
-                                {Object.entries(views)
-                                    .filter(([, v]) => v[0] === editor.kind)
-                                    .map(([key, v]) => (
-                                        <MenuItem key={key} value={key}>
-                                            {v[1]}
-                                        </MenuItem>
-                                    ))}
-                            </TextField>
-                            {['variance', 'threshold', 'goal', 'bullet'].includes(editor.view) && (
-                                <TextField
-                                    label='Target or baseline'
-                                    type='number'
-                                    value={editor.target ?? ''}
-                                    onChange={(e) =>
-                                        setEditor({ ...editor, target: e.target.value === '' ? undefined : Number(e.target.value) })
-                                    }
-                                />
-                            )}
-                            {editor.view === 'countdown' && (
-                                <TextField
-                                    label='Deadline (UTC)'
-                                    InputLabelProps={{ shrink: true }}
-                                    type='date'
-                                    value={editor.due || ''}
-                                    onChange={(e) => setEditor({ ...editor, due: e.target.value || undefined })}
-                                />
-                            )}
-                            <TextField
-                                select
-                                label='Visualization'
-                                value={editor.kind}
-                                disabled={Boolean(editor.comparison)}
-                                onChange={(e) => setEditor({ ...editor, kind: e.target.value, view: undefined })}
-                            >
-                                {Object.entries(chartLabels).map(([kind, title]) => (
-                                    <MenuItem key={kind} value={kind}>
-                                        {title}
-                                    </MenuItem>
-                                ))}
-                            </TextField>
-                            <SourcePicker
-                                client={client}
-                                harness={definition.harness}
-                                kind={editor.kind}
-                                card={editor}
-                                sources={fileBoard ? sources : undefined}
-                                onLoaded={setEditorCatalog}
-                                onChange={(next, previous) => {
-                                    if (
-                                        previous &&
-                                        previous.hash === next.hash &&
-                                        (next.key === editor.source || next.aliasKeys?.includes(editor.source))
-                                    )
-                                        return
-                                    const result = reconcileCardForSource({ ...editor, params: editorParams }, next, editor.kind, previous)
-                                    setExactProblem('')
-                                    setClearedFields(result.cleared)
-                                    setEditor({ ...result.card, id: editor.id, paramsText: JSON.stringify(result.card.params, null, 2) })
-                                }}
-                            />
-                            {!!clearedFields.length && (
-                                <p role='status'>
-                                    Cleared because the new source does not have them: {clearedFields.map((item) => item.field).join(', ')}
+            <DashflowDialogTheme theme={definition.theme}>
+                <Dialog
+                    open={!!editor}
+                    onClose={closeEditor}
+                    fullWidth
+                    maxWidth='sm'
+                    aria-labelledby='df-card-settings-title'
+                    PaperProps={{
+                        'data-df-theme': definition.theme,
+                        className: 'df-dialog',
+                        style: definition.theme === 'brand' ? { '--df-accent': definition.accent } : undefined
+                    }}
+                >
+                    <DialogTitle id='df-card-settings-title'>Card settings</DialogTitle>
+                    <DialogContent>
+                        {editor && (
+                            <div className='df-form'>
+                                <p className='df-dialog-sub'>
+                                    {cardTypeLabel(editor, chartLabels)} · {editor.title.trim() || 'New card'}
                                 </p>
-                            )}
-                            <p>{source?.purpose}</p>
-                            <TextField
-                                label='Business scope / period'
-                                helperText='Your explicit scope label; confirm it matches the parameters.'
-                                value={editor.scope}
-                                onChange={(e) => setEditor({ ...editor, scope: e.target.value })}
-                            />
-                            <TextField
-                                label='Card width'
-                                select
-                                value={editor.width ? 'custom' : editor.size || ''}
-                                onChange={(e) =>
-                                    setEditor({ ...editor, width: undefined, height: undefined, size: e.target.value || undefined })
-                                }
-                            >
-                                {editor.width && (
-                                    <MenuItem disabled value='custom'>
-                                        Custom · {editor.width} × {editor.height}
-                                    </MenuItem>
-                                )}
-                                <MenuItem value=''>Standard</MenuItem>
-                                <MenuItem value='wide'>Wide</MenuItem>
-                                <MenuItem value='full'>Full width</MenuItem>
-                            </TextField>
-                            <ParamControls
-                                specs={source?.params || []}
-                                params={editorParams}
-                                problems={cardCheck.problems}
-                                onChange={(params) => {
-                                    setExactProblem('')
-                                    setEditor({ ...editor, paramsText: JSON.stringify(params, null, 2) })
-                                }}
-                            />
-                            {['bar', 'donut'].includes(editor.kind) && (
                                 <TextField
-                                    label='Display sort'
-                                    select
-                                    value={editor.sort || 'source'}
-                                    onChange={(e) => setEditor({ ...editor, sort: e.target.value })}
-                                >
-                                    <MenuItem value='source'>Source order</MenuItem>
-                                    <MenuItem value='value-desc'>Value: high to low</MenuItem>
-                                    <MenuItem value='value-asc'>Value: low to high</MenuItem>
-                                </TextField>
-                            )}
-                            <AdvancedCardData
-                                key={editor.id || 'new'}
-                                card={{ ...editor, params: editorParams }}
-                                specs={source?.params}
-                                onInvalid={setExactProblem}
-                                onChange={(patch) =>
-                                    setEditor({
-                                        ...editor,
-                                        ...patch,
-                                        ...(patch.params ? { paramsText: JSON.stringify(patch.params, null, 2) } : {})
-                                    })
-                                }
-                            />
-                            {source && !editor.rowsPath && !editor.completePath && !source.key.endsWith(':pq_pipeline_window') && (
-                                <LookupBuilder
-                                    key={source.key}
-                                    primary={source}
-                                    sources={sources}
-                                    lookup={editor.lookup}
-                                    onChange={(lookup) => setEditor({ ...editor, lookup })}
+                                    label='Card title'
+                                    value={editor.title}
+                                    onChange={(e) => setEditor({ ...editor, title: e.target.value })}
                                 />
-                            )}
-                            {source && !editor.rowsPath && (
+                                <ReviewThread review={editor.review} onChange={(review) => setEditor({ ...editor, review })} />
                                 <TextField
-                                    label='Dashboard filter field (optional)'
-                                    select={!editor.aggregateSql}
-                                    value={editor.filterField || ''}
-                                    onChange={(e) => setEditor({ ...editor, filterField: e.target.value })}
+                                    label='Note for readers (optional)'
+                                    inputProps={{ maxLength: 500 }}
+                                    value={editor.note || ''}
+                                    onChange={(e) => setEditor({ ...editor, note: e.target.value.trim() ? e.target.value : undefined })}
+                                />
+                                <TextField
+                                    label='Page'
+                                    value={editor.page || PAGE}
+                                    inputProps={{ maxLength: 48 }}
+                                    onChange={(e) => setEditor({ ...editor, page: e.target.value })}
+                                />
+                                <TextField
+                                    select
+                                    label='Chart type'
+                                    helperText='How this card is drawn.'
+                                    value={cardTypeValue(editor)}
+                                    onChange={(e) => setEditor(applyCardType(editor, e.target.value))}
                                 >
-                                    {!editor.aggregateSql && [
-                                        <MenuItem key='' value=''>
-                                            None
+                                    {Object.entries(chartLabels).flatMap(([kind, title]) => [
+                                        <MenuItem key={kind} value={'kind:' + kind} disabled={!!editor.comparison && kind !== editor.kind}>
+                                            {title}
                                         </MenuItem>,
-                                        ...outputSource.columns.map((column) => (
-                                            <MenuItem key={column.name} value={column.name}>
-                                                {column.name}
-                                            </MenuItem>
-                                        ))
-                                    ]}
+                                        ...Object.entries(views)
+                                            .filter(([, v]) => v[0] === kind)
+                                            .map(([key, v]) => (
+                                                <MenuItem
+                                                    key={key}
+                                                    value={'view:' + key}
+                                                    sx={{ pl: 4 }}
+                                                    disabled={!!editor.comparison && kind !== editor.kind}
+                                                >
+                                                    {v[1]}
+                                                </MenuItem>
+                                            ))
+                                    ])}
                                 </TextField>
-                            )}
-                            {source && !editor.rowsPath && !editor.completePath && (
-                                <>
-                                    {!editor.comparison && (
-                                        <MeasureBuilder key={source.key} source={outputSource} editor={editor} onChange={setEditor} />
+                                {['variance', 'threshold', 'goal', 'bullet'].includes(editor.view) && (
+                                    <TextField
+                                        label='Target or baseline'
+                                        type='number'
+                                        value={editor.target ?? ''}
+                                        onChange={(e) =>
+                                            setEditor({ ...editor, target: e.target.value === '' ? undefined : Number(e.target.value) })
+                                        }
+                                    />
+                                )}
+                                {editor.view === 'countdown' && (
+                                    <TextField
+                                        label='Deadline (UTC)'
+                                        InputLabelProps={{ shrink: true }}
+                                        type='date'
+                                        value={editor.due || ''}
+                                        onChange={(e) => setEditor({ ...editor, due: e.target.value || undefined })}
+                                    />
+                                )}
+                                <SourcePicker
+                                    client={client}
+                                    harness={definition.harness}
+                                    kind={editor.kind}
+                                    card={editor}
+                                    sources={fileBoard ? sources : undefined}
+                                    onLoaded={setEditorCatalog}
+                                    onChange={(next, previous) => {
+                                        if (
+                                            previous &&
+                                            previous.hash === next.hash &&
+                                            (next.key === editor.source || next.aliasKeys?.includes(editor.source))
+                                        )
+                                            return
+                                        const result = reconcileCardForSource(
+                                            { ...editor, params: editorParams },
+                                            next,
+                                            editor.kind,
+                                            previous
+                                        )
+                                        setExactProblem('')
+                                        setClearedFields(result.cleared)
+                                        setEditor({
+                                            ...result.card,
+                                            id: editor.id,
+                                            paramsText: JSON.stringify(result.card.params, null, 2)
+                                        })
+                                    }}
+                                />
+                                {!!clearedFields.length && (
+                                    <p role='status'>
+                                        Cleared because the new source does not have them:{' '}
+                                        {clearedFields.map((item) => item.field).join(', ')}
+                                    </p>
+                                )}
+                                <p>{source?.purpose}</p>
+                                <TextField
+                                    label='What this card covers'
+                                    helperText='Shown under the title, e.g. "All regions, 2026". Make sure it matches the filters below.'
+                                    value={editor.scope}
+                                    onChange={(e) => setEditor({ ...editor, scope: e.target.value })}
+                                />
+                                <TextField
+                                    label='Card width'
+                                    select
+                                    value={editor.width ? 'custom' : editor.size || ''}
+                                    onChange={(e) =>
+                                        setEditor({ ...editor, width: undefined, height: undefined, size: e.target.value || undefined })
+                                    }
+                                >
+                                    {editor.width && (
+                                        <MenuItem disabled value='custom'>
+                                            Custom · {editor.width} × {editor.height}
+                                        </MenuItem>
                                     )}
-                                    <PeriodComparison source={outputSource} editor={editor} onChange={setEditor} />
-                                </>
-                            )}
-                            {['valueField', 'labelField', 'seriesField']
-                                .filter(
-                                    (slot) =>
-                                        slot === 'valueField' ||
-                                        (slot === 'labelField' &&
-                                            ['bar', 'trend', 'donut', 'scatter', 'pipeline', 'pivot', 'stacked'].includes(editor.kind)) ||
-                                        (slot === 'seriesField' && ['pivot', 'stacked'].includes(editor.kind))
-                                )
-                                .map((slot) => (
-                                    <FieldSelect
-                                        key={slot}
+                                    <MenuItem value=''>Standard</MenuItem>
+                                    <MenuItem value='wide'>Wide</MenuItem>
+                                    <MenuItem value='full'>Full width</MenuItem>
+                                </TextField>
+                                <ParamControls
+                                    specs={source?.params || []}
+                                    params={editorParams}
+                                    problems={cardCheck.problems}
+                                    onChange={(params) => {
+                                        setExactProblem('')
+                                        setEditor({ ...editor, paramsText: JSON.stringify(params, null, 2) })
+                                    }}
+                                />
+                                {['bar', 'donut'].includes(editor.kind) && (
+                                    <TextField
+                                        label='Display sort'
+                                        select
+                                        value={editor.sort || 'source'}
+                                        onChange={(e) => setEditor({ ...editor, sort: e.target.value })}
+                                    >
+                                        <MenuItem value='source'>Source order</MenuItem>
+                                        <MenuItem value='value-desc'>Value: high to low</MenuItem>
+                                        <MenuItem value='value-asc'>Value: low to high</MenuItem>
+                                    </TextField>
+                                )}
+                                <AdvancedCardData
+                                    key={editor.id || 'new'}
+                                    expand={!!editor.lookup || !!editor.filterField}
+                                    card={{ ...editor, params: editorParams }}
+                                    specs={source?.params}
+                                    onInvalid={setExactProblem}
+                                    onChange={(patch) =>
+                                        setEditor({
+                                            ...editor,
+                                            ...patch,
+                                            ...(patch.params ? { paramsText: JSON.stringify(patch.params, null, 2) } : {})
+                                        })
+                                    }
+                                >
+                                    {source && !editor.rowsPath && !editor.completePath && !source.key.endsWith(':pq_pipeline_window') && (
+                                        <LookupBuilder
+                                            key={source.key}
+                                            primary={source}
+                                            sources={sources}
+                                            lookup={editor.lookup}
+                                            onChange={(lookup) => setEditor({ ...editor, lookup })}
+                                        />
+                                    )}
+                                    {source && !editor.rowsPath && (
+                                        <TextField
+                                            label='Dashboard filter field (optional)'
+                                            select={!editor.aggregateSql}
+                                            value={editor.filterField || ''}
+                                            onChange={(e) => setEditor({ ...editor, filterField: e.target.value })}
+                                        >
+                                            {!editor.aggregateSql && [
+                                                <MenuItem key='' value=''>
+                                                    None
+                                                </MenuItem>,
+                                                ...outputSource.columns.map((column) => (
+                                                    <MenuItem key={column.name} value={column.name}>
+                                                        {column.name}
+                                                    </MenuItem>
+                                                ))
+                                            ]}
+                                        </TextField>
+                                    )}
+                                </AdvancedCardData>
+                                {source && !editor.rowsPath && !editor.completePath && (
+                                    <>
+                                        {!editor.comparison && (
+                                            <MeasureBuilder key={source.key} source={outputSource} editor={editor} onChange={setEditor} />
+                                        )}
+                                        <PeriodComparison source={outputSource} editor={editor} onChange={setEditor} />
+                                    </>
+                                )}
+                                {['valueField', 'labelField', 'seriesField']
+                                    .filter(
+                                        (slot) =>
+                                            slot === 'valueField' ||
+                                            (slot === 'labelField' &&
+                                                ['bar', 'trend', 'donut', 'scatter', 'pipeline', 'pivot', 'stacked'].includes(
+                                                    editor.kind
+                                                )) ||
+                                            (slot === 'seriesField' && ['pivot', 'stacked'].includes(editor.kind))
+                                    )
+                                    .map((slot) => (
+                                        <FieldSelect
+                                            key={slot}
+                                            card={editor}
+                                            slot={slot}
+                                            source={source}
+                                            outputColumns={
+                                                editor.aggregateSql || editor.lookup || editor.comparison
+                                                    ? cardCheck.outputColumns
+                                                    : undefined
+                                            }
+                                            problems={cardCheck.problems}
+                                            onChange={(value) => setEditor({ ...editor, [slot]: value || undefined })}
+                                        />
+                                    ))}
+                                {editor.kind === 'table' && (
+                                    <TableFields
                                         card={editor}
-                                        slot={slot}
                                         source={source}
                                         outputColumns={
-                                            editor.aggregateSql || editor.lookup || editor.comparison ? cardCheck.outputColumns : undefined
+                                            editor.aggregateSql || editor.lookup || editor.comparison
+                                                ? cardCheck.outputColumns || []
+                                                : undefined
                                         }
                                         problems={cardCheck.problems}
-                                        onChange={(value) => setEditor({ ...editor, [slot]: value || undefined })}
+                                        onChange={(patch) => setEditor({ ...editor, ...patch })}
                                     />
+                                )}
+                                {cardCheck.problems?.map((problem, index) => (
+                                    <Alert key={index} severity='error'>
+                                        {problem.message}
+                                    </Alert>
                                 ))}
-                            {editor.kind === 'table' && (
-                                <TableFields
+                                {cardCheck.warnings?.map((problem, index) => (
+                                    <Alert key={index} severity='warning'>
+                                        {problem.message}
+                                    </Alert>
+                                ))}
+                                <DisplaySettings
                                     card={editor}
-                                    source={source}
-                                    outputColumns={
-                                        editor.aggregateSql || editor.lookup || editor.comparison
-                                            ? cardCheck.outputColumns || []
-                                            : undefined
-                                    }
-                                    problems={cardCheck.problems}
-                                    onChange={(patch) => setEditor({ ...editor, ...patch })}
+                                    snapshot={preview}
+                                    columns={outputSource?.columns?.map((c) => c.name)}
+                                    onChange={(formats) => setEditor({ ...editor, formats })}
                                 />
-                            )}
-                            {cardCheck.problems?.map((problem, index) => (
-                                <Alert key={index} severity='error'>
-                                    {problem.message}
-                                </Alert>
-                            ))}
-                            {cardCheck.warnings?.map((problem, index) => (
-                                <Alert key={index} severity='warning'>
-                                    {problem.message}
-                                </Alert>
-                            ))}
-                            <DisplaySettings
-                                card={editor}
-                                snapshot={preview}
-                                columns={outputSource?.columns?.map((c) => c.name)}
-                                onChange={(formats) => setEditor({ ...editor, formats })}
-                            />
-                            {preview && (
-                                <section>
-                                    <h3>Dataset preview</h3>
-                                    <p>
-                                        {preview.rows.length} of {preview.count} rows · {preview.source}
-                                        {preview.observation ? ' · source data through ' + date(preview.observation.last) : ''}
-                                    </p>
-                                    <SourceTable
-                                        card={withUnits(editor, preview)}
-                                        rows={preview.rows}
-                                        selectedColumns={editor.columns}
-                                        limit={20}
-                                    />
-                                </section>
-                            )}
-                            {error && <Alert severity='error'>{error}</Alert>}
-                        </div>
-                    )}
-                </DialogContent>
-                <DialogActions>
-                    <Button onClick={() => setEditor(null)}>Cancel</Button>
-                    <Button disabled={busy || !source || !editor?.scope?.trim()} onClick={() => run(previewEditor)}>
-                        Preview data
-                    </Button>
-                    <Button
-                        variant='contained'
-                        disabled={cardCheck.pending || !!cardCheck.problems?.length || !!exactProblem}
-                        onClick={commitCard}
-                    >
-                        {editor?.id ? 'Apply filters & settings' : 'Add to canvas'}
-                    </Button>
-                </DialogActions>
-            </Dialog>
+                                {preview && (
+                                    <section>
+                                        <h3>Dataset preview</h3>
+                                        <p>
+                                            {preview.rows.length} of {preview.count} rows · {preview.source}
+                                            {preview.observation ? ' · source data through ' + date(preview.observation.last) : ''}
+                                        </p>
+                                        <SourceTable
+                                            card={withUnits(editor, preview)}
+                                            rows={preview.rows}
+                                            selectedColumns={editor.columns}
+                                            limit={20}
+                                        />
+                                    </section>
+                                )}
+                                {error && <Alert severity='error'>{error}</Alert>}
+                            </div>
+                        )}
+                    </DialogContent>
+                    <DialogActions>
+                        <Button onClick={closeEditor}>Cancel</Button>
+                        <Button disabled={busy || !source || !editor?.scope?.trim()} onClick={() => run(previewEditor)}>
+                            Preview data
+                        </Button>
+                        <Button
+                            variant='contained'
+                            disabled={cardCheck.pending || !!cardCheck.problems?.length || !!exactProblem}
+                            onClick={commitCard}
+                        >
+                            {editor?.id ? 'Apply filters & settings' : 'Add to canvas'}
+                        </Button>
+                    </DialogActions>
+                </Dialog>
+            </DashflowDialogTheme>
             <Drawer anchor='right' PaperProps={{ 'data-df-theme': definition.theme }} open={!!evidence} onClose={() => setEvidence(null)}>
                 {evidence && (
                     <EvidencePanel
@@ -2916,6 +3225,21 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                     </Button>
                 </DialogActions>
             </Dialog>
+            <Dialog open={filterEditorOpen} onClose={() => setFilterEditorOpen(false)} fullWidth maxWidth='md'>
+                <DialogContent>
+                    <FilterEditor
+                        client={client}
+                        record={record}
+                        definition={definition}
+                        dirty={dirty}
+                        saving={saving || busy}
+                        onChange={(next) => change(next)}
+                        onSaved={adopt}
+                        onClose={() => setFilterEditorOpen(false)}
+                        Card={DashboardCard}
+                    />
+                </DialogContent>
+            </Dialog>
             <Dialog open={publishDialog} onClose={() => setPublishDialog(false)} fullWidth>
                 <DialogTitle>Share a view people can trust.</DialogTitle>
                 <DialogContent>
@@ -2936,6 +3260,30 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                         <MenuItem value='team'>Signed-in team only</MenuItem>
                         {canShare && !definition.audience && <MenuItem value='public'>Anyone with the public link</MenuItem>}
                     </TextField>
+                    <InteractivePublish
+                        filters={definition.filters}
+                        value={publishInteractive}
+                        onChange={(next) => {
+                            publishInteractiveTouched.current = true
+                            setPublishInteractive(next)
+                        }}
+                        disabled={publishPublic || busy}
+                    />
+                    {error && (
+                        <Alert severity='error'>
+                            {error}
+                            {publishInteractive && /refresh/i.test(error) && (
+                                <Button
+                                    onClick={() => {
+                                        setPublishDialog(false)
+                                        void run(() => refresh())
+                                    }}
+                                >
+                                    Refresh
+                                </Button>
+                            )}
+                        </Alert>
+                    )}
                     {publishPublic && (
                         <>
                             <Alert severity='warning'>
@@ -2998,7 +3346,11 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                         }
                         InputProps={{ readOnly: true }}
                     />
-                    <p>This is a snapshot, not a live query. Anyone opening the link reads stored data.</p>
+                    <p>
+                        {publishInteractive && !publishPublic
+                            ? 'Readers start with this snapshot and can query the permitted filters.'
+                            : 'Readers open the stored snapshot.'}
+                    </p>
                 </DialogContent>
                 <DialogActions>
                     {record?.published && (
@@ -3026,6 +3378,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                             record?.refreshing ||
                             dirty ||
                             !record?.snapshot ||
+                            (!!publishInteractive && !publishPublic && !publishInteractive.filters.length) ||
                             (!!record?.publicationAudience && !definition.audience) ||
                             (publishPublic &&
                                 !removePublishPassword &&
@@ -3038,6 +3391,13 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                                     revision: record.revision,
                                     public: publishPublic
                                 }
+                                if (publishInteractive && !publishPublic) {
+                                    const ids = new Set((definition.filters || []).map((f) => f.id))
+                                    payload.interactive = {
+                                        ...publishInteractive,
+                                        filters: (publishInteractive.filters || []).filter((id) => ids.has(id))
+                                    }
+                                }
                                 if (publishPublic) {
                                     if (removePublishPassword) payload.password = null
                                     else if (publishPassword.length > 0) payload.password = publishPassword
@@ -3047,6 +3407,7 @@ export function DashFlowsEnabled({ published = false, publicLink = false, visual
                                 setRecord({
                                     ...record,
                                     published: true,
+                                    publicationInteractive: data.definition?.interactive || null,
                                     publicMode: data.publicMode,
                                     publicToken: data.publicToken,
                                     passwordProtected: Boolean(data.passwordProtected)

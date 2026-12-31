@@ -3,14 +3,75 @@
 // inputParams on the node are never touched, so a flow saves exactly what it saved before.
 
 import { POSTGRES_NODE } from './nodeDisplayNames'
+import { credentialOf } from './analystStatus'
 
 export const POSTGRES_GROUPS = [
     { key: 'source', title: 'Data source', fields: ['credential'] },
     { key: 'see', title: 'What it can see', fields: ['analystRelations', 'allowDashflowDatasets', 'mcpActions', 'analystRules'] },
     { key: 'model', title: 'Model', fields: [] },
-    { key: 'limits', title: 'Limits', fields: ['analystRowCap', 'analystTimeoutSeconds'], collapsed: true },
-    { key: 'advanced', title: 'Advanced', fields: ['analystAllowedFunctions', 'allowPinDefinitions'], collapsed: true }
+    {
+        key: 'advanced',
+        title: 'Advanced',
+        fields: ['analystRowCap', 'analystTimeoutSeconds', 'analystAllowedFunctions', 'allowPinDefinitions'],
+        collapsed: true
+    }
 ]
+
+export function actionText(mode) {
+    return (option) => {
+        if (option.name === 'error') return { label: option.label, description: option.description }
+        if (option.name === 'pin_definition') {
+            return {
+                label: 'Read saved query SQL (PIN_DEFINITION)',
+                description: 'Lets the agent look at the SQL of saved, tested queries.'
+            }
+        }
+        if (option.name !== 'query') return { label: option.label, description: 'Extra query tool.' }
+        if (mode === 'sandbox') {
+            return {
+                label: 'Run SQL in the practice store (QUERY)',
+                description:
+                    "Lets the agent run SQL in this server's practice store. It can create and change tables there. It cannot reach your own database."
+            }
+        }
+        return {
+            label: 'Run SQL queries (QUERY)',
+            description:
+                mode === 'readonly'
+                    ? 'Lets the agent run read-only SQL. With tables ticked under Tables and views it can read only those; with none ticked it can read every table this database login can read.'
+                    : 'Lets the agent run SQL where this tool is connected. The Data source note shows where queries go.'
+        }
+    }
+}
+
+export function withActionText(param, mode) {
+    return param?.name === 'mcpActions' ? { ...param, optionText: actionText(mode) } : param
+}
+
+export function selectedRelationCount(raw) {
+    if (Array.isArray(raw)) return raw.filter((item) => String(item || '').trim()).length
+    if (typeof raw === 'string' && raw.trim()) {
+        try {
+            const parsed = JSON.parse(raw)
+            if (Array.isArray(parsed)) return parsed.filter((item) => String(item || '').trim()).length
+        } catch {
+            return raw.split(',').filter((part) => part.trim()).length
+        }
+    }
+    return 0
+}
+
+export function datasetGate(data) {
+    const missing = []
+    if (!credentialOf(data)) missing.push('connection')
+    if (data?.inputs?.analystDenyAll === true) missing.push('blocked')
+    else if (selectedRelationCount(data?.inputs?.analystRelations) === 0) missing.push('tables')
+    return { ready: missing.length === 0, missing }
+}
+
+export function datasetSwitchLocked(inputParam, data) {
+    return inputParam?.name === 'allowDashflowDatasets' && !datasetGate(data).ready && data?.inputs?.allowDashflowDatasets !== true
+}
 
 export const MODEL_NOTE =
     'This tool has no model of its own. The agent or specialist it is connected to reads your question and writes the SQL.'
@@ -19,6 +80,7 @@ const FIELD_TEXT = {
     credential: { label: 'Database connection' },
     mcpActions: { label: 'Tools it can use' },
     analystRelations: { label: 'Tables and views' },
+    analystDenyAll: { label: 'Block all tables' },
     allowDashflowDatasets: {
         hint: 'After publication, team SQL authors can query the selected tables and views. This requires a saved connection and at least one selected table or view.'
     },
@@ -38,14 +100,14 @@ export function isPostgresPanel(data) {
     return data?.name === POSTGRES_NODE
 }
 
-// A copy of the field with the on-screen label and placeholder. The original label stays in the tooltip.
+// Display fields are copies; the stored parameters keep their original wording.
 export function displayParam(param) {
     const text = FIELD_TEXT[param?.name]
     if (!text) return param
     const copy = { ...param }
     if (text.label && text.label !== param.label) {
         copy.label = text.label
-        copy.description = [param.description, `Saved as "${param.label}".`].filter(Boolean).join(' ')
+        if (param.name !== 'analystDenyAll') copy.description = [param.description, `Saved as "${param.label}".`].filter(Boolean).join(' ')
     }
     if (text.placeholder && !param.placeholder) copy.placeholder = text.placeholder
     return copy

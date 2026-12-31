@@ -10,6 +10,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { spawn } from 'node:child_process'
 import { after, before, mock, test } from 'node:test'
 import { compilePinned } from './runtime/pinned-query.mjs'
+import { catalog, materialize, resolveFilterDescriptors, externalDashflowPayload, publicationLayout } from './dashflows.mjs'
 import { DASH_STORE_MID_MOVE, appDatabaseStoresOn, dashStore, openSqliteDashStore, setDashStore } from './dashflows.mjs'
 import { copyDashStoreToAppDb, dashCopyFingerprint, initDashStore } from './dashflows-postgres.mjs'
 import { adminConfig, adminQuery, freshDatabase, pgSkip, poolSource } from './test/dashflows-pg.mjs'
@@ -1133,4 +1134,174 @@ pgTest('new CLI team drafts roll back with their grant and concurrent creators c
     } finally {
         delete pg.source.ownsConnection
     }
+})
+
+pgTest('interactive publications preserve internal identity and mint a fresh id on every publish', async () => {
+    await init(tempFile(), capture().log)
+    const store = dashStore()
+    const definition = onDemand('Synthetic interactive dashboard')
+    const harness = {
+        name: definition.harness,
+        specialists: [{ name: 'analyst', modules: [{ nodeName: 'postgreSQLMCP', inputs: { pinnedQueries: [pin] } }] }]
+    }
+    const result = () => ({
+        rows: [{ region: 'EMEA', amount: '12' }],
+        truncated: false,
+        pinned: { id: pin.id, name: pin.name, version: pin.version, hash: card.hash }
+    })
+    const filters = [{ id: 'month', label: 'Month', scope: 'dashboard', control: 'value', targets: [{ cardId: card.id, param: 'month' }] }]
+    const draft = await store.save(null, 'team-a', 'owner', { ...definition, filters })
+    const claim = await store.claim(draft.id, 'team-a')
+    const snapshot = await materialize(draft.definition, harness, async () => result(), undefined, undefined, {
+        sourceConnection: () => 'synthetic-connection'
+    })
+    const settled = await store.settle(draft.id, 'team-a', claim, snapshot, null)
+    assert.deepEqual(settled.snapshot, snapshot)
+    assert.deepEqual((await store.get(draft.id, 'team-a')).snapshot, snapshot)
+    assert.deepEqual(await store.snapshotConnections(draft.id, 'team-a'), {
+        snapshot: snapshot.id,
+        cards: { [card.id]: { source: 'synthetic-connection', lookup: null } }
+    })
+    const frozen = await store.publish(draft.id, 'team-a', draft.revision)
+    assert.equal(frozen.definition.filters, undefined)
+    assert.equal(frozen.publicationId, undefined)
+    assert.deepEqual((await store.published(draft.id, 'team-a')).snapshot, snapshot)
+    assert.deepEqual(publicationLayout((await store.get(draft.id, 'team-a')).definition).filters, filters)
+    const filterDescriptors = resolveFilterDescriptors(draft.definition, ['month'], catalog(harness))
+    const options = { interactive: { filters: ['month'], freshnessSeconds: 300 }, filterDescriptors, expectedSnapshot: snapshot.id }
+    const first = await store.publish(draft.id, 'team-a', draft.revision, false, options)
+    const second = await store.publish(draft.id, 'team-a', draft.revision, false, options)
+    assert.notEqual(first.publicationId, second.publicationId)
+    assert.equal(first.snapshot.id, second.snapshot.id)
+    assert.deepEqual(second.definition.filters, filters)
+    assert.deepEqual((await store.interactiveView(draft.id, 'team-a')).publication.publicationId, second.publicationId)
+    const external = externalDashflowPayload([{ snapshot, publication: second }])
+    assert.doesNotMatch(JSON.stringify(external), /effectiveConnectionFingerprint|synthetic-connection/)
+    assert.equal(snapshot.cards[0].source.effectiveConnectionFingerprint, 'synthetic-connection')
+    await assert.rejects(
+        async () => store.publish(draft.id, 'team-a', draft.revision, false, { ...options, expectedSnapshot: 'obsolete' }),
+        /Refresh the saved draft/
+    )
+    await assert.rejects(async () => store.publish(draft.id, 'team-a', draft.revision, true, options), /signed-in team publication/)
+})
+
+pgTest('view cache writes are transactional, bounded, publication-fenced and separate from refresh checkpoints', async () => {
+    await init(tempFile(), capture().log)
+    const store = dashStore()
+    const definition = onDemand('Synthetic interactive dashboard')
+    const harness = {
+        name: definition.harness,
+        specialists: [{ name: 'analyst', modules: [{ nodeName: 'postgreSQLMCP', inputs: { pinnedQueries: [pin] } }] }]
+    }
+    const result = () => ({
+        rows: [{ region: 'EMEA', amount: '12' }],
+        truncated: false,
+        pinned: { id: pin.id, name: pin.name, version: pin.version, hash: card.hash }
+    })
+    const filters = [{ id: 'month', label: 'Month', scope: 'dashboard', control: 'value', targets: [{ cardId: card.id, param: 'month' }] }]
+    const draft = await store.save(null, 'team-a', 'owner', { ...definition, filters })
+    const claim = await store.claim(draft.id, 'team-a')
+    const snapshot = await materialize(draft.definition, harness, async () => result())
+    await store.settle(draft.id, 'team-a', claim, snapshot, null)
+    const options = {
+        interactive: { filters: ['month'], freshnessSeconds: 300 },
+        filterDescriptors: resolveFilterDescriptors(draft.definition, ['month'], catalog(harness)),
+        expectedSnapshot: snapshot.id
+    }
+    const pub = await store.publish(draft.id, 'team-a', draft.revision, false, options)
+    const cache = await store.viewCache(draft.id, 'team-a')
+    const value = { raw: result(), executedAt: new Date().toISOString(), effectiveConnectionFingerprint: 'synthetic-connection' }
+    assert.equal(await cache.put('one', value, pub.publicationId), 'stored')
+    assert.deepEqual(await cache.get('one'), value)
+    const transaction = pg.source.transaction
+    for (const action of [
+        () => store.publish(draft.id, 'team-a', draft.revision, false, options),
+        () => store.unpublish(draft.id, 'team-a'),
+        () => store.archive(draft.id, 'team-a', draft.revision, true)
+    ]) {
+        pg.source.transaction = (work) =>
+            transaction((tx) =>
+                work({
+                    query: async (sql, params) => {
+                        const rows = await tx.query(sql, params)
+                        if (sql.startsWith('DELETE FROM') && sql.includes("LIKE 'view:%'"))
+                            throw new Error('Synthetic cache deletion interruption')
+                        return rows
+                    }
+                })
+            )
+        try {
+            await assert.rejects(action, /Synthetic cache deletion interruption/)
+        } finally {
+            pg.source.transaction = transaction
+        }
+        assert.equal((await store.interactiveView(draft.id, 'team-a')).publication.publicationId, pub.publicationId)
+        assert.deepEqual(await cache.get('one'), value)
+        assert.equal((await store.get(draft.id, 'team-a')).definition.archived, undefined)
+    }
+    const refresh = await store.queryCache(draft.id, 'team-a')
+    for (let i = 0; i < 70; i++) await refresh.put(`refresh-${i}`, { raw: result(), fetchedAt: new Date().toISOString() })
+    assert.deepEqual(await cache.get('one'), value)
+    const second = await store.publish(draft.id, 'team-a', draft.revision, false, options)
+    assert.equal(await cache.get('one'), null)
+    assert.equal(await cache.put('obsolete', value, pub.publicationId), 'stale')
+    assert.equal(await cache.get('obsolete'), null)
+    const aborted = new AbortController()
+    aborted.abort()
+    assert.equal(await cache.put('aborted', value, second.publicationId, { signal: aborted.signal }), 'omitted')
+    assert.equal(await cache.get('aborted'), null)
+    const interrupted = new AbortController()
+    pg.source.transaction = (work) =>
+        transaction((tx) =>
+            work({
+                query: async (sql, params) => {
+                    const rows = await tx.query(sql, params)
+                    if (sql.startsWith('INSERT INTO') && sql.includes('dash_flow_query_cache')) interrupted.abort()
+                    return rows
+                }
+            })
+        )
+    try {
+        await assert.rejects(
+            () => cache.put('interrupted', value, second.publicationId, { signal: interrupted.signal }),
+            /Dashboard view aborted/
+        )
+    } finally {
+        pg.source.transaction = transaction
+    }
+    assert.equal(await cache.get('interrupted'), null)
+    assert.equal(await cache.put('oversized', { ...value, padding: 'x'.repeat(2 * 1024 * 1024) }, second.publicationId), 'omitted')
+    assert.equal(await cache.get('oversized'), null)
+    for (let i = 0; i < 260; i++) assert.equal(await cache.put(`bounded-${i}`, value, second.publicationId), 'stored')
+    const entries = (await pgRows('dash_flow_query_cache')).filter((row) => row.cache_key.startsWith('view:'))
+    assert.equal(entries.length, 256)
+    assert.equal(await cache.put('expired', { ...value, executedAt: '2000-01-01T00:00:00Z' }, second.publicationId), 'stored')
+    assert.equal(await cache.get('expired'), null)
+    const currentValue = { ...value, executedAt: new Date(Date.now() + 1000).toISOString() }
+    await cache.put('current', currentValue, second.publicationId)
+    assert.deepEqual(await cache.get('current'), currentValue)
+    await store.unpublish(draft.id, 'team-a')
+    assert.equal(await cache.get('current'), null)
+    assert.equal(await cache.put('closed', value, second.publicationId), 'stale')
+    assert.ok(await refresh.get('refresh-69'))
+    await assert.rejects(async () => store.interactiveView(draft.id, 'team-a'), /not published/)
+    assert.equal(await cache.put('draft', value, { revision: draft.revision, snapshot: snapshot.id }), 'stored')
+    assert.equal(await cache.put('draft-stale', value, { revision: draft.revision + 1, snapshot: snapshot.id }), 'stale')
+    assert.equal(await cache.put('draft-snapshot-stale', value, { revision: draft.revision, snapshot: 'obsolete' }), 'stale')
+    const edited = await store.save(draft.id, 'team-a', 'owner', { ...draft.definition, title: 'Edited title' }, draft.revision)
+    assert.equal(await cache.put('old-revision', value, { revision: draft.revision, snapshot: snapshot.id }), 'stale')
+    const nextSnapshot = { ...snapshot, id: 'next-snapshot' }
+    await store.settle(draft.id, 'team-a', await store.claim(draft.id, 'team-a'), nextSnapshot, null)
+    assert.equal(await cache.put('old-snapshot', value, { revision: edited.revision, snapshot: snapshot.id }), 'stale')
+    assert.equal(await cache.put('new-draft', value, { revision: edited.revision, snapshot: nextSnapshot.id }), 'stored')
+    await store.publish(draft.id, 'team-a', edited.revision, false, { ...options, expectedSnapshot: nextSnapshot.id })
+    assert.equal(await cache.get('new-draft'), null)
+    const current = await store.interactiveView(draft.id, 'team-a')
+    assert.equal(await cache.put('before-archive', value, current.publication.publicationId), 'stored')
+    await store.archive(draft.id, 'team-a', edited.revision, true)
+    assert.equal(await cache.get('before-archive'), null)
+    assert.equal(await cache.put('archived', value, current.publication.publicationId), 'stale')
+    assert.equal(await cache.put('archived-draft', value, { revision: edited.revision, snapshot: nextSnapshot.id }), 'stale')
+    await assert.rejects(() => store.interactiveView(draft.id, 'team-a'), /not published/)
+    assert.ok(await refresh.get('refresh-69'))
 })

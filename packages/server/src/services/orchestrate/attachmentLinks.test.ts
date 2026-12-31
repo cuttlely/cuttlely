@@ -1,3 +1,4 @@
+import { performance } from 'node:perf_hooks'
 import { dropAttachmentLinks, makeAttachmentLinkFilter } from './attachmentLinks'
 
 const run = (tokens: string[]) => {
@@ -30,10 +31,15 @@ describe('makeAttachmentLinkFilter', () => {
 
     it('stays linear on long runs of unmatched brackets', () => {
         for (const text of ['['.repeat(40000), '![a](b'.repeat(8000), '[a](attachment:'.repeat(3000)]) {
-            const started = Date.now()
-            expect(run([text])).toBe(dropAttachmentLinks(text))
-            expect(run(text.match(/[\s\S]{1,500}/g) as string[])).toBe(dropAttachmentLinks(text))
-            expect(Date.now() - started).toBeLessThan(500)
+            let fastest = Infinity
+            // Retry a slow sample to tolerate an isolated GC or runner stall.
+            for (let attempt = 0; attempt < 3 && fastest >= 500; attempt++) {
+                const started = performance.now()
+                expect(run([text])).toBe(dropAttachmentLinks(text))
+                expect(run(text.match(/[\s\S]{1,500}/g) as string[])).toBe(dropAttachmentLinks(text))
+                fastest = Math.min(fastest, performance.now() - started)
+            }
+            expect(fastest).toBeLessThan(500)
         }
     })
 

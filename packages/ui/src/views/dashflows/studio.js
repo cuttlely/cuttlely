@@ -1,3 +1,4 @@
+import { pruneFilters } from './filterSelections'
 import { PAGE, cardPosition, arrange } from './business'
 
 export const MAX_CARDS = 72
@@ -35,7 +36,8 @@ export function applyEdits(definition, edits) {
             cards[target] = card
         }
     }
-    return { ...patch, cards: cards.filter(Boolean) }
+    const next = pruneFilters({ ...definition, ...patch, cards: cards.filter(Boolean) }, definition)
+    return { ...patch, cards: next.cards, ...(next.filters ? { filters: next.filters } : {}) }
 }
 
 export const chooseSource = (sources) => sources.find((s) => s.isDefault)?.name || (sources.length === 1 ? sources[0].name : '')
@@ -68,7 +70,7 @@ export function questionRequest(draft, question, slot, page, preferred) {
     if (!draft.cards.length) return { harness, question, discover: true, sources: [], maxCards: 12 }
     return { harness, question, mode: 'edit', dashboard: outline(draft), page: context }
 }
-export function addVerified(draft, result, slot, page, uuid = () => crypto.randomUUID()) {
+export function addVerified(draft, result, slot, page, uuid = () => crypto.randomUUID(), reserved = []) {
     const requested = result.definition?.cards
     if (!requested?.length || (slot && (requested.length !== 1 || (slot.kind && requested[0].kind !== slot.kind))))
         throw Error(result.clarification || 'I could not verify that chart. Try naming the amount, grouping or time period.')
@@ -85,7 +87,7 @@ export function addVerified(draft, result, slot, page, uuid = () => crypto.rando
     if (rest.length + cards.length > MAX_CARDS || rest.filter((c) => pageOf(c) === page).length + cards.length > MAX_CARDS_PER_PAGE)
         throw Error('Start another page for more charts. Each page holds 12.')
     const samples = {}
-    const occupied = here(draft, page)
+    const occupied = [...here(draft, page), ...reserved]
     const added = cards.map((c) => {
         const preview = result.previews?.find((p) => p.cardId === c.id)
         const id = previous?.id || uuid()
@@ -109,14 +111,17 @@ export function addVerified(draft, result, slot, page, uuid = () => crypto.rando
         samples[id] = { ...preview, cardId: id }
         return next
     })
-    const placed = !slot && !draft.cards.length && !draft.blocks?.length ? arrange(added, page) : added
+    const placed = !slot && !draft.cards.length && !draft.blocks?.length && !reserved.length ? arrange(added, page) : added
     const initial = !draft.cards.length && draft.title === 'Untitled dashboard'
     return {
-        definition: {
-            ...draft,
-            ...(initial ? { title: slot ? added[0].title : result.definition.title } : {}),
-            cards: previous ? draft.cards.map((c) => (c === previous ? added[0] : c)) : [...rest, ...placed]
-        },
+        definition: pruneFilters(
+            {
+                ...draft,
+                ...(initial ? { title: slot ? added[0].title : result.definition.title } : {}),
+                cards: previous ? draft.cards.map((c) => (c === previous ? added[0] : c)) : [...rest, ...placed]
+            },
+            draft
+        ),
         samples,
         skipped
     }

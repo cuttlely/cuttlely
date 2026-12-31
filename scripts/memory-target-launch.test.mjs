@@ -35,6 +35,8 @@ function fixture() {
         fs.mkdirSync(path.join(dir, folder), { recursive: true })
     }
     fs.copyFileSync(path.join(root, 'scripts/memory-target.mjs'), path.join(dir, 'scripts/memory-target.mjs'))
+    const supervisor = 'packages/server/bin/coordinator-supervisor.cjs'
+    fs.copyFileSync(path.join(root, supervisor), path.join(dir, supervisor))
     fs.copyFileSync(path.join(root, 'scripts/start-queue-worker.sh'), path.join(dir, 'scripts/start-queue-worker.sh'))
     fs.writeFileSync(
         path.join(dir, 'packages/server/dist/settings/env-cli.js'),

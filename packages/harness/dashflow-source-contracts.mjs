@@ -193,3 +193,8 @@ export function reviewedTable(name, hash, rows, card) {
         }
     }
 }
+// Relations are admitted only after review against an exact tested statement.
+// This release has no production relation entries.
+export function parameterRelation(_name, _hash, _parentParam, _childParam) {
+    return null
+}

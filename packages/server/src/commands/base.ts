@@ -1,5 +1,6 @@
 // First: the admin settings file goes into the environment before any other module reads it.
 import { startState } from '../settings/bootstrap'
+import { markTerminating } from '../settings/coordinatorRecovery'
 import { Command, Flags } from '@oclif/core'
 import logger from '../utils/logger'
 import { drainTimeoutMs } from '../settings/runs'
@@ -200,6 +201,7 @@ export abstract class BaseCommand extends Command {
                 return
             }
             this.terminating = true
+            markTerminating()
             try {
                 // Open requests get up to the drain time (settings/runs.ts); 5 more seconds to stop the app, then forced.
                 const forceAfterMs = drainTimeoutMs() + 5000

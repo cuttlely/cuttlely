@@ -1,0 +1,35 @@
+[
+    {
+        "id": "region",
+        "label": "Region",
+        "scope": "dashboard",
+        "type": "text",
+        "paramName": "region",
+        "affectedCardIds": ["a"],
+        "kind": "value",
+        "required": false,
+        "allowedValues": ["EMEA", "AMER"],
+        "control": "choice",
+        "defaultValue": "EMEA",
+        "help": "text; optional"
+    },
+    {
+        "id": "country",
+        "label": "Country",
+        "scope": "dashboard",
+        "type": "text",
+        "paramName": "country",
+        "affectedCardIds": ["a"],
+        "kind": "value",
+        "required": false,
+        "allowedValues": ["France", "Canada"],
+        "control": "choice",
+        "defaultValue": "France",
+        "help": "text; optional",
+        "dependsOn": "region",
+        "choicesByParent": {
+            "EMEA": ["France"],
+            "AMER": ["Canada"]
+        }
+    }
+]

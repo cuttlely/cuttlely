@@ -1,6 +1,11 @@
 import type { Request } from 'express'
 import { dashboardProject, dashboardLifecycle, createDashboardProject, dashboardProjectCatalog, initialDashboardState } from './cliProject'
 import { AppError } from '../accessKeys/errors'
+import path from 'node:path'
+
+const host = Object.getPrototypeOf(process.getBuiltinModule('module')).createRequire(__filename)
+const nativePg = host('../../../../harness/test/dashflows-pg.mjs')
+let nativeStore: any, nativeMod: any, nativeRecord: any, nativeTransaction: any, nativeRead: any
 
 const clone = (value: any) => JSON.parse(JSON.stringify(value))
 const id = '02222222-4444-4567-8901-123456789123'
@@ -125,9 +130,10 @@ const store = {
     })
 }
 const mod = {
-    dashStore: () => store,
-    validateDefinition: (d: any) => JSON.parse(JSON.stringify(d)),
-    publicationLayout: (d: any) => ({ ...d, cards: d.cards.map(({ review: _, ...rest }: any) => rest) })
+    dashStore: () => nativeStore || store,
+    validateDefinition: (d: any) => (nativeMod ? nativeMod.validateDefinition(d) : JSON.parse(JSON.stringify(d))),
+    publicationLayout: (d: any) =>
+        nativeMod ? nativeMod.publicationLayout(d) : { ...d, cards: d.cards.map(({ review: _, ...rest }: any) => rest) }
 }
 jest.mock('../flow-drafts/projectDiscovery', () => ({
     projectCredentialHash: () => credentials(),
@@ -137,6 +143,7 @@ jest.mock('../accessKeys/authorization', () => ({ accessContext: () => ({ routeA
 jest.mock('../accessKeys/data', () => ({
     accessData: async () => ({
         transaction: async (fn: any) => {
+            if (nativeTransaction) return nativeTransaction(fn)
             const prior = clone(state)
             try {
                 return await fn(manager)
@@ -153,8 +160,13 @@ jest.mock('../accessKeys/projects', () => ({
 }))
 jest.mock('../harnesses', () => ({
     __esModule: true,
-    default: { getHarness: async () => clone(record) },
-    loadHarness: async () => ({ scopeReady: () => true })
+    default: { getHarness: async () => nativeRecord || clone(record) },
+    loadHarness: async (name: string) =>
+        nativeMod
+            ? name === './dashflows.mjs'
+                ? { ...nativeMod, dashStore: () => nativeStore }
+                : host(path.resolve(__dirname, '../../../../harness', name))
+            : { scopeReady: () => true }
 }))
 jest.mock('./audit', () => ({ auditDashboard: (...args: any[]) => audit(...args) }))
 jest.mock('../../settings/runs', () => ({
@@ -163,12 +175,15 @@ jest.mock('../../settings/runs', () => ({
         return run
     },
     isDraining: () => false,
-    isShuttingDown: () => false
+    isShuttingDown: () => false,
+    onDrainStart: () => () => {}
 }))
 jest.mock('.', () => ({
-    runtime: async () => mod,
-    validateDashboardJson: (d: any) => validate(d),
+    runtime: async () => (nativeMod ? { ...nativeMod, dashStore: () => nativeStore } : mod),
+    validateDashboardJson: (d: any) =>
+        nativeMod ? nativeMod.validateDefinition({ ...d, visibility: 'personal', intervalSeconds: 0 }) : validate(d),
     refreshDashboard: async (target: string, ws: string, start: any) => {
+        if (nativeMod) return jest.requireActual('.').refreshDashboard(target, ws, start)
         expect(start.claim.resumeSince).toBeFalsy()
         try {
             return await start.store.settle(target, ws, start.claim, materialized, null)
@@ -178,6 +193,16 @@ jest.mock('.', () => ({
         }
     }
 }))
+jest.mock('./sourceResolution', () => ({
+    resolveCardSources: async () => ({
+        kind: 'harness',
+        record: nativeRecord,
+        items: nativeMod.catalog(nativeRecord),
+        bindingFingerprints: new Map([['analyst:0', 'binding']]),
+        connectionFingerprints: new Map([['analyst:0', 'synthetic-connection']])
+    })
+}))
+jest.mock('./discovery', () => ({ dashboardReader: () => nativeRead }))
 type Action = Parameters<typeof dashboardProject>[1]
 const invoke = (action: Action, body?: any, checkId = token): Promise<any> =>
     dashboardProject(
@@ -491,3 +516,229 @@ it('accepts Unicode card IDs but rejects characters PostgreSQL jsonb cannot read
     await createDashboardProject(tx, workspace, 'author', 'Demo', unusual, refs)
     expect(state.row.definition.cards[0].id).toBe('Q1 📊 — régions')
 })
+it.each([false, true])('project actions keep SQLite unsupported, including filtered definitions: %s', async (withFilters) => {
+    const originalType = manager.connection.options.type,
+        originalBackend = store.backend,
+        originalLock = store.lockProject
+    const design = {
+        ...definition,
+        ...(withFilters
+            ? {
+                  filters: [
+                      {
+                          id: 'region',
+                          label: 'Region',
+                          scope: 'dashboard',
+                          control: 'value',
+                          targets: [{ cardId: card.id, param: 'region' }]
+                      }
+                  ]
+              }
+            : {})
+    }
+    const revisions = expected(await invoke('state'))
+    try {
+        for (const mode of ['sqlite-connection', 'sqlite-store', 'no-transaction', 'no-lock']) {
+            manager.connection.options.type = mode === 'sqlite-connection' ? 'sqlite' : 'postgres'
+            manager.queryRunner.isTransactionActive = mode !== 'no-transaction'
+            store.backend = mode === 'sqlite-store' ? 'sqlite' : 'postgres'
+            store.lockProject = mode === 'no-lock' ? (undefined as any) : originalLock
+            for (const [action, body] of [
+                ['draft', { ...revisions, definition: design }],
+                ['checks', revisions],
+                ['check', {}],
+                ['publish', { ...revisions, checkId: token }]
+            ] as const)
+                await expect(invoke(action, body)).rejects.toMatchObject({ statusCode: 409, code: 'DASHFLOW_STORE_REQUIRED' })
+        }
+        expect(store.save).not.toHaveBeenCalled()
+        expect(store.publish).not.toHaveBeenCalled()
+    } finally {
+        manager.connection.options.type = originalType
+        manager.queryRunner.isTransactionActive = true
+        store.backend = originalBackend
+        store.lockProject = originalLock
+    }
+})
+
+const nativeProjectTest = nativePg.pgSkip ? it.skip : it
+nativeProjectTest.each([false, true])(
+    'real PostgreSQL project save, check, status and frozen publish preserve snapshot identity: filters=%s',
+    async (withFilters) => {
+        const database = await nativePg.freshDatabase('zz_interactive_cli')
+        const { Pool } = host('pg')
+        const pool = new Pool(database.config)
+        const connection = { options: { type: 'postgres' } }
+        const transaction = async (work: any) => {
+            const client = await pool.connect()
+            try {
+                await client.query('BEGIN')
+                const result = await work({
+                    connection,
+                    queryRunner: {
+                        isTransactionActive: true,
+                        query: async (sql: string, params: any[]) => ({ records: (await client.query(sql, params)).rows })
+                    }
+                })
+                await client.query('COMMIT')
+                return result
+            } catch (error) {
+                await client.query('ROLLBACK')
+                throw error
+            } finally {
+                client.release()
+            }
+        }
+        try {
+            nativeMod = host('../../../../harness/dashflows.mjs')
+            const pgStore = host('../../../../harness/dashflows-postgres.mjs')
+            nativeStore = await pgStore.openPostgresDashStore({
+                dialect: 'postgres',
+                query: async (sql: string, params: any[]) => (await pool.query(sql, params)).rows,
+                ownsConnection: (candidate: any) => candidate === connection,
+                transaction: (work: any) =>
+                    transaction((m: any) =>
+                        work({ query: async (sql: string, params: any[]) => (await m.queryRunner.query(sql, params)).records })
+                    )
+            })
+            // The store is loaded outside Jest's VM, so objects it parses carry the host Object prototype.
+            // The project check compares receipts with isDeepStrictEqual, which also compares prototypes,
+            // so receipts are re-parsed here into this test's realm. Production loads one realm only.
+            const hostLockProject = nativeStore.lockProject.bind(nativeStore)
+            nativeStore.lockProject = async (...args: any[]) => {
+                const locked = await hostLockProject(...args)
+                return { ...locked, receipt: locked.receipt ? JSON.parse(JSON.stringify(locked.receipt)) : locked.receipt }
+            }
+            const pins = [
+                {
+                    id: 'days',
+                    name: 'pq_days',
+                    version: 1,
+                    testedStamp: 'synthetic',
+                    sql: 'SELECT region, amount FROM synthetic_days WHERE day::date >= :start AND day::date < :end AND region = :region LIMIT 100',
+                    params: [
+                        { name: 'start', type: 'date', default: '2026-01-01' },
+                        { name: 'end', type: 'date', default: '2027-01-01' },
+                        { name: 'region', type: 'text', default: 'EMEA', allowedValues: ['EMEA', 'AMER'] }
+                    ],
+                    testedColumns: [
+                        { name: 'region', type: 'text' },
+                        { name: 'amount', type: 'numeric' }
+                    ]
+                },
+                {
+                    id: 'lookup',
+                    name: 'pq_lookup',
+                    version: 1,
+                    testedStamp: 'synthetic',
+                    sql: 'SELECT region, label FROM synthetic_regions WHERE fiscal = :fiscal LIMIT 100',
+                    params: [{ name: 'fiscal', type: 'int8', default: '2026' }],
+                    testedColumns: [
+                        { name: 'region', type: 'text' },
+                        { name: 'label', type: 'text' }
+                    ]
+                }
+            ]
+            nativeRecord = {
+                ...record,
+                specialists: [{ name: 'analyst', modules: [{ nodeName: 'postgreSQLMCP', inputs: { pinnedQueries: pins } }] }]
+            }
+            const items = nativeMod.catalog(nativeRecord)
+            sources.mockImplementation(async () => items)
+            nativeRead = async (item: any) => {
+                const pin = nativeMod.sourceFor(nativeRecord, item.key).pin
+                return {
+                    rows: item.key === items[0].key ? [{ region: 'EMEA', amount: '17' }] : [{ region: 'EMEA', label: 'East' }],
+                    truncated: false,
+                    pinned: { id: pin.id, name: pin.name, version: pin.version, hash: item.hash }
+                }
+            }
+            const draft = await nativeStore.save(null, workspace, 'owner', {
+                title: 'Synthetic CLI dashboard',
+                harness: record.name,
+                intervalSeconds: 0,
+                cards: [
+                    {
+                        id: 'table',
+                        title: 'Days',
+                        kind: 'table',
+                        source: items[0].key,
+                        hash: items[0].hash,
+                        params: {},
+                        scope: 'Synthetic scope',
+                        columns: ['region', 'amount', 'region_name'],
+                        x: 0,
+                        y: 0,
+                        lookup: {
+                            source: items[1].key,
+                            hash: items[1].hash,
+                            params: {},
+                            leftKey: 'region',
+                            rightKey: 'region',
+                            field: 'label',
+                            alias: 'region_name'
+                        }
+                    }
+                ],
+                ...(withFilters
+                    ? {
+                          filters: [
+                              {
+                                  id: 'period',
+                                  label: 'Period',
+                                  scope: 'dashboard',
+                                  control: 'date-range',
+                                  targets: [{ cardId: 'table', param: 'start', endParam: 'end' }]
+                              },
+                              {
+                                  id: 'region',
+                                  label: 'Region',
+                                  scope: 'card',
+                                  control: 'value',
+                                  targets: [{ cardId: 'table', param: 'region' }]
+                              }
+                          ]
+                      }
+                    : {})
+            })
+            nativeTransaction = transaction
+            const call = (action: Action, body: any = {}, checkId?: string) =>
+                dashboardProject(
+                    {
+                        user: {
+                            activeWorkspaceId: workspace,
+                            apiKeyId: action === 'publish' ? 'publisher' : action === 'draft' ? 'author' : 'tester'
+                        },
+                        params: { id: draft.id, ...(checkId ? { checkId } : {}) },
+                        body
+                    } as any,
+                    action
+                ) as Promise<any>
+            const initial = await call('state')
+            const next = { ...nativeMod.publicationLayout(draft.definition), title: 'Checked synthetic dashboard', visibility: 'personal' }
+            const saved = await call('draft', { ...expected(initial), definition: next })
+            const checking = await call('checks', expected(saved))
+            await background
+            expect(await call('check', {}, checking.checkId)).toMatchObject({ status: 'passed' })
+            const stored = await nativeStore.get(draft.id, workspace)
+            expect(stored.snapshot.cards[0].source.effectiveConnectionFingerprint).toBe('synthetic-connection')
+            expect(stored.snapshot.cards[0].source.lookup.effectiveConnectionFingerprint).toBe('synthetic-connection')
+            const result = await call('publish', { ...expected(saved), checkId: checking.checkId })
+            expect(result.liveChanged).toBe(true)
+            const published = await nativeStore.published(draft.id, workspace)
+            expect(published.snapshot).toEqual(stored.snapshot)
+            expect(published.definition.filters).toBeUndefined()
+            expect(published.publicationId).toBeUndefined()
+            // Publication consumes the prior check under the existing CLI contract.
+            expect(await call('check', {}, checking.checkId)).toMatchObject({ status: 'stale', code: 'DASHFLOW_STALE_CHECK' })
+            expect(nativeMod.publicationLayout((await nativeStore.get(draft.id, workspace)).definition).filters).toEqual(
+                withFilters ? draft.definition.filters : undefined
+            )
+        } finally {
+            nativeStore = nativeMod = nativeRecord = nativeTransaction = nativeRead = undefined
+            sources.mockImplementation(async () => [catalogSource])
+            await pool.end()
+            await database.drop()
+        }
+    }
+)

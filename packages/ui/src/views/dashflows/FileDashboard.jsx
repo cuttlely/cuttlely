@@ -3,6 +3,7 @@ import PropTypes from 'prop-types'
 import { Dialog, DialogActions, DialogContent, DialogTitle, Button, Alert } from '@mui/material'
 import { IconUpload, IconTable, IconX, IconArrowRight, IconCheck } from '@tabler/icons-react'
 import FileCardPicker from './FileCardPicker'
+import { layoutStarters, layoutSpecs } from './reportStarters'
 import { reviews, suggestedReview, reviewDesign, reviewScope } from './fileReviews'
 import { fileCards, readDataset, plainAmount } from './upload'
 import { CardSample } from './AssistedDashboard'
@@ -15,7 +16,8 @@ const example =
 const options = { SUM: 'Total', MEDIAN: 'Median', MIN: 'Lowest', MAX: 'Highest', COUNT: 'Count records' }
 const themes = { cuttlely: 'Cuttlely', midnight: 'Midnight', executive: 'Executive', paper: 'Paper', 'high-visibility': 'High visibility' }
 const display = (c) => c.label || c.name.replace(/_/g, ' ')
-export default function FileDashboard({ initial, client, harnesses, onClose, onSave }) {
+export default function FileDashboard({ initial, client, harnesses, onClose, onSave, layout }) {
+    const template = layoutStarters.find((starter) => starter.id === layout)
     const [source, setSource] = useState(null)
     const [book, setBook] = useState(null)
     const [sheet, setSheet] = useState('')
@@ -82,6 +84,11 @@ export default function FileDashboard({ initial, client, harnesses, onClose, onS
         setData(table)
         const fields = table.columns.filter((c) => c.type !== 'skip')
         selectReview(fields, suggestedReview(fields))
+        const specs = layout ? layoutSpecs(template, fields) : []
+        if (specs.length) {
+            setMode('custom')
+            setConfig({ specs })
+        }
         setOmit([])
         setPreview(null)
         setError('')
@@ -313,24 +320,28 @@ export default function FileDashboard({ initial, client, harnesses, onClose, onS
                                         {data.columns.map((c, i) => (
                                             <th key={c.name}>
                                                 {display(c)}
-                                                <select
-                                                    aria-label={'Type for ' + display(c)}
-                                                    value={c.type}
-                                                    disabled={!!busy || !!source}
-                                                    onChange={(e) =>
-                                                        choose({
-                                                            ...data,
-                                                            columns: data.columns.map((col, j) =>
-                                                                i === j ? { ...col, type: e.target.value } : col
-                                                            )
-                                                        })
-                                                    }
-                                                >
-                                                    <option value='numeric'>Number</option>
-                                                    <option value='text'>Category</option>
-                                                    <option value='date'>Date</option>
-                                                    <option value='skip'>Exclude</option>
-                                                </select>
+                                                <label className='df-file-type'>
+                                                    <span>Column type</span>
+                                                    <select
+                                                        title='Number, Category, Date, or Exclude this column'
+                                                        aria-label={'Type for ' + display(c)}
+                                                        value={c.type}
+                                                        disabled={!!busy || !!source}
+                                                        onChange={(e) =>
+                                                            choose({
+                                                                ...data,
+                                                                columns: data.columns.map((col, j) =>
+                                                                    i === j ? { ...col, type: e.target.value } : col
+                                                                )
+                                                            })
+                                                        }
+                                                    >
+                                                        <option value='numeric'>Number</option>
+                                                        <option value='text'>Category</option>
+                                                        <option value='date'>Date</option>
+                                                        <option value='skip'>Exclude</option>
+                                                    </select>
+                                                </label>
                                             </th>
                                         ))}
                                     </tr>
@@ -449,12 +460,17 @@ export default function FileDashboard({ initial, client, harnesses, onClose, onS
                                 setConfig({ specs: plan.cards })
                             }}
                         />
+                        {template && (
+                            <p data-testid='df-file-layout-note'>
+                                Template: {template.name}. Each chart is matched to your columns. Change any of them below.
+                            </p>
+                        )}
                         {config.specs ? (
                             <FileCardPicker specs={config.specs} columns={columns} busy={!!busy} update={(specs) => setConfig({ specs })} />
                         ) : (
                             <>
                                 <h3>Suggested layout</h3>
-                                <div className='df-file-fields'>
+                                <div className='df-file-fields' data-testid='df-file-layout'>
                                     <label>
                                         Measure
                                         <select
@@ -599,6 +615,7 @@ export default function FileDashboard({ initial, client, harnesses, onClose, onS
 }
 FileDashboard.propTypes = {
     initial: PropTypes.string,
+    layout: PropTypes.string,
     client: PropTypes.any,
     harnesses: PropTypes.array,
     onClose: PropTypes.func,

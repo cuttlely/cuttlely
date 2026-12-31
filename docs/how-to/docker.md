@@ -66,7 +66,7 @@ An empty rollout value leaves the saved mode effective and unlocked; an empty ig
 
 With Node.js 20 or newer and Docker running:
 
-The version pin in these examples selects the `2.7.2` maintenance release. The 1.7.0 security-exception upgrade requirements still apply.
+The version pin in these examples selects the `2.7.3` maintenance release. The 1.7.0 security-exception upgrade requirements still apply.
 
 ```bash
 npx cuttlely start
@@ -79,10 +79,10 @@ npx cuttlely stop
 npx cuttlely status
 npx cuttlely logs
 npx cuttlely upgrade
-npx cuttlely start --port 8080 --tag 2.7.2 --env-file .env --no-open
+npx cuttlely start --port 8080 --tag 2.7.3 --env-file .env --no-open
 ```
 
-`--port` is the host and container port (default `43117`). `--tag` selects the image tag (default is the package version; `latest` follows the newest release, and a version such as `2.7.2` pins one). `--env-file` is passed to Docker for extra settings such as `CUTTLELY_ANALYST`. `--no-open` prints the URL and skips the browser. A global install is `npm install -g cuttlely`, then `cuttlely start`.
+`--port` is the host and container port (default `43117`). `--tag` selects the image tag (default is the package version; `latest` follows the newest release, and a version such as `2.7.3` pins one). `--env-file` is passed to Docker for extra settings such as `CUTTLELY_ANALYST`. `--no-open` prints the URL and skips the browser. A global install is `npm install -g cuttlely`, then `cuttlely start`.
 
 If Docker is missing or not running, the command says so and links to this page. The first account is the same as Compose: the one-time setup link is in `npx cuttlely logs`.
 
@@ -97,13 +97,13 @@ Pulling, building and the first start can take minutes. They never sit silent:
 
 ### Health checks
 
-Use public `GET /api/v1/ping/live` for service liveness and `GET /api/v1/ping` for readiness. Both report database and storage coordinator failures. During startup, wait for readiness before routing application requests. [Reverse proxy guidance](./reverse-proxy.md#health-checks).
+Use public `GET /api/v1/ping/live` for service liveness and `GET /api/v1/ping` for readiness. Both can return HTTP 503 when the application database is unavailable. Wait for readiness to return HTTP 200 before routing requests after startup or recovery. [Reverse proxy guidance](./reverse-proxy.md#health-checks).
 
 -   **Render:** set the health check path to `/api/v1/ping/live` and check readiness separately.
 -   **Docker Compose:** run `docker compose exec cuttlely curl -fsS http://127.0.0.1:43117/api/v1/ping/live`.
 -   **Plain Docker:** use `--restart unless-stopped` and a stop timeout that allows for draining.
 
-The image and Compose probes use a 15-second interval, a 5-second timeout, 20 retries and a 300-second start period. If a database or storage coordinator cannot reconnect, fix connectivity and restart the service, then check readiness.
+The image and Compose probes use a 15-second interval, a 5-second timeout, 20 retries and a 300-second start period. If the PostgreSQL storage coordinator loses its connection, Cuttlely restarts automatically once PostgreSQL is reachable. Both probes may fail to connect during the restart.
 
 `docker compose up -d` reuses the image you already have. `docker compose down` keeps the volume. `docker compose down -v` deletes it.
 
@@ -113,7 +113,7 @@ The image and Compose probes use a 15-second interval, a 5-second timeout, 20 re
 
 Each release is published as `ghcr.io/cuttlely/cuttlely:X.Y.Z`, and the newest release is also `:latest`. The [changelog](../../CHANGELOG.md) lists what changed in each one.
 
--   **Pin a release.** Set `CUTTLELY_IMAGE=ghcr.io/cuttlely/cuttlely:X.Y.Z` in `.env`, for example `ghcr.io/cuttlely/cuttlely:2.7.2`, then run `docker compose up -d`.
+-   **Pin a release.** Set `CUTTLELY_IMAGE=ghcr.io/cuttlely/cuttlely:X.Y.Z` in `.env`, for example `ghcr.io/cuttlely/cuttlely:2.7.3`, then run `docker compose up -d`.
 -   **Move to the newest release.** Run `docker compose pull`, then `docker compose up -d`. Back up the volume first and read the release's upgrade notes in the changelog. [Upgrading Cuttlely](../upgrading.md) has the backup, upgrade and roll back steps.
 -   **Build your own checkout.** Run `docker compose up -d --build`. The build is tagged with the `CUTTLELY_IMAGE` name, so set `CUTTLELY_IMAGE=cuttlely:local` in `.env` to keep it apart from the published image. [Smaller images](#smaller-images) covers leaving Chromium, optional node packs, or the geolocation database out of that build.
 

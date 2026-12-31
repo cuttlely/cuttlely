@@ -14,19 +14,12 @@ import { useSelector } from 'react-redux'
 import PropTypes from 'prop-types'
 import { formatListDateTime } from '@/utils/formatDate'
 import mascot from '@/assets/images/brand/cuttlely-mascot-wink.webp'
-import { creation, home } from './navigation'
+import { areaSubtitles, creation, home } from './navigation'
 import { accentText, mutedText } from './accent'
 import { BrandIcon, useWorkspaceNavigation } from './WorkspaceNavigation'
 import { useWorkspaceObjects } from './objects'
 
 const createIcons = { 'Agent team': IconUsersGroup, Chatflow: IconMessage, Agentflow: IconHierarchy, 'ETL pipeline': IconDatabaseImport }
-const descriptions = {
-    studio: 'Build agents and flows',
-    chromata: 'Trace executions',
-    anchor: 'Evaluate answers',
-    grasp: 'Explore data and dashboards',
-    sqwd: 'Monitor services'
-}
 export function WorkspacePanel({ title, children }) {
     return (
         <Paper component='section' variant='outlined' sx={{ p: { xs: 2, sm: 2.5 }, minWidth: 0, borderRadius: 3 }}>
@@ -265,7 +258,7 @@ export default function WorkspaceHome() {
                                         primary={area.title}
                                         secondaryTypographyProps={{ sx: { color: mutedText } }}
                                         primaryTypographyProps={{ fontWeight: 650 }}
-                                        secondary={descriptions[area.slug]}
+                                        secondary={areaSubtitles[area.slug]}
                                     />
                                     <IconArrowUpRight aria-hidden='true' size={18} style={{ opacity: 0.7, flexShrink: 0 }} />
                                 </ListItemButton>
