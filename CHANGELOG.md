@@ -12,6 +12,8 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 -   If a new PostgreSQL installation stops during its first storage setup, Cuttlely retries on restart or stops for operator review. It no longer opens local SQLite side stores after the interruption (#906).
 
+-   The [PostgreSQL storage guide](./docs/how-to/postgres-side-stores.md#resume-an-interrupted-first-startup) explains that the pending marker can disappear while an upgrade is paused and directs operators to confirm completion in Server Settings.
+
 ## [2.7.3] - 2026-12-30
 
 ### Added
