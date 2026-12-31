@@ -58,7 +58,7 @@ Focused checks on Node 24.15.0 from the earlier head: `CUTTLELY_TEST_PG_REQUIRED
 
 ## Current checkout
 
-The branch for [#909](https://github.com/cuttlely/cuttlely/issues/909) covers direct PostgreSQL starts. One stop sent to both the supervisor and server should let open requests finish. A second stop through the supervisor should still end the server immediately.
+The branch for [#909](https://github.com/cuttlely/cuttlely/issues/909) covers `bin/run start` with PostgreSQL. One stop sent to both the supervisor and server should let open requests finish. A second stop through the supervisor should still end the server immediately. Handling duplicate stops while a directly launched `bin/run worker` finishes accepted jobs remains a separate follow-up.
 
 On main, [#922](https://github.com/cuttlely/cuttlely/pull/922) covers part of [#907](https://github.com/cuttlely/cuttlely/issues/907). Recovery requires PostgreSQL storage outside BullMQ queue mode and proof that the recorded process lost its advisory lease on the reserved coordinator session. Web and harness worker startup fail only `running` PostgreSQL harness jobs with that proof, record unconfirmed actions, update history, clean the payload and release only the matching turn. Web startup also terminates `INPROGRESS` Agentflow executions and fails `RUNNING` schedule logs with a recorded direct owner and the same proof. Recovery never runs jobs or changes schedules.
 
