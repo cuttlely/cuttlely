@@ -148,6 +148,8 @@ The UI displays seconds and the API stores milliseconds for `_MS` settings. **Ag
 
 For PostgreSQL harness storage outside BullMQ queue mode, the web server or a harness worker can release a turn at startup even when expiry is off. It does so only when failing the matching `running` job after PostgreSQL confirms that the claiming process has lost its advisory lease on the reserved coordinator session. This check leaves queued jobs, jobs without a verifiable owner and all other turns alone. It does not apply to local SQLite harness storage, even with a PostgreSQL application database.
 
+With a PostgreSQL application database outside BullMQ queue mode, the web server also checks direct Agentflow executions and scheduled runs at startup. Only when PostgreSQL confirms that the recorded process has lost its coordinator lease does the server terminate an active execution or mark a running schedule occurrence as failed. It never replays the work or changes the schedule.
+
 General Python and shell use the bundled [offline executor](../reference/kraken-native-runtime.md#run-saved-shell-and-python-workloads-offline). Its execution, file, process and session limits apply independently of the harness turn settings.
 
 Other product limits, including publish checks and sign-in limits, keep the precedence described in their sections below.

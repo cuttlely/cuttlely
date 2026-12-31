@@ -227,6 +227,35 @@ test('interrupted work on postgres', { skip: skipReason }, async (t) => {
         assert.equal(readJob('backlog').status, 'running')
         assert.equal(readJob(queued.id).status, 'running')
     })
+    const input = 'before\u0000after'
+    const interrupted = []
+    for (const worker of ['serial', 'overlapping']) {
+        await t.test(`the ${worker} claim preserves embedded NULs and lets the queue advance`, () => {
+            const db = database()
+            const { id } = enqueueHarnessJob({ name, chatId: worker, input, managedUploadReceipts: ['private'] })
+            const original = payload(id)
+            const inspect = () => inspectHead(db, () => ({ entry: 'sample', content: '{}' }))
+            const job = worker === 'serial' ? claimJob() : claimInspectedHead(db, inspect()).job
+            assert.equal(job.id, id)
+            assert.deepEqual(job.payload, { ...original, workOwner: replacement.workOwner })
+            assert.deepEqual(payload(id), job.payload)
+            interrupted.push(id)
+            const next = enqueueHarnessJob({ name, chatId: worker + '-next', input: 'next' })
+            assert.equal(claimJob().id, next.id)
+        })
+    }
+    await t.test('startup settles claims with embedded NULs without replay', async () => {
+        await replacement.close()
+        members.delete(replacement)
+        await settleInterruptedWork(source, await start())
+        assert.equal(interrupted.length, 2)
+        for (const id of interrupted) {
+            assert.equal(readJob(id).errorCode, 'worker_lost')
+            assert.equal(payload(id).input, input)
+            assert.equal(payload(id).managedUploadReceipts, undefined)
+        }
+        assert.equal(claimJob(), null)
+    })
     await t.test('a coordinator started in queue mode does not stamp claims', async () => {
         process.env.MODE = 'queue'
         const broker = await start()

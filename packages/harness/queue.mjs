@@ -148,16 +148,19 @@ function reapStaleRunning(db, key, now) {
 function failExpiredWorker(db, id, cutoff, now) {
     const expired = db.prepare("SELECT payload FROM jobs WHERE id = ? AND status = 'running' AND updated_at < ?").get(id, cutoff)
     if (!expired) return
-    failLostJob(db, id, expired.payload, now)
+    failLostJob(db, id, JSON.parse(expired.payload), now)
 }
 
 function failLostJob(db, id, payload, now) {
     const message = 'The harness worker stopped before the turn finished.' + markUnconfirmedToolCalls(db, id)
-    const historyId = settleLostQueueRun(db, JSON.parse(payload), 'failed', 'worker_lost', message, now)
+    const historyId = settleLostQueueRun(db, payload, 'failed', 'worker_lost', message, now)
+    // Keep the same JSON text compatibility as the claim, including escaped NULs.
+    delete payload.images
+    delete payload.managedUploadReceipts
     db.prepare(
         `UPDATE jobs SET status = 'failed', error_code = 'worker_lost', error_message = ?, updated_at = ?, result = ?,
-         payload = ${finishedPayload(db)} WHERE id = ?`
-    ).run(message, now, historyId ? JSON.stringify({ runId: historyId }) : null, id)
+         payload = ? WHERE id = ?`
+    ).run(message, now, historyId ? JSON.stringify({ runId: historyId }) : null, JSON.stringify(payload), id)
 }
 
 // Probe without holding the queue writer lock. Recheck the claim before settling it and its turn together.
@@ -175,7 +178,7 @@ export async function settleInterruptedQueue(gone) {
         immediate((db) => {
             const row = db.prepare("SELECT session_key,payload FROM jobs WHERE id=? AND status='running'").get(id)
             if (row?.payload !== payload) return
-            failLostJob(db, id, payload, Date.now())
+            failLostJob(db, id, claim, Date.now())
             db.prepare('DELETE FROM turns WHERE session_key=? AND owner=?').run(row.session_key, jobTurnOwner({ id, payload: claim }))
         })
     }
