@@ -58,7 +58,7 @@ export const STEPS = [
     },
     {
         name: 'verify-test',
-        env: { CUTTLELY_TEST_LEGACY_RUNTIME: '1' },
+        env: { CUTTLELY_TEST_LEGACY_RUNTIME: '1', CUTTLELY_TEST_REQUIRE_TREE_STOP: '1' },
         fast: true,
         command: process.execPath,
         args: [

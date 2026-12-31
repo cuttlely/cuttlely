@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
-import test from 'node:test'
+import test, { after } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -248,6 +248,12 @@ for (const action of ['SIGTERM', 'SIGINT', 'Ctrl-C', 'SIGHUP', 'SIGQUIT', 'SIGKI
     })
 }
 
+// Node can report the file as passing even when a filter selects no tests.
+const pendingTreeStops = new Set(['SIGTERM drain', 'SIGINT drain', 'SIGTERM force'])
+if (process.env.CUTTLELY_TEST_REQUIRE_TREE_STOP === '1' && process.platform !== 'win32') {
+    after(() => assert.equal(pendingTreeStops.size, 0, `Missing PostgreSQL tree stop tests: ${[...pendingTreeStops].join(', ')}`))
+}
+
 for (const [signal, parentFirst, force] of [
     ['SIGTERM', false, false],
     ['SIGINT', true, false],
@@ -320,6 +326,7 @@ for (const [signal, parentFirst, force] of [
             else assert.equal(await response.text(), 'complete')
             assert.deepEqual(await closed, [force ? 1 : 0, null])
             assert.deepEqual(events(), ['drain'])
+            pendingTreeStops.delete(`${signal} ${force ? 'force' : 'drain'}`)
         } finally {
             supervisor.kill('SIGKILL')
             await closed
