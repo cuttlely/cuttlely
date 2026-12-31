@@ -559,7 +559,11 @@ jobs:
                   grep -qx '# fail 0' "$RUNNER_TEMP/etl-pg-races.tap"
                   grep -qx '# skipped 0' "$RUNNER_TEMP/etl-pg-races.tap"
                   awk '/^# pass /{found=1; if ($3 < 1) exit 1} END{if (!found) exit 1}' "$RUNNER_TEMP/etl-pg-races.tap"
-                  node --test --test-name-pattern="interrupted initial PostgreSQL activation" packages/etl/check/upgrade-control.test.mjs
+                  set -o pipefail
+                  activation="interrupted initial PostgreSQL activation resumes after application migrations commit"
+                  node --test --test-reporter=tap --test-name-pattern="$activation" packages/etl/check/upgrade-control.test.mjs | tee "$RUNNER_TEMP/etl-pg-activation.tap"
+                  grep -Fqx "ok 1 - $activation" "$RUNNER_TEMP/etl-pg-activation.tap"
+                  grep -qx '# skipped 0' "$RUNNER_TEMP/etl-pg-activation.tap"
             - name: Invite sign-in tests
               env:
                   PGPASSWORD: postgres

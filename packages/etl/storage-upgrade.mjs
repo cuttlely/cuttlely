@@ -892,7 +892,10 @@ export async function startStorageUpgrade({
         } else {
             if ((await q("SELECT to_regclass('public.cuttlely_storage_installation') AS installed"))[0].installed)
                 refuse('The installation is missing its PostgreSQL storage control table. Restore the verified database backup.')
-            if (tables.pending && !enabled) refuse('Restore CUTTLELY_APP_DATABASE_STORES to finish initial PostgreSQL activation.')
+            if (tables.pending && !enabled)
+                refuse(
+                    'Restore CUTTLELY_APP_DATABASE_STORES=1 on the host and restart one web instance to finish initial PostgreSQL activation.'
+                )
             const pilot = (await q("SELECT to_regclass('cuttlely_dashflows.dash_flow_store_meta') AS pilot"))[0].pilot
             state.pilot = Boolean(enabled && pilot && !fs.existsSync(defaultDashFile()))
             if (enabled && !pilot && fs.existsSync(defaultDashFile() + '.migrated'))
@@ -925,7 +928,9 @@ export async function startStorageUpgrade({
         if (worker && (progressing(state.phase) || (enabled && state.phase !== 'postgres')))
             refuse('Start the web application and complete its storage upgrade before starting this worker.')
         if (retry && state.phase === 'sqlite')
-            refuse('Initial PostgreSQL activation found local data. Check the original installation and data directory before restarting.')
+            refuse(
+                'Initial PostgreSQL activation found local data. Back up the files and verify the database and data directory before restarting.'
+            )
         if (tables.pending && !worker) await q('DROP TABLE IF EXISTS public.cuttlely_storage_pending')
         maintenance(progressing(state.phase))
         if (!progressing(state.phase)) await activate()

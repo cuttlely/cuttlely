@@ -510,42 +510,46 @@ test('interrupted initial PostgreSQL activation resumes after application migrat
     await source.query('CREATE EXTENSION IF NOT EXISTS "uuid-ossp"')
     await source.transaction((tx) => new Init1693891895163().up(tx))
 
-    // Hold the coordinator's first writes in one transaction and disconnect before either becomes visible.
+    // Interrupt immediately before the first autocommitted coordinator write.
     const interrupted = {
         ...source,
         async session() {
-            const member = await source.session()
+            const { Client } = server('pg')
+            const client = new Client(source.connection)
+            await client.connect()
             let lost
             return {
-                ...member,
                 onLost(listener) {
                     lost = listener
                 },
                 async execute(sql, params) {
-                    if (sql.startsWith('CREATE TABLE IF NOT EXISTS public.cuttlely_storage_installation')) await member.execute('BEGIN')
-                    const result = await member.execute(sql, params)
-                    if (sql.startsWith('INSERT INTO cuttlely_storage.upgrade')) {
-                        await member.execute('SELECT pg_terminate_backend(pg_backend_pid())').finally(lost)
-                    }
-                    return result
-                }
+                    if (sql.startsWith('CREATE TABLE IF NOT EXISTS public.cuttlely_storage_installation'))
+                        return client.query('SELECT pg_terminate_backend(pg_backend_pid())').finally(lost)
+                    return client.query(sql, params)
+                },
+                release: () => client.end()
             }
         }
     }
+    // The server can still hold session locks after the client sees 57P01 or closes.
+    // Wait for all prior members to leave. Autocommit releases this lock before the next start.
+    const waitForShutdown = () => source.query("SELECT pg_advisory_xact_lock(hashtextextended('cuttlely-side-store-instances',516))")
     await assert.rejects(startStorageUpgrade({ ...options, source: interrupted, newPostgresApplication }), { code: '57P01' })
+    await waitForShutdown()
     assert.deepEqual(
-        await source.query(`SELECT to_regclass('chat_flow') AS app, to_regclass('public.cuttlely_storage_installation') AS installed,
-            to_regclass('cuttlely_storage.upgrade') AS control`),
-        [{ app: 'chat_flow', installed: null, control: null }]
+        await source.query(`SELECT to_regclass('chat_flow') AS app, to_regclass('public.cuttlely_storage_pending') AS pending,
+            to_regclass('public.cuttlely_storage_installation') AS installed, to_regclass('cuttlely_storage.upgrade') AS control`),
+        [{ app: 'chat_flow', pending: 'cuttlely_storage_pending', installed: null, control: null }]
     )
 
     const retry = await prepareInitialStorage(app, root)
     assert.equal(retry, false)
-    await assert.rejects(startStorageUpgrade({ ...options, enabled: false }), /Restore CUTTLELY_APP_DATABASE_STORES/)
+    await assert.rejects(startStorageUpgrade({ ...options, enabled: false }), /Restore CUTTLELY_APP_DATABASE_STORES=1 .*restart/)
     const local = path.join(root, 'dashflows.sqlite')
     fs.writeFileSync(local, '')
-    await assert.rejects(startStorageUpgrade({ ...options, newPostgresApplication: retry }), /found local data/)
+    await assert.rejects(startStorageUpgrade({ ...options, newPostgresApplication: retry }), /found local data.*[Bb]ack up/)
     fs.unlinkSync(local)
+    await waitForShutdown()
     controller = await startStorageUpgrade({ ...options, newPostgresApplication: retry })
     const { get, backendName } = await import('../store.mjs')
     await get('SELECT 1')
