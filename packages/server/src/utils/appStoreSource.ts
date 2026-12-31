@@ -144,6 +144,24 @@ export async function loadStoreModule(pkg: string, file: string) {
     throw new Error('Storage module could not be loaded.')
 }
 
+export async function prepareInitialStorage(source: DataSource, applicationDir: string): Promise<boolean> {
+    if (source.options.type !== 'postgres' || !['1', 'true'].includes(process.env.CUTTLELY_APP_DATABASE_STORES || '')) return false
+    const [application] = await source.query(`SELECT to_regclass('public.cuttlely_storage_pending') AS pending,
+        NOT EXISTS (SELECT FROM pg_tables WHERE schemaname=current_schema()
+        AND tablename NOT IN ('cuttlely_server_settings','cuttlely_installation_key')) AS fresh`)
+    if (!application.fresh && !application.pending) return false
+    if (fs.existsSync(path.join(applicationDir, 'database.sqlite'))) {
+        throw Object.assign(new Error('Found an existing SQLite application. Copy the original installation before switching databases.'), {
+            code: 'STORAGE_START_FAILED',
+            status: 409
+        })
+    }
+    // Migrations commit before the coordinator can save its first upgrade record.
+    // Only an empty application may leave this signal for a later boot.
+    if (application.fresh) await source.query('CREATE TABLE public.cuttlely_storage_pending ()')
+    return application.fresh
+}
+
 // Runs in initDatabase, before the server listens and before the Dash Flows scheduler starts.
 // PostgreSQL members check durable upgrade state before selecting their side stores.
 export async function registerAppStoreSource<FileStore = unknown>(
