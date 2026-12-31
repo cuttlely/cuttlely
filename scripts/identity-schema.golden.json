@@ -2731,6 +2731,13 @@
                     "nullable": true,
                     "default": null,
                     "pk": 0
+                },
+                {
+                    "name": "workOwner",
+                    "type": "varchar(128)",
+                    "nullable": true,
+                    "default": null,
+                    "pk": 0
                 }
             ],
             "foreignKeys": [
@@ -3980,6 +3987,13 @@
                     "type": "datetime",
                     "nullable": false,
                     "default": "datetime('now')",
+                    "pk": 0
+                },
+                {
+                    "name": "workOwner",
+                    "type": "varchar(128)",
+                    "nullable": true,
+                    "default": null,
                     "pk": 0
                 }
             ],
@@ -7762,6 +7776,12 @@
                     "type": "uuid",
                     "nullable": true,
                     "default": null
+                },
+                {
+                    "name": "workOwner",
+                    "type": "varchar(128)",
+                    "nullable": true,
+                    "default": null
                 }
             ],
             "foreignKeys": [
@@ -8957,6 +8977,12 @@
                     "type": "timestamp",
                     "nullable": false,
                     "default": "now()"
+                },
+                {
+                    "name": "workOwner",
+                    "type": "varchar(128)",
+                    "nullable": true,
+                    "default": null
                 }
             ],
             "foreignKeys": [],
@@ -13445,6 +13471,14 @@
                     "default": null,
                     "extra": "",
                     "collation": "utf8mb4_unicode_520_ci"
+                },
+                {
+                    "name": "workOwner",
+                    "type": "varchar(128)",
+                    "nullable": true,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_unicode_520_ci"
                 }
             ],
             "foreignKeys": [
@@ -14874,6 +14908,14 @@
                     "default": "current_timestamp(6)",
                     "extra": "",
                     "collation": null
+                },
+                {
+                    "name": "workOwner",
+                    "type": "varchar(128)",
+                    "nullable": true,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_unicode_520_ci"
                 }
             ],
             "foreignKeys": [],
@@ -19860,6 +19902,14 @@
                     "default": null,
                     "extra": "",
                     "collation": "utf8mb4_0900_ai_ci"
+                },
+                {
+                    "name": "workOwner",
+                    "type": "varchar(128)",
+                    "nullable": true,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
                 }
             ],
             "foreignKeys": [
@@ -21289,6 +21339,14 @@
                     "default": "CURRENT_TIMESTAMP(6)",
                     "extra": "DEFAULT_GENERATED",
                     "collation": null
+                },
+                {
+                    "name": "workOwner",
+                    "type": "varchar(128)",
+                    "nullable": true,
+                    "default": null,
+                    "extra": "",
+                    "collation": "utf8mb4_0900_ai_ci"
                 }
             ],
             "foreignKeys": [],

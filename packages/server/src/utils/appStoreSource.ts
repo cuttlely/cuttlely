@@ -221,6 +221,8 @@ export async function registerAppStoreSource<FileStore = unknown>(
 
 type CoordinatorFailure = { code: string; message: string }
 type Coordinator = {
+    workOwner?: string
+    ownerGone: (owner: string) => Promise<boolean>
     jobsPaused: () => boolean
     paused: () => boolean
     failure: () => CoordinatorFailure | null
@@ -234,6 +236,16 @@ type Coordinator = {
 }
 let coordinator: Coordinator | undefined
 let admitted = 0
+
+// Only web startup registers a direct execution owner. Broker workers never enter this path.
+let directOwner: string | undefined
+export const workOwner = () => directOwner
+
+export async function settleInterruptedWork(dataSource: DataSource, queueOnly = false) {
+    if (dataSource.options.type !== 'postgres' || !coordinator?.workOwner) return
+    const recovery = await loadStoreModule('etl', 'interrupted-work.mjs')
+    directOwner = await recovery.settleInterruptedWork(makeAppStoreSource(dataSource), coordinator, queueOnly)
+}
 
 export const storageCoordinatorFailure = () => coordinator?.failure()
 
@@ -291,6 +303,7 @@ export async function changeSideStores(
     }
 }
 export async function closeSideStores() {
+    directOwner = undefined
     await coordinator?.close()
     coordinator = undefined
 }

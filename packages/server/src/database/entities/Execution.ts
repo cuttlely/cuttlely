@@ -4,6 +4,9 @@ import { ChatFlow } from './ChatFlow'
 
 @Entity()
 export class Execution implements IExecution {
+    @Column({ type: 'varchar', length: 128, nullable: true, select: false })
+    workOwner?: string | null
+
     @PrimaryGeneratedColumn('uuid')
     id: string
 

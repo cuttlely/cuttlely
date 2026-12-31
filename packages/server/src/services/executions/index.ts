@@ -111,6 +111,7 @@ const updateExecution = async (executionId: string, data: Partial<Execution>, wo
         }
         const updateExecution = new Execution()
         Object.assign(updateExecution, data)
+        delete updateExecution.workOwner
         await appServer.AppDataSource.getRepository(Execution).merge(execution, updateExecution)
         const dbResponse = await appServer.AppDataSource.getRepository(Execution).save(execution)
         return dbResponse
