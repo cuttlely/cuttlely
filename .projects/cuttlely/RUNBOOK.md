@@ -136,7 +136,7 @@ Query Lab semantic-contract checks: `pnpm --filter @cuttlely/server test --runIn
 ```bash
 pnpm verify --quick           # local policy tests, lint, boundaries, docs, versions, media, secrets and blueprint checks
 pnpm verify                   # the full gate; `pnpm verify --help` lists the current steps
-pnpm verify --resume          # continue a full run on the same clean HEAD and Node version (D141)
+pnpm verify --resume          # continue a full run with the same clean HEAD, Node version and verification settings (D141)
 pnpm verify --fast            # lint, boundaries, typecheck, verify-test, eval-routes, harness-queue-trace, website-docs, chat-widget, versioning, version-consistency, harness-langsmith, native-source, unit, ui-unit, media-size, handoff-test, render-blueprint, identity-migration
 node scripts/check-boundaries.mjs   # zone crossings; --update only shrinks the baseline
 node scripts/health-report.mjs       # health table; exits 0. --image <ref> adds the image size

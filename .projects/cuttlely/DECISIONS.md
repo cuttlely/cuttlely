@@ -588,4 +588,4 @@ Freeze the scope before cutting a release. If a design fails two review rounds, 
 
 ## D141. Resume full verification on the same clean commit
 
-Local full verification saves each step in the existing report. Only `pnpm verify --resume` reuses completed passes, and only for the same clean HEAD, Node version and ordered full plan. Failed and unrun steps still need to run. A failed attempt gets one retry only when wall time advanced beyond monotonic elapsed time by at least the configured gap (60 seconds by default). This leaves test limits and the independent CI checks in D138 unchanged.
+Local full verification saves each step in the existing report. Only `pnpm verify --resume` reuses completed passes, and only for the same clean HEAD, Node version, verification settings and ordered full plan. Missing or changed compiled output requires a new build and all subsequent checks. Failed and unrun steps still need to run. A failed attempt gets one retry only when wall time advanced beyond monotonic elapsed time by at least the configured gap (60 seconds by default). This leaves test limits and the independent CI checks in D138 unchanged.
