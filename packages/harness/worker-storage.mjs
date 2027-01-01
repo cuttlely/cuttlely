@@ -12,7 +12,7 @@ export async function startWorkerStorage() {
     const { getDataSource } = server('./dist/DataSource.js')
     const { verifyInstallationKey } = server('./dist/settings/keyGuard.js')
     const { registerAppCredentialSource } = server('./dist/utils/credentialSource.js')
-    const { registerAppStoreSource, closeSideStores } = server('./dist/utils/appStoreSource.js')
+    const { registerAppStoreSource, closeSideStores, settleInterruptedWork } = server('./dist/utils/appStoreSource.js')
     const { applicationFileStorage } = server('./dist/utils/index.js')
     const dataSource = getDataSource()
     await dataSource.initialize()
@@ -26,6 +26,7 @@ export async function startWorkerStorage() {
     try {
         await verifyInstallationKey(dataSource, (message) => console.warn(message))
         await registerAppStoreSource(dataSource, console, undefined, { worker: true, ...applicationFileStorage() })
+        await settleInterruptedWork(dataSource, true)
         await registerAppCredentialSource(dataSource)
         return close
     } catch (error) {

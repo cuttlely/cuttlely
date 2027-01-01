@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { assertHarnessCaller, serializableCaller, serializableNestedFlowCaller } from './caller.mjs'
 import { HarnessError } from './errors.mjs'
 import { validateRunMode } from './run-mode.mjs'
-import { database, immediate, lockTtlMs, turnBusyError } from './lock.mjs'
+import { claimedJob, database, immediate, jobTurnOwner, lockTtlMs, turnBusyError } from './lock.mjs'
 import { promptImages } from './images.mjs'
 import { sessionKey } from './session.mjs'
 import { acceptedUsageJob, claimQueuedJobSql, openUsageRun } from './side-store-schema.mjs'
@@ -148,12 +148,40 @@ function reapStaleRunning(db, key, now) {
 function failExpiredWorker(db, id, cutoff, now) {
     const expired = db.prepare("SELECT payload FROM jobs WHERE id = ? AND status = 'running' AND updated_at < ?").get(id, cutoff)
     if (!expired) return
+    failLostJob(db, id, JSON.parse(expired.payload), now)
+}
+
+function failLostJob(db, id, payload, now) {
     const message = 'The harness worker stopped before the turn finished.' + markUnconfirmedToolCalls(db, id)
-    const historyId = settleLostQueueRun(db, JSON.parse(expired.payload), 'failed', 'worker_lost', message, now)
+    const historyId = settleLostQueueRun(db, payload, 'failed', 'worker_lost', message, now)
+    // Keep the same JSON text compatibility as the claim, including escaped NULs.
+    delete payload.images
+    delete payload.managedUploadReceipts
     db.prepare(
         `UPDATE jobs SET status = 'failed', error_code = 'worker_lost', error_message = ?, updated_at = ?, result = ?,
-         payload = ${finishedPayload(db)} WHERE id = ?`
-    ).run(message, now, historyId ? JSON.stringify({ runId: historyId }) : null, id)
+         payload = ? WHERE id = ?`
+    ).run(message, now, historyId ? JSON.stringify({ runId: historyId }) : null, JSON.stringify(payload), id)
+}
+
+// Probe without holding the queue writer lock. Recheck the claim before settling it and its turn together.
+export async function settleInterruptedQueue(gone) {
+    if (!harnessUsesPostgres()) return
+    const jobs = database().prepare("SELECT id,payload FROM jobs WHERE status='running'").all()
+    for (const { id, payload } of jobs) {
+        let claim
+        try {
+            claim = JSON.parse(payload)
+        } catch {
+            continue
+        }
+        if (!(await gone(claim?.workOwner))) continue
+        immediate((db) => {
+            const row = db.prepare("SELECT session_key,payload FROM jobs WHERE id=? AND status='running'").get(id)
+            if (row?.payload !== payload) return
+            failLostJob(db, id, claim, Date.now())
+            db.prepare('DELETE FROM turns WHERE session_key=? AND owner=?').run(row.session_key, jobTurnOwner({ id, payload: claim }))
+        })
+    }
 }
 
 // Called after the API has authorized this specific history row. A lost HTTP waiter cannot
@@ -610,6 +638,7 @@ async function executeClaimedJob(job, selected) {
         local?.onRecorded?.(row)
     }
     const runArgs = {
+        [claimedJob]: job,
         name: job.payload.name,
         // Omission in an admitted job represents Router, even if a later publish changes the default.
         mode: job.payload.mode ?? 'router',

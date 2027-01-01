@@ -971,7 +971,8 @@ test('pipeline preset periods use UTC boundaries including next-year quarters', 
     assert.deepEqual(periods[0], { start_date: '2026-12-31', end_date: '2027-01-30' })
     assert.deepEqual(periods[4], { start_date: '2027-01-01', end_date: '2027-04-01' })
 })
-test('refresh freezes all twenty period/region views and refuses incomplete generations', async () => {
+
+function pipelineRefreshFixture() {
     const rangePin = {
         ...pin,
         id: queryName('pipeline_window'),
@@ -996,6 +997,13 @@ test('refresh freezes all twenty period/region views and refuses incomplete gene
     const def = { ...definition, cards: [rangedCard] }
     const values = new Map()
     const cache = { get: (key) => values.get(key), put: (key, value) => values.set(key, value) }
+    const rangeResult = () => ({ ...result(), pinned: { id: rangePin.id, name: rangePin.name, version: 1, hash: rangedCard.hash } })
+    return { def, record, rangedCard, values, cache, rangeResult }
+}
+
+test('refresh freezes all twenty period/region views and refuses incomplete generations', async (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-31T23:59:00Z') })
+    const { def, record, rangedCard, values, cache, rangeResult } = pipelineRefreshFixture()
     let calls = 0
     let running = 0
     let maximum = 0
@@ -1004,7 +1012,7 @@ test('refresh freezes all twenty period/region views and refuses incomplete gene
         maximum = Math.max(maximum, ++running)
         await new Promise((resolve) => setImmediate(resolve))
         running--
-        return { ...result(), pinned: { id: rangePin.id, name: rangePin.name, version: 1, hash: rangedCard.hash } }
+        return rangeResult()
     }
     const updates = []
     const frozen = await materializeCached(def, record, execute, cache, false, (progress) => updates.push(progress))
@@ -1056,6 +1064,25 @@ test('refresh freezes all twenty period/region views and refuses incomplete gene
         /period\/region snapshot is incomplete/
     )
 })
+
+test('refresh builds twenty views from sixteen queries when the 90-day window matches this quarter', async (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: new Date('2027-01-01T00:00:00Z') })
+    const { def, record, values, cache, rangeResult } = pipelineRefreshFixture()
+    let calls = 0
+    const snapshot = await materializeCached(
+        def,
+        record,
+        () => {
+            calls++
+            return rangeResult()
+        },
+        cache
+    )
+    assert.equal(Object.keys(snapshot.pipelineViews.views).length, 20)
+    assert.equal(calls, 16)
+    assert.equal(values.size, 16)
+})
+
 backendTest('public publishing is opt-in, frozen, revocable, and does not revive an old token', async (store) => {
     const row = await store.save(null, 'team-a', 'owner', definition)
     const claim = await store.claim(row.id, 'team-a')

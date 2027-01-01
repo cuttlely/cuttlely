@@ -122,23 +122,26 @@ export async function startStorageUpgrade({
     const q = async (sql, params = []) => (await execute(sql, params)).rows
     let state = { phase: 'sqlite', files: [] }
     const leases = new Set()
-    async function tryLease(key) {
-        if (failure || leases.has(key)) return null
-        leases.add(key)
+    const workOwner = process.env.MODE === 'queue' ? undefined : randomUUID()
+    const members = new Set()
+    let releaseOwner
+    async function tryLease(key, held = leases) {
+        if (failure || held.has(key)) return null
+        held.add(key)
         try {
             if (!(await q('SELECT pg_try_advisory_lock(hashtextextended($1,517)) AS ok', [key]))[0].ok) {
-                leases.delete(key)
+                held.delete(key)
                 return null
             }
             return async () => {
                 try {
                     await q('SELECT pg_advisory_unlock(hashtextextended($1,517))', [key])
                 } finally {
-                    leases.delete(key)
+                    held.delete(key)
                 }
             }
         } catch (error) {
-            leases.delete(key)
+            held.delete(key)
             throw error
         }
     }
@@ -268,7 +271,7 @@ export async function startStorageUpgrade({
         await versionHistory?.select(state.phase === 'postgres' ? source : null)
         if (state.phase === 'postgres') {
             selectEtlBackend({ ...(await openPostgresEtlStore(source)), tryLease })
-            configureHarnessPostgres(config)
+            configureHarnessPostgres(config, workOwner)
             const files = await openPostgresFiles(source)
             await restoreRuntimeFiles(files, state.runtimeFiles, state.promptGeneration)
             await restorePrompts(files, state.prompts, state.promptGeneration)
@@ -934,8 +937,20 @@ export async function startStorageUpgrade({
         if (tables.pending && !worker) await q('DROP TABLE IF EXISTS public.cuttlely_storage_pending')
         maintenance(progressing(state.phase))
         if (!progressing(state.phase)) await activate()
+        // Use the existing reserved session. Membership must never count as a running ETL job.
+        if (workOwner) {
+            releaseOwner = await tryLease('work:' + workOwner, members)
+            if (!releaseOwner) refuse('Could not register this storage member.')
+        }
         scheduleHeartbeat()
         return {
+            workOwner,
+            async ownerGone(owner) {
+                const release = await tryLease('work:' + owner, members)
+                if (!release) return false
+                await release()
+                return true
+            },
             status,
             transition,
             jobsPaused: () => holdingStopLock,
@@ -951,6 +966,7 @@ export async function startStorageUpgrade({
                 try {
                     if (heartbeatFlight) await heartbeatFlight
                     await releaseJobPause(!memberLost)
+                    if (!memberLost) await releaseOwner?.()
                     if (!memberLost) await q('SELECT pg_advisory_unlock_shared(' + lock + ')')
                 } catch (error) {
                     closeError = error

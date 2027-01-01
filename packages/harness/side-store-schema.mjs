@@ -9,6 +9,11 @@ export const claimQueuedJobSql = `UPDATE jobs SET status = 'running', updated_at
     WHERE id = (SELECT id FROM jobs WHERE status = 'queued' ORDER BY created_at LIMIT 1)
       AND status = 'queued' RETURNING id, payload, cancel_requested`
 
+// Job text can contain escaped NULs and lone surrogates that PostgreSQL jsonb rejects.
+export function claimedPayload(payload, workOwner) {
+    return JSON.stringify({ ...JSON.parse(payload), workOwner })
+}
+
 export const QUEUE_SCHEMA = `CREATE TABLE IF NOT EXISTS turns (
             session_key TEXT PRIMARY KEY,
             owner TEXT NOT NULL,

@@ -475,7 +475,8 @@ describe('identity postgres schema', () => {
                     'AddDashUploadColumns1801800000001',
                     'AddFlowGenerations1801900000000',
                     'AddCliFlowRequest1802000000000',
-                    'AddQueryLabContracts1802100000000'
+                    'AddQueryLabContracts1802100000000',
+                    'AddWorkOwner1802200000000'
                 ]
             )
             assert.equal((await dataSource.runMigrations()).length, 0)
@@ -603,7 +604,8 @@ describe('identity mariadb schema', () => {
                     'AddDashUploadColumns1801800000001',
                     'AddFlowGenerations1801900000000',
                     'AddCliFlowRequest1802000000000',
-                    'AddQueryLabContracts1802100000000'
+                    'AddQueryLabContracts1802100000000',
+                    'AddWorkOwner1802200000000'
                 ]
             )
             assert.equal((await dataSource.runMigrations()).length, 0)
@@ -810,7 +812,8 @@ describe('identity mysql 8 schema', () => {
                     'AddDashUploadColumns1801800000001',
                     'AddFlowGenerations1801900000000',
                     'AddCliFlowRequest1802000000000',
-                    'AddQueryLabContracts1802100000000'
+                    'AddQueryLabContracts1802100000000',
+                    'AddWorkOwner1802200000000'
                 ]
             )
             assert.equal((await dataSource.runMigrations()).length, 0)
@@ -884,7 +887,8 @@ describe('identity sqlite upgrade', () => {
                     'AddDashUploadColumns1801800000001',
                     'AddFlowGenerations1801900000000',
                     'AddCliFlowRequest1802000000000',
-                    'AddQueryLabContracts1802100000000'
+                    'AddQueryLabContracts1802100000000',
+                    'AddWorkOwner1802200000000'
                 ]
             )
             assert.equal((await dataSource.runMigrations()).length, 0)

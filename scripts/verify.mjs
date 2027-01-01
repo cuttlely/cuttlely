@@ -58,7 +58,7 @@ export const STEPS = [
     },
     {
         name: 'verify-test',
-        env: { CUTTLELY_TEST_LEGACY_RUNTIME: '1' },
+        env: { CUTTLELY_TEST_LEGACY_RUNTIME: '1', CUTTLELY_TEST_REQUIRE_TREE_STOP: '1' },
         fast: true,
         command: process.execPath,
         args: [
@@ -390,6 +390,7 @@ export const STEPS = [
             '--test',
             '--test-concurrency=1',
             path.join(ROOT, 'packages', 'etl', 'check', 'upgrade-control.test.mjs'),
+            path.join(ROOT, 'packages', 'etl', 'check', 'interrupted-work.test.mjs'),
             path.join(ROOT, 'scripts', 'storage-copy-application.test.cjs'),
             path.join(ROOT, 'scripts', 'storage-replacement.test.mjs'),
             path.join(ROOT, 'scripts', 'coordinator-recovery.test.mjs'),

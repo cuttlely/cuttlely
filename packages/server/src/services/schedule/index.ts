@@ -1,3 +1,4 @@
+import { workOwner } from '../../utils/appStoreSource'
 import { StatusCodes } from 'http-status-codes'
 import { v4 as uuidv4 } from 'uuid'
 import { DataSource, In } from 'typeorm'
@@ -309,6 +310,7 @@ const createTriggerLog = async (data: {
         const repo = data.appDataSource.getRepository(ScheduleTriggerLog)
         const log = repo.create({
             id: uuidv4(),
+            workOwner: data.status === ScheduleTriggerStatus.RUNNING ? workOwner() : undefined,
             ...data
         })
         return await repo.save(log)
@@ -324,7 +326,7 @@ const updateTriggerLog = async (
     update: { status: ScheduleTriggerStatus; error?: string; elapsedTimeMs?: number; executionId?: string }
 ): Promise<void> => {
     try {
-        await appDataSource.getRepository(ScheduleTriggerLog).update({ id: logId }, update)
+        await appDataSource.getRepository(ScheduleTriggerLog).update({ id: logId }, workOwner() ? { ...update, workOwner: null } : update)
     } catch (error) {
         logger.error(`[ScheduleService]: updateTriggerLog failed for ${logId}: ${getErrorMessage(error)}`)
     }

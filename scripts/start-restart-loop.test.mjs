@@ -6,7 +6,8 @@ import { once } from 'node:events'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import test from 'node:test'
+import { createInterface } from 'node:readline'
+import test, { after } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -243,6 +244,92 @@ for (const action of ['SIGTERM', 'SIGINT', 'Ctrl-C', 'SIGHUP', 'SIGQUIT', 'SIGKI
                     if (error.code !== 'ESRCH') throw error
                 }
             }
+        }
+    })
+}
+
+// Node can report the file as passing even when a filter selects no tests.
+const pendingTreeStops = new Set(['SIGTERM drain', 'SIGINT drain', 'SIGTERM force'])
+if (process.env.CUTTLELY_TEST_REQUIRE_TREE_STOP === '1' && process.platform !== 'win32') {
+    after(() => assert.equal(pendingTreeStops.size, 0, `Missing PostgreSQL tree stop tests: ${[...pendingTreeStops].join(', ')}`))
+}
+
+for (const [signal, parentFirst, force] of [
+    ['SIGTERM', false, false],
+    ['SIGINT', true, false],
+    ['SIGTERM', true, true]
+]) {
+    const outcome = force ? 'a later stop forces exit' : 'the open response finishes'
+    test(`direct PostgreSQL tree stop with ${signal}: ${outcome}`, { skip: process.platform === 'win32' }, async (t) => {
+        const { dir, server, env, events } = recoveryFixture(t, '')
+        delete env.NODE_OPTIONS
+        // Keep the real entry point, command signal handlers and HTTP drain. No database is needed.
+        fs.writeFileSync(
+            path.join(server, 'bin/ensure-sqlite.cjs'),
+            `
+            const { BaseCommand } = require(process.env.DIST + '/commands/base')
+            const { shutdownDrain } = require(process.env.DIST + '/settings/runs')
+            const http = require('node:http')
+            exports.ensureSqliteFlag = () => {
+                const command = new BaseCommand([], { bin: 'cuttlely' })
+                command.parse = async () => ({ flags: {} })
+                const server = http.createServer((req, res) => {
+                    res.writeHead(200, { 'X-Child': process.pid })
+                    res.flushHeaders()
+                    process.on(process.env.STOP, () => console.log('delivered'))
+                    process.stdin.once('data', () => res.end('complete'))
+                })
+                command.stopProcess = async () => {
+                    require('node:fs').appendFileSync(process.env.LOG, 'drain\\n')
+                    await shutdownDrain(server, 10000)
+                    await command.gracefullyExit()
+                }
+                command.init().then(() => {
+                    server.listen(Number(process.env.PORT), '127.0.0.1', () => console.log(server.address().port))
+                }).catch(error => { console.error(error); process.exit(1) })
+                return true
+            }
+        `
+        )
+        const supervisor = spawn(process.execPath, [path.join(server, 'bin/run'), 'start'], {
+            env: {
+                ...env,
+                DATABASE_TYPE: 'postgres',
+                CUTTLELY_DATA_DIR: dir,
+                LOG_PATH: dir,
+                DIST: path.join(ROOT, 'packages/server/dist'),
+                STOP: signal,
+                PORT: process.env.CUTTLELY_TEST_STOP_PORT || '0'
+            },
+            detached: true,
+            stdio: ['pipe', 'pipe', 'inherit']
+        })
+        const timeout = AbortSignal.timeout(15000)
+        const closed = once(supervisor, 'close')
+        const lines = createInterface({ input: supervisor.stdout, signal: timeout })[Symbol.asyncIterator]()
+        try {
+            const port = Number((await lines.next()).value)
+            assert.ok(port > 0)
+            const response = await fetch('http://127.0.0.1:' + port, { signal: timeout })
+            const child = Number(response.headers.get('x-child'))
+            assert.ok(child > 1)
+            // Direct children lead their own group. Deliver to both groups in a known order so
+            // the kernel cannot coalesce two pending signals and hide a duplicate forward.
+            const groups = parentFirst ? [supervisor.pid, child] : [child, supervisor.pid]
+            for (const pid of groups) {
+                process.kill(-pid, signal)
+                assert.equal((await lines.next()).value, 'delivered')
+            }
+            if (force) supervisor.kill(signal)
+            else supervisor.stdin.end('finish')
+            if (force) await assert.rejects(response.text())
+            else assert.equal(await response.text(), 'complete')
+            assert.deepEqual(await closed, [force ? 1 : 0, null])
+            assert.deepEqual(events(), ['drain'])
+            pendingTreeStops.delete(`${signal} ${force ? 'force' : 'drain'}`)
+        } finally {
+            supervisor.kill('SIGKILL')
+            await closed
         }
     })
 }

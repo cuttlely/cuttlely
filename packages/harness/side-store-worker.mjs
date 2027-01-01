@@ -2,7 +2,7 @@
 import { parentPort, workerData } from 'node:worker_threads'
 import { createRequire } from 'node:module'
 import { harnessSchema, queueWakeChannel, registerSideSchema } from './side-store-identity.mjs'
-import { claimQueuedJobSql, postgresHarnessDdl, turnLeaseStatements } from './side-store-schema.mjs'
+import { claimedPayload, claimQueuedJobSql, postgresHarnessDdl, turnLeaseStatements } from './side-store-schema.mjs'
 
 const requireServer = createRequire(new URL('../server/package.json', import.meta.url))
 const { Pool, Client, escapeIdentifier, escapeLiteral } = requireServer('pg')
@@ -404,6 +404,12 @@ async function execute({ scope, op, sql, params, owner, key, payload, usage, dea
                 : (await client.query(claimAfterQueueFence.replace('?', String(params[0])))).at(-1)
             normalizeBigInts(response)
             result = response.rows[0]
+            if (result && owner) {
+                // The claim holds the row lock until both writes commit.
+                result.payload = claimedPayload(result.payload, owner)
+                const stamped = await client.query('UPDATE jobs SET payload=$1 WHERE id=$2', [result.payload, result.id])
+                if (stamped.rowCount !== 1) throw new Error('Could not record the harness job owner.')
+            }
         } else if (op === 'appendJobEvent') {
             if (scope !== 'queue') throw new Error('Job events require the queue store.')
             // A contended writer's heartbeat starts after taking the queue lock.
