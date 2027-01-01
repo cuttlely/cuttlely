@@ -2141,9 +2141,9 @@ describe('long crafted text', () => {
     it('checks long repeated text in linear time', () => {
         const samples = ['A'.repeat(200000), 'A'.repeat(200000) + ':', 'a1+.-'.repeat(40000) + ': ', ('A'.repeat(500) + ' ').repeat(400)]
         for (const sample of samples) {
-            const started = Date.now()
+            const started = performance.now()
             sanitizeToolTemplate({ func: sample, schema: sample })
-            expect(Date.now() - started).toBeLessThan(2000)
+            expect(performance.now() - started).toBeLessThan(2000)
         }
     })
 

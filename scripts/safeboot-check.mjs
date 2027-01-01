@@ -114,7 +114,7 @@ export async function main() {
         const PW = 'safeboot-check-made-up-db-password'
         server = await startServer(ROOT, { ...env, ...BAD, DATABASE_PASSWORD: PW, CUTTLELY_IGNORE_ADMIN_SETTINGS: '1' })
         let ping = null
-        for (const until = Date.now() + FAIL_MS; Date.now() < until; ) {
+        for (const until = performance.now() + FAIL_MS; performance.now() < until; ) {
             if (server.child.exitCode !== null)
                 throw new Error(`start 5 exited ${server.child.exitCode}\n${server.logs.join('').slice(-3000)}`)
             ping = await request(`${base}/api/v1/ping`, { timeoutMs: 3000 }).catch(() => null)

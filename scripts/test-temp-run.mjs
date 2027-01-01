@@ -27,8 +27,8 @@ export async function runWithTestTemp(command, args, { env = process.env, cwd = 
     const retireGroup = async () => {
         if (process.platform === 'win32' || !signalGroup(0)) return
         signalGroup('SIGTERM')
-        const deadline = Date.now() + 2000
-        while (signalGroup(0) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 25))
+        const deadline = performance.now() + 2000
+        while (signalGroup(0) && performance.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 25))
         if (signalGroup(0)) signalGroup('SIGKILL')
     }
     try {

@@ -268,8 +268,8 @@ test('an admitted PostgreSQL specialist uses the signed saved report and relatio
                 ).rows[0].count
             )
         const waitFor = async (count) => {
-            const until = Date.now() + 6000
-            while (Date.now() < until) {
+            const until = performance.now() + 6000
+            while (performance.now() < until) {
                 // PostgreSQL's statistics snapshot is stable within a transaction until explicitly cleared.
                 await lock.query('SELECT pg_stat_clear_snapshot()')
                 if ((await waiters()) === count) return

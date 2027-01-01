@@ -585,3 +585,9 @@ The homepage lifecycle trail and Platform menu present Studio, Chromata, Anchor 
 ## D140. Freeze release scope and narrow designs after two failed reviews
 
 Freeze the scope before cutting a release. If a design fails two review rounds, narrow it before the next review. The broader PostgreSQL coordinator recovery PR [#904](https://github.com/cuttlely/cuttlely/pull/904) closed. The narrower [#908](https://github.com/cuttlely/cuttlely/pull/908) shipped in 2.7.3.
+
+## D141. Rerun verification steps interrupted by machine pauses
+
+Measure elapsed time with a monotonic clock. Retry a failed step once only when wall time advanced by at least the configured gap beyond monotonic time during that attempt. The default gap is 60 seconds. Label the first attempt `interrupted by box pause`. A signal alone does not qualify. Keep test limits and the independent CI checks in D138 unchanged.
+
+Before running any steps, every verification mode must resolve HEAD to a commit and confirm that its reflog is readable and nonempty. The reflog lets the runner detect a switch to another commit and back within a step. Fail if HEAD changes or a later lookup fails. Each invocation runs its selected checks from the start. Support for resuming an interrupted run is a possible follow-up.

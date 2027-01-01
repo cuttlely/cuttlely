@@ -225,8 +225,8 @@ test(
         assert.ok(!replacement.includes(originalWorkerMember))
         const received = receiptLatch + '.received'
         async function waitForTool() {
-            const until = Date.now() + 20000
-            while (!fs.existsSync(received) && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 50))
+            const until = performance.now() + 20000
+            while (!fs.existsSync(received) && performance.now() < until) await new Promise((resolve) => setTimeout(resolve, 50))
             assert.equal(fs.readFileSync(received, 'utf8'), 'one response\n')
         }
         // The worker has received the real MCP response. Replace only the API before it can save the answer.
@@ -242,14 +242,14 @@ test(
         config.CUTTLELY_NATIVE_ROLE_POLICY = 'on-demand'
         cookie = await bootApi('replacement-api')
         fs.unlinkSync(receiptLatch)
-        const resultDeadline = Date.now() + 30000
+        const resultDeadline = performance.now() + 30000
         let response
         do {
             response = await request(url + admitted.resultUrl, { cookie })
             assert.equal(response.status, 200)
             if (response.json.finished) break
             await new Promise((resolve) => setTimeout(resolve, 350))
-        } while (Date.now() < resultDeadline)
+        } while (performance.now() < resultDeadline)
         assert.equal(response.json.status, 'succeeded')
         assert.equal(response.json.runId, admitted.runId)
         assert.ok(response.json.result.text.includes('ops-status: allowlisted MCP tool responded'))
@@ -345,8 +345,8 @@ test(
         const confirmedLatch = receiptLatch + '.confirmed'
         fs.writeFileSync(confirmedLatch, '')
         const waiting = signed(owner, '', { ...question, streaming: true })
-        const until = Date.now() + 20000
-        while (!fs.existsSync(received) && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 50))
+        const until = performance.now() + 20000
+        while (!fs.existsSync(received) && performance.now() < until) await new Promise((resolve) => setTimeout(resolve, 50))
         assert.equal(fs.readFileSync(received, 'utf8'), 'one response\n')
         const list = await signed(owner)
         assert.equal(list.status, 200)
@@ -360,7 +360,7 @@ test(
                     [job.id]
                 )
             ).map((event) => event.phase)
-        while (!(await phases()).includes('confirmed') && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 50))
+        while (!(await phases()).includes('confirmed') && performance.now() < until) await new Promise((resolve) => setTimeout(resolve, 50))
         assert.deepEqual(await phases(), ['queued', 'dispatched', 'confirmed'])
         worker.kill('SIGKILL')
         await workerExit

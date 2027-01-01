@@ -287,11 +287,11 @@ test(
             else process.env.CUTTLELY_HARNESS_QUEUE = previous
         })
         const wait = async (check) => {
-            const until = Date.now() + 4000
+            const until = performance.now() + 4000
             do {
                 if (await check()) return
                 await new Promise((resolve) => setTimeout(resolve, 10))
-            } while (Date.now() < until)
+            } while (performance.now() < until)
             assert.fail('Timed out waiting for the PostgreSQL queue listener.')
         }
         let wakes = 0

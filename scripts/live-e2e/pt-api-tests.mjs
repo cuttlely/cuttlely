@@ -211,14 +211,14 @@ const tests = {
             const r = await predict(F.rag, body, { key: keys.rag.key })
             return { status: r.status, text: r.data?.text || r.raw || '', sources: JSON.stringify(r.data?.sourceDocuments || []) }
         }
-        const t0 = Date.now()
+        const t0 = performance.now()
         const p1 = await Promise.all(
             sessions.map((x) => ask(x, `Please remember this fact about me: my secret codename is ${x.canary}. Reply with OK.`))
         )
-        const p1ms = Date.now() - t0
-        const t1 = Date.now()
+        const p1ms = performance.now() - t0
+        const t1 = performance.now()
         const p2 = await Promise.all(sessions.map((x) => ask(x, 'What is my secret codename? Reply with the codename only.')))
-        const p2ms = Date.now() - t1
+        const p2ms = performance.now() - t1
         let recalled = 0
         sessions.forEach((x, k) => {
             for (const [phase, res] of [
@@ -668,15 +668,15 @@ const tests = {
     async revoke() {
         await api('PUT', `/chatflows/${F.base}`, { apikeyid: keys.revoke.id })
         const before = brief(await predict(F.base, { question: 'before revoke' }, { key: keys.revoke.key }))
-        const t0 = Date.now()
+        const t0 = performance.now()
         await api('DELETE', `/apikey/${keys.revoke.id}`)
         const polls = []
         let revokedAfterMs = null
-        while (Date.now() - t0 < 90000) {
+        while (performance.now() - t0 < 90000) {
             const r = await predict(F.base, { question: 'after revoke' }, { key: keys.revoke.key })
             polls.push(r.status)
             if (r.status === 401 || r.status === 403) {
-                revokedAfterMs = Date.now() - t0
+                revokedAfterMs = performance.now() - t0
                 break
             }
             await sleep(1000)

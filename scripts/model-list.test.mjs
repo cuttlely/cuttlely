@@ -168,9 +168,9 @@ describe('loading the model list', () => {
         process.env.MODEL_LIST_CONFIG_JSON = `${base}/slow.json`
         modelListSettings.timeoutMs = 200
         reply = () => ({ hang: true })
-        const started = Date.now()
+        const started = performance.now()
         assert.deepEqual(await getRawModelFile(), BUNDLED)
-        assert.ok(Date.now() - started < 3000)
+        assert.ok(performance.now() - started < 3000)
     })
 
     it('makes no request when set to bundled', async () => {

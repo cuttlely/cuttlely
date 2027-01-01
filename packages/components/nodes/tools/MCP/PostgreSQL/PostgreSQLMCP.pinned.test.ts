@@ -1008,8 +1008,8 @@ describeFixture('PostgreSQL MCP pinned queries against a fixture database', () =
             await lock.query('BEGIN; LOCK TABLE public.interactive_cancel IN ACCESS EXCLUSIVE MODE')
             running = tools.find((tool: any) => tool.name === 'pq_blocked').invoke({})
             let waiting: number[] = []
-            const deadline = Date.now() + 5000
-            while (!waiting.length && Date.now() < deadline) {
+            const deadline = performance.now() + 5000
+            while (!waiting.length && performance.now() < deadline) {
                 waiting = (
                     await observer.query(
                         "SELECT pid FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid() AND wait_event_type='Lock' AND query LIKE '%interactive_cancel%' "
@@ -1018,12 +1018,12 @@ describeFixture('PostgreSQL MCP pinned queries against a fixture database', () =
                 if (!waiting.length) await new Promise((resolve) => setTimeout(resolve, 20))
             }
             expect(waiting.length).toBeGreaterThan(0)
-            const start = Date.now()
+            const start = performance.now()
             controller.abort()
             const body = JSON.parse(await running)
             expect(body.cuttlelyOutcome).toBe('expected')
             expect(body.error).toBeTruthy()
-            expect(Date.now() - start).toBeLessThan(5000)
+            expect(performance.now() - start).toBeLessThan(5000)
             expect(
                 (await observer.query("SELECT pid FROM pg_stat_activity WHERE pid=ANY($1::integer[]) AND state='active'", [waiting])).rows
             ).toEqual([])

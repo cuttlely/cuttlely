@@ -194,11 +194,11 @@ export async function credentialId(name) {
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 export async function waitRun(runId, { timeoutMs = 600000, until = ['completed', 'failed', 'cancelled', 'paused'] } = {}) {
-    const deadline = Date.now() + timeoutMs
+    const deadline = performance.now() + timeoutMs
     for (;;) {
         const run = await api('GET', `/etl/runs/${runId}`)
         if (until.includes(run.status)) return run
-        if (Date.now() > deadline) throw new Error(`run ${runId} still ${run.status} after ${timeoutMs} ms`)
+        if (performance.now() > deadline) throw new Error(`run ${runId} still ${run.status} after ${timeoutMs} ms`)
         await sleep(1000)
     }
 }
@@ -279,11 +279,11 @@ export async function deleteNamespace(namespace) {
 
 // Serverless counts are eventually consistent; poll until the namespace settles on the expected count.
 export async function settleCount(namespace, expected, { timeoutMs = 90000 } = {}) {
-    const deadline = Date.now() + timeoutMs
+    const deadline = performance.now() + timeoutMs
     let ids = []
     for (;;) {
         ids = await listIds(namespace)
-        if (ids.length === expected || Date.now() > deadline) return ids
+        if (ids.length === expected || performance.now() > deadline) return ids
         await sleep(3000)
     }
 }

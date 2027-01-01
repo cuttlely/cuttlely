@@ -91,9 +91,9 @@ test('pinned tool names match the shared pattern without backtracking', () => {
         assert.equal(isPinnedToolName(name), PINNED_TOOL_RE.test(name.trim().toLowerCase()), JSON.stringify(name))
     }
     const hostile = 'pq_' + '__pq_'.repeat(50000) + '-'
-    const started = Date.now()
+    const started = performance.now()
     assert.equal(isPinnedToolName(hostile), false)
-    assert.ok(Date.now() - started < 500)
+    assert.ok(performance.now() - started < 500)
 })
 
 test('pq_ tools match capture predicates', () => {

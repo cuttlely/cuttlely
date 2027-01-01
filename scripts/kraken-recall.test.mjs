@@ -104,9 +104,9 @@ test(
             detached: true
         })
         // The status lives in the disposable runtime home. Check only local process readiness.
-        const deadline = Date.now() + 30000
+        const deadline = performance.now() + 30000
         let ready = false
-        while (!ready && Date.now() < deadline) {
+        while (!ready && performance.now() < deadline) {
             if (legacy.exitCode !== null || legacy.signalCode !== null) break
             try {
                 const status = await fetch(runtimeEnv.HERMES_API_URL + '/health', { signal: AbortSignal.timeout(1000) })

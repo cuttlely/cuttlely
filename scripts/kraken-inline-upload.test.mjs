@@ -127,8 +127,8 @@ test(
         // Keep an early request rejection handled until the worker starts.
         const queueFile = path.join(env.CUTTLELY_DATA_DIR, 'harness-queue.sqlite')
         const queued = async () => {
-            const until = Date.now() + 15000
-            while (Date.now() < until) {
+            const until = performance.now() + 15000
+            while (performance.now() < until) {
                 if (fs.existsSync(queueFile)) {
                     const check = new DatabaseSync(queueFile, { readOnly: true })
                     try {

@@ -116,8 +116,8 @@ describe('harness runtime start', () => {
                         return list.map((record) => {
                             order.push(`recompile ${record.name} v${record.version} holds ${holds}`)
                             // Synchronous work, as a real compile is.
-                            const until = Date.now() + busyMs
-                            while (Date.now() < until) {
+                            const until = performance.now() + busyMs
+                            while (performance.now() < until) {
                                 // busy
                             }
                             return record.name === failFor

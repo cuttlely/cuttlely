@@ -50,7 +50,7 @@ describe('setup issuer lock', () => {
         const lock = path.join(dir, 'setup-issuer.lock')
         fs.writeFileSync(lock, 'other')
         const order: string[] = []
-        const started = Date.now()
+        const started = performance.now()
         const pending = simulateSetupRestart().then(() => {
             order.push('lock')
         })
@@ -64,7 +64,7 @@ describe('setup issuer lock', () => {
         expect(order).toEqual(['timer'])
         await pending
         expect(order).toEqual(['timer', 'lock'])
-        expect(Date.now() - started).toBeLessThan(1000)
+        expect(performance.now() - started).toBeLessThan(1000)
         expect(fs.existsSync(lock)).toBe(false)
         expect(startCount()).toBe(before + 1)
     })
@@ -85,9 +85,9 @@ describe('setup issuer lock', () => {
         fs.writeFileSync(lock, 'old')
         const past = new Date(Date.now() - 10_000)
         fs.utimesSync(lock, past, past)
-        const started = Date.now()
+        const started = performance.now()
         await simulateSetupRestart()
-        expect(Date.now() - started).toBeLessThan(500)
+        expect(performance.now() - started).toBeLessThan(500)
         expect(fs.existsSync(lock)).toBe(false)
         expect(startCount()).toBe(before + 1)
     })
@@ -98,7 +98,7 @@ describe('setup issuer lock', () => {
         const lock = path.join(dir, 'setup-issuer.lock')
         fs.writeFileSync(lock, 'held')
         const order: string[] = []
-        const started = Date.now()
+        const started = performance.now()
         const pending = simulateSetupRestart().then(() => {
             order.push('lock')
         })
@@ -110,7 +110,7 @@ describe('setup issuer lock', () => {
         })
         expect(order).toEqual(['timer'])
         await pending
-        const elapsed = Date.now() - started
+        const elapsed = performance.now() - started
         expect(order).toEqual(['timer', 'lock'])
         expect(elapsed).toBeGreaterThanOrEqual(2000)
         expect(elapsed).toBeLessThan(5000)

@@ -149,9 +149,9 @@ const steps = {
         })
         log(`schedule ${created.id} next run at ${created.nextRunAt}`)
         const known = new Set(before.map((r) => r.id))
-        const deadline = Date.now() + 180000
+        const deadline = performance.now() + 180000
         let fired
-        while (!fired && Date.now() < deadline) {
+        while (!fired && performance.now() < deadline) {
             await sleep(5000)
             const runs = await api('GET', `/etl/pipelines/${state.pipelineId}/runs`)
             fired = runs.find((r) => !known.has(r.id))

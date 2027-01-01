@@ -150,7 +150,7 @@ const steps = {
         const only = process.argv[3]
         const results = []
         for (const item of QUESTIONS.filter((x) => !only || x.id === only)) {
-            const started = Date.now()
+            const started = performance.now()
             let reply
             try {
                 reply = await api('POST', `/prediction/${state.harness.chatflowId}`, {
@@ -170,14 +170,14 @@ const steps = {
                 id: item.id,
                 question: item.q,
                 answer: text,
-                ms: Date.now() - started,
+                ms: performance.now() - started,
                 missing,
                 forbidden,
                 cited,
                 pass,
                 agents: reply?.agentReasoning || reply?.usedTools || undefined
             })
-            log(`${pass ? 'PASS' : 'FAIL'} ${item.id} (${Date.now() - started} ms)\nQ: ${item.q}\nA: ${text}\n`)
+            log(`${pass ? 'PASS' : 'FAIL'} ${item.id} (${performance.now() - started} ms)\nQ: ${item.q}\nA: ${text}\n`)
         }
         state.evidence = state.evidence || {}
         state.evidence[`harnessQA${process.env.E2E_QA_LABEL ? `-${process.env.E2E_QA_LABEL}` : ''}`] = results

@@ -802,9 +802,9 @@ test('a backtracking author pattern is cut off at the time limit and the questio
             ]
         }
     ]) {
-        const started = Date.now()
+        const started = performance.now()
         assert.equal(matchPinFirst(person, slow).reason, 'pattern-timeout')
-        assert.ok(Date.now() - started < 1000)
+        assert.ok(performance.now() - started < 1000)
     }
     const out = await run({ person: { ...specialist, pinFirstRules: [{ ...rule, when: ['(a+)+$'] }] }, input: slow })
     assert.equal(out.calls.length, 0)

@@ -108,8 +108,8 @@ async function leavePreview(page) {
 async function waitForCanvas(page, flow, timeout = 20000) {
     const expectedIds = (flow.nodes || []).map((node) => String(node.id))
     const looks = []
-    const until = Date.now() + timeout
-    while (Date.now() < until) {
+    const until = performance.now() + timeout
+    while (performance.now() < until) {
         looks.push(
             await page.evaluate(() => {
                 const nodes = [...document.querySelectorAll('.react-flow__node')]

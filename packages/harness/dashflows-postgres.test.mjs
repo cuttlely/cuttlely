@@ -182,9 +182,9 @@ test('a writer lock held for the whole wait refuses the copy with the busy wordi
     const { calls, source } = untouchedSource('postgres')
     const { lines, log } = capture()
     try {
-        const started = Date.now()
+        const started = performance.now()
         assert.deepEqual(await copyDashStoreToAppDb(file, source, { log, waitMs: 200, pollMs: 50 }), { outcome: 'refused-lease' })
-        assert.ok(Date.now() - started >= 200)
+        assert.ok(performance.now() - started >= 200)
     } finally {
         writer.exec('ROLLBACK')
         writer.close()
@@ -381,9 +381,9 @@ pgTest('AC6 a live refresh lease refuses the copy and leaves nothing behind; the
     const sqlite = openSqliteDashStore(file)
     const claim = await sqlite.claim(seeded.ids.private, 'team-a')
     const { lines, log } = capture()
-    const started = Date.now()
+    const started = performance.now()
     assert.deepEqual(await init(file, log), { backend: 'sqlite', outcome: 'refused-lease' })
-    assert.ok(Date.now() - started >= 200)
+    assert.ok(performance.now() - started >= 200)
     assert.equal(
         lines.at(-1),
         `Dash Flows storage move not started: a dashboard refresh is still running after 2 minutes (dashboard ${seeded.ids.private}, workspace team-a). Nothing was copied. Dash Flows keeps using dashflows.sqlite and will try again at the next start. If another Cuttlely instance shares this data directory, stop it first.`

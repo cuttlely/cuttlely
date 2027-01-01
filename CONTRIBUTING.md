@@ -241,6 +241,10 @@ To reproduce the complete check locally, run `node scripts/ci-gate.mjs preflight
 3. Check `git rev-parse HEAD` against the PR head and `.verify/verify-report.json` (or `.verify/quick-report.json` for website and documentation changes). The Node CI summary lists timings. Its seven-day artifact identifies the checked commit and attempt. Inspect the first failing job. Reproduce locally and compare against the base before classifying a failure as environmental. A retry needs a reason.
 4. Refresh a stale base and reverify after any commit change. When approved to merge, use `gh pr merge NUMBER --squash --match-head-commit SHA`. Plan releases separately with the [release guide](./docs/releases.md).
 
+Verification measures elapsed time with a monotonic clock. If a step fails and wall time advanced at least 60 seconds more than elapsed time during that attempt, the runner labels it `interrupted by box pause` and retries the step once. A signal alone does not trigger a retry. A second failure stops the run. Set `CUTTLELY_VERIFY_PAUSE_SECONDS` to a positive whole number of seconds to change the minimum gap. Test timeouts stay the same.
+
+Every verification mode requires a Git checkout with a readable, nonempty HEAD reflog. The runner resolves HEAD to a commit before running any steps. It checks the reflog to catch a switch to another commit and back within a step. If HEAD changes or can no longer be resolved, verification fails. Run the checks again on the intended commit.
+
 The run ends with a timing table of the steps that ran, slowest first, and `.verify/verify-summary.md` or `.verify/quick-summary.md` keeps each step's time.
 
 Verification gives its subprocesses a private temporary directory and removes only that run's files after completion or failure. On Linux, Python 3 supervises the run's descendants so detached test servers stop before cleanup. Jest files and the standalone CLI, startup and harness fixtures also clean their own temporary scopes. Existing temporary folders and concurrent runs are preserved; `.verify/` reports remain in the checkout.

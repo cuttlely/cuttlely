@@ -218,8 +218,8 @@ test('a disposable boot binds its own gateway even when the inherited gateway po
             }
         )
         assert.equal(allocations, 2)
-        const deadline = Date.now() + 5000
-        while (!server.logs.join('').includes('fixture gateway ready') && server.child.exitCode === null && Date.now() < deadline)
+        const deadline = performance.now() + 5000
+        while (!server.logs.join('').includes('fixture gateway ready') && server.child.exitCode === null && performance.now() < deadline)
             await new Promise((resolve) => setTimeout(resolve, 20))
         assert.equal(server.child.exitCode, null, server.logs.join(''))
         assert.match(server.logs.join(''), /fixture gateway ready/)

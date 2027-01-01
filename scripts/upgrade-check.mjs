@@ -166,9 +166,9 @@ export async function startServer(serverRoot, env, { preload = [], allocatePort 
 }
 
 export async function waitForPing(base, server) {
-    const deadline = Date.now() + BOOT_MS
+    const deadline = performance.now() + BOOT_MS
     let last = ''
-    while (Date.now() < deadline) {
+    while (performance.now() < deadline) {
         const exited = server.child.exitCode ?? server.child.signalCode
         if (exited != null) throw new Error(`server exited ${exited} before ping\n${server.logs.join('').slice(-4000)}`)
         try {
@@ -583,8 +583,8 @@ async function triggeredRunFlow(base, cookie, id) {
     const version = await request(`${base}/api/v1/etl/pipelines/${id}/versions/${started.json.version}`, { cookie })
     if (started.json.id) {
         await request(`${base}/api/v1/etl/runs/${started.json.id}/cancel`, { method: 'POST', cookie })
-        const deadline = Date.now() + 20000
-        while (Date.now() < deadline) {
+        const deadline = performance.now() + 20000
+        while (performance.now() < deadline) {
             const got = await request(`${base}/api/v1/etl/runs/${started.json.id}`, { cookie })
             if (!RUN_ACTIVE.has(got.json?.status)) break
             await new Promise((resolve) => setTimeout(resolve, 200))

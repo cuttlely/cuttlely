@@ -94,9 +94,9 @@ describe('verifyPassword', () => {
     it('rejects $2a$31$ plus 53 valid characters quickly without bcrypt.compare', async () => {
         const costly = `$2a$31$${BCRYPT_TAIL}`
         const compare = jest.spyOn(bcrypt, 'compare')
-        const started = Date.now()
+        const started = performance.now()
         expect(await verifyPassword(GOOD, costly)).toBe(false)
-        const elapsed = Date.now() - started
+        const elapsed = performance.now() - started
         expect(compare).not.toHaveBeenCalled()
         expect(elapsed).toBeLessThan(50)
         compare.mockRestore()

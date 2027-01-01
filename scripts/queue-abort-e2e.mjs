@@ -95,8 +95,8 @@ function start(command, env) {
 }
 
 async function waitFor(label, check, { child, logs }, ms = BOOT_MS) {
-    const deadline = Date.now() + ms
-    while (Date.now() < deadline) {
+    const deadline = performance.now() + ms
+    while (performance.now() < deadline) {
         if (child && child.exitCode !== null) throw new Error(`${label}: process exited ${child.exitCode}\n${logs.join('').slice(-4000)}`)
         if (await check().catch(() => false)) return
         await sleep(500)

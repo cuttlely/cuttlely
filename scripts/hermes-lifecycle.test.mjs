@@ -19,8 +19,8 @@ if (!available && (releasedRuntime || process.env.CUTTLELY_REQUIRE_HERMES_RUNTIM
 }
 
 async function waitFor(check, diagnostics) {
-    const deadline = Date.now() + 29_000
-    while (Date.now() < deadline) {
+    const deadline = performance.now() + 29_000
+    while (performance.now() < deadline) {
         if (await check()) return
         await new Promise((resolve) => setTimeout(resolve, 50))
     }
@@ -146,7 +146,7 @@ test('SIGTERM completes teardown and leaves a clean ledger on restart, with and 
         const runtime = await fixture(t, multiplex)
         const first = await runtime.boot()
         // A second stop signal during teardown must still leave one clean life.
-        const started = Date.now()
+        const started = performance.now()
         const [code, signal] = await first.stop('SIGTERM', multiplex)
         assert.equal(signal, null, first.output())
         assert.equal(code, 0, 'SIGTERM keeps the legacy launcher exit code: ' + first.output())
@@ -155,7 +155,7 @@ test('SIGTERM completes teardown and leaves a clean ledger on restart, with and 
         assert.equal(exited.phase, 'exited', first.output() + runtime.logs())
         assert.equal(exited.exit_code, code)
         assert.equal(exited.exit_reason, 'graceful_shutdown')
-        t.diagnostic(`multiplex=${multiplex}: SIGTERM stop ${Date.now() - started} ms, clean ledger (exit ${code})`)
+        t.diagnostic(`multiplex=${multiplex}: SIGTERM stop ${performance.now() - started} ms, clean ledger (exit ${code})`)
         const second = await runtime.boot()
         assert.equal(runtime.sentinel().prior_unclean_exit, undefined)
         assert.doesNotMatch(first.output() + second.output() + runtime.logs(), /exited UNCLEANLY|gateway.previous_unclean_exit/)
@@ -233,7 +233,7 @@ test('every profile serves completions again within 135 seconds of a real Hermes
                 method: 'POST',
                 headers: { Authorization: 'Bearer offline-recovery-fixture', 'Content-Type': 'application/json' },
                 body: JSON.stringify({ model: 'hermes-agent', messages: [{ role: 'user', content: 'Reply ready.' }], stream: false }),
-                signal: AbortSignal.timeout(Math.max(1, Math.min(30000, deadline - Date.now())))
+                signal: AbortSignal.timeout(Math.max(1, Math.min(30000, Math.floor(deadline - performance.now()))))
             })
             assert.equal(response.status, 200, `${profile}: ${await response.clone().text()}`)
             const body = await response.json()
@@ -241,13 +241,13 @@ test('every profile serves completions again within 135 seconds of a real Hermes
         }
     }
     const first = await runtime.boot()
-    await serveEveryProfile(Date.now() + 90000)
-    const started = Date.now()
+    await serveEveryProfile(performance.now() + 90000)
+    const started = performance.now()
     await first.stop('SIGKILL')
     // Reuse the lifecycle fixture's real launcher; supervisor restart policy has separate signal tests.
     await runtime.boot()
     await serveEveryProfile(started + 135000)
-    const elapsed = Date.now() - started
+    const elapsed = performance.now() - started
     assert.ok(elapsed < 135000, `all three profiles recovered in ${elapsed}ms`)
     t.diagnostic(`SIGKILL to successful completions from all ${profiles.length} profiles: ${elapsed} ms`)
 })

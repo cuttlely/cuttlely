@@ -338,8 +338,8 @@ for (const postgresStores of [false, true])
             const hold = (ticket) => fs.writeFileSync(path.join(dir, ticket + '.hold'), '')
             const release = (ticket) => fs.rmSync(path.join(dir, ticket + '.hold'), { force: true })
             async function waitFor(tickets) {
-                const deadline = Date.now() + 10000
-                while (Date.now() < deadline) {
+                const deadline = performance.now() + 10000
+                while (performance.now() < deadline) {
                     if (tickets.every((ticket) => fs.existsSync(path.join(dir, ticket + '.entered')))) return
                     await new Promise((r) => setTimeout(r, 15))
                 }

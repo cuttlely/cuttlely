@@ -3,17 +3,22 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, it } from 'node:test'
+import { afterEach, beforeEach, describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { combineShards, lanes, shardPlan } from './verify-plan.mjs'
+import { testGit } from './test-git.mjs'
 import {
     STEPS,
     checkDistPreflight,
     jestMaxWorkers,
     nodeLoadBudgetJestArgs,
-    runStepCommand,
+    parseArgs,
+    runPlan,
+    runStep,
     timingTable,
     uiJestArgs,
-    unitJestArgs
+    unitJestArgs,
+    writeReport
 } from './verify.mjs'
 
 const KEY = 'CUTTLELY_VERIFY_JEST_WORKERS'
@@ -165,59 +170,373 @@ describe('verify timing table', () => {
     })
 })
 
-describe('verify retryOnSignal', () => {
-    const step = { name: 'fake-step', retryOnSignal: true, command: 'node', args: ['x'], env: {} }
-    function runner(results) {
+function setPauseThreshold(t) {
+    const previous = process.env.CUTTLELY_VERIFY_PAUSE_SECONDS
+    process.env.CUTTLELY_VERIFY_PAUSE_SECONDS = '60'
+    t.after(() => {
+        if (previous === undefined) delete process.env.CUTTLELY_VERIFY_PAUSE_SECONDS
+        else process.env.CUTTLELY_VERIFY_PAUSE_SECONDS = previous
+    })
+}
+
+describe('verification attempts', () => {
+    beforeEach(setPauseThreshold)
+
+    const step = { name: 'eval-routes', command: 'node', args: ['x'] }
+
+    function attempt(results, pauseMs = parseArgs([]).pauseMs) {
+        let wall = 1000
+        let mono = 0
         const calls = []
-        const run = (...args) => {
-            calls.push(args)
-            return results[calls.length - 1]
-        }
-        return { run, calls }
+        const outcome = runStep(step, {
+            pauseMs,
+            clock: () => ({ wall, mono }),
+            run: (command, args) => {
+                const { gap, status, signal } = results[calls.length]
+                calls.push([command, args])
+                mono += 100000
+                wall += 100000 + gap
+                return { status, signal }
+            }
+        })
+        return { outcome, calls }
     }
 
-    it('runs a step once more when its process was killed by a signal', () => {
-        const { run, calls } = runner([
-            { status: null, signal: 'SIGKILL' },
-            { status: 0, signal: null }
+    it('retries once at the threshold and records the interruption separately from active time', () => {
+        const { outcome, calls } = attempt([
+            { gap: 60000, status: 1 },
+            { gap: 0, status: 0 }
         ])
-        assert.deepEqual(runStepCommand(step, run), { status: 0, signal: null })
         assert.equal(calls.length, 2)
-        assert.deepEqual(calls[1], ['node', ['x'], {}])
+        assert.deepEqual(calls[1], calls[0])
+        assert.equal(outcome.status, 'pass')
+        assert.equal(outcome.durationMs, 200000)
+        assert.deepEqual(outcome.interrupted, { status: 'interrupted by box pause', gapMs: 60000, durationMs: 100000 })
     })
 
-    it('reports the second run when it is killed again, without a third try', () => {
-        const { run, calls } = runner([
-            { status: null, signal: 'SIGKILL' },
-            { status: null, signal: 'SIGSEGV' }
+    it('shows both attempts in the summary', (t) => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-summary-'))
+        t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+        const { outcome } = attempt([
+            { gap: 60000, status: 1 },
+            { gap: 0, status: 0 }
         ])
-        assert.equal(runStepCommand(step, run).signal, 'SIGSEGV')
-        assert.equal(calls.length, 2)
+        writeReport({ mode: 'full', ok: true, steps: [outcome] }, dir)
+        assert.match(fs.readFileSync(path.join(dir, 'verify-summary.md'), 'utf8'), /pass, first attempt interrupted by box pause .*60.0s/)
     })
 
-    it('does not retry a non-zero exit', () => {
-        const { run, calls } = runner([{ status: 1, signal: null }])
-        assert.equal(runStepCommand(step, run).status, 1)
+    it('keeps the interruptions from later test shards in the combined report and summary', (t) => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-shards-'))
+        t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+        const head = 'a'.repeat(40)
+        const reports = lanes.map((lane) => ({
+            lane,
+            mode: 'shard',
+            head,
+            node: process.version,
+            runId: '42',
+            ok: true,
+            steps: shardPlan(STEPS, lane).map(({ name, files }) => ({ name, files, status: 'pass', durationMs: 10 }))
+        }))
+        for (const [lane, gapMs] of [
+            ['runtime', 70000],
+            ['scripts', 80000]
+        ]) {
+            const part = reports.find((r) => r.lane === lane).steps.find((s) => s.name === 'verify-test')
+            part.interrupted = { status: 'interrupted by box pause', gapMs, durationMs: 5 }
+        }
+        const report = combineShards(STEPS, reports, head, process.version, '42')
+        writeReport(report, dir)
+        const summary = fs.readFileSync(path.join(dir, 'verify-summary.md'), 'utf8')
+        assert.match(summary, /runtime first attempt interrupted by box pause .*70.0s/)
+        assert.match(summary, /scripts first attempt interrupted by box pause .*80.0s/)
+    })
+
+    it('reads a positive threshold in seconds', () => {
+        const key = 'CUTTLELY_VERIFY_PAUSE_SECONDS'
+        delete process.env[key]
+        assert.equal(parseArgs([]).pauseMs, 60000)
+        process.env[key] = '120'
+        assert.equal(parseArgs([]).pauseMs, 120000)
+        for (const value of ['0', '-1', 'NaN', 'Infinity', '']) {
+            process.env[key] = value
+            assert.throws(() => parseArgs([]), /CUTTLELY_VERIFY_PAUSE_SECONDS/)
+        }
+    })
+
+    it('keeps a second failure even if another jump occurs', () => {
+        const { outcome, calls } = attempt([
+            { gap: 70000, status: 1 },
+            { gap: 80000, status: 1 }
+        ])
+        assert.equal(calls.length, 2)
+        assert.equal(outcome.status, 'fail')
+        assert.equal(outcome.gapMs, 80000)
+    })
+
+    it('does not retry a slow failure, a backward adjustment, a small gap, or a successful step', () => {
+        for (const gap of [0, -70000, 59999]) assert.equal(attempt([{ gap, status: 1 }]).outcome.status, 'fail')
+        assert.equal(attempt([{ gap: 60000, status: 1 }], 61000).outcome.status, 'fail')
+        const { outcome } = attempt([{ gap: 70000, status: 0 }])
+        assert.equal(outcome.status, 'pass')
+        assert.equal(outcome.gapMs, 70000)
+        assert.equal(outcome.durationMs, 100000)
+    })
+
+    it('does not round a gap below the threshold up to a pause', () => {
+        let calls = 0
+        const result = runStep(step, {
+            pauseMs: parseArgs([]).pauseMs,
+            clock: () => ({ wall: calls * 61000, mono: calls * 1000.25 }),
+            run: () => {
+                calls++
+                return { status: 1 }
+            }
+        })
+        assert.equal(calls, 1)
+        assert.equal(result.status, 'fail')
+    })
+
+    it('does not retry a signal without a clock jump', () => {
+        const { outcome, calls } = attempt([{ gap: 0, status: null, signal: 'SIGKILL' }])
+        assert.equal(outcome.status, 'fail')
         assert.equal(calls.length, 1)
     })
 
-    it('does not retry a signal on a step without retryOnSignal', () => {
-        const { run, calls } = runner([{ status: null, signal: 'SIGKILL' }])
-        assert.equal(runStepCommand({ ...step, retryOnSignal: false }, run).signal, 'SIGKILL')
-        assert.equal(calls.length, 1)
+    it('reports a real signal exit without a second process launch', (t) => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-signal-'))
+        t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+        const file = path.join(dir, 'attempts')
+        const code = `require('node:fs').appendFileSync(process.argv[1], 'x'); process.kill(process.pid, 'SIGKILL')`
+        const result = runStep({ ...step, command: process.execPath, args: ['-e', code, file] }, { clock: () => ({ mono: 0, wall: 0 }) })
+        assert.equal(result.status, 'fail')
+        assert.equal(fs.readFileSync(file, 'utf8'), 'x')
     })
 
-    it('retries a real process that kills itself on the first run', () => {
-        const marker = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'verify-signal-')), 'ran')
-        const code = `const fs = require('fs'); if (!fs.existsSync(process.argv[1])) { fs.writeFileSync(process.argv[1], ''); process.kill(process.pid, 'SIGKILL') }`
-        const run = (command, args) => spawnSync(command, args, { stdio: 'ignore' })
-        const result = runStepCommand(
-            { name: 'self-kill', retryOnSignal: true, command: process.execPath, args: ['-e', code, marker] },
-            run
+    it('reruns both commands of the unit step when the load check is interrupted', () => {
+        const calls = []
+        const outcome = runStep(
+            { name: 'unit' },
+            {
+                clock: () => ({ wall: calls.length >= 2 ? 60000 : 0, mono: 0 }),
+                run: (_, args) => {
+                    calls.push(args)
+                    return { status: calls.length === 2 ? 1 : 0 }
+                }
+            }
         )
-        assert.equal(result.signal, null)
-        assert.equal(result.status, 0)
-        assert.ok(fs.existsSync(marker))
+        assert.equal(outcome.status, 'pass')
+        assert.equal(calls.length, 4)
+        assert.deepEqual(calls.slice(2), calls.slice(0, 2))
+    })
+})
+
+describe('verification HEAD checks', () => {
+    beforeEach(setPauseThreshold)
+
+    function fixture(t, { logAllRefUpdates = true } = {}) {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-head-'))
+        t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+        const git = (...args) => {
+            const result = testGit(root, args, { tmpRoot: root })
+            assert.equal(result.status, 0, result.stderr)
+            return result.stdout.trim()
+        }
+        git('init', '-q')
+        git('config', 'core.logAllRefUpdates', String(logAllRefUpdates))
+        fs.writeFileSync(path.join(root, '.gitignore'), '.verify/\n')
+        git('add', '.gitignore')
+        const commit = () =>
+            git(
+                '-c',
+                'user.name=test',
+                '-c',
+                'user.email=test@example.invalid',
+                '-c',
+                'commit.gpgsign=false',
+                'commit',
+                '--allow-empty',
+                '-qm',
+                'fixture'
+            )
+        commit()
+        fs.mkdirSync(path.join(root, 'packages'))
+        return { root, git, commit, head: git('rev-parse', 'HEAD') }
+    }
+
+    it('fails before running any steps when Git metadata is inaccessible', (t) => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-no-git-'))
+        t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+        fs.writeFileSync(path.join(root, '.git'), 'gitdir: missing\n')
+        const report = runPlan(
+            { ...parseArgs(['--quick']), steps: [{ name: 'one' }] },
+            { root, run: () => assert.fail('unexpected verification step') }
+        )
+        assert.equal(report.ok, false)
+        assert.match(report.error, /HEAD/)
+        assert.deepEqual(report.steps, [])
+        const saved = JSON.parse(fs.readFileSync(path.join(root, '.verify', 'quick-report.json'), 'utf8'))
+        assert.deepEqual(saved, report)
+    })
+
+    it('requires the starting HEAD to resolve to a commit object', (t) => {
+        const { root, head } = fixture(t)
+        fs.writeFileSync(path.join(root, '.git', 'HEAD'), 'a'.repeat(head.length) + '\n')
+        const report = runPlan(
+            { ...parseArgs([]), steps: [{ name: 'one' }] },
+            { root, run: () => assert.fail('unexpected verification step') }
+        )
+        assert.equal(report.ok, false)
+        assert.match(report.error, /HEAD/)
+    })
+
+    it('fails before running any steps when the HEAD reflog is missing', (t) => {
+        const { root, git, head } = fixture(t, { logAllRefUpdates: false })
+        assert.equal(git('rev-list', '--walk-reflogs', '--count', 'HEAD'), '0')
+        const report = runPlan(
+            { ...parseArgs(['--quick']), steps: [{ name: 'one' }] },
+            { root, run: () => assert.fail('unexpected verification step') }
+        )
+        assert.equal(report.head, head)
+        assert.equal(report.ok, false)
+        assert.match(report.error, /HEAD reflog/)
+        assert.deepEqual(report.steps, [])
+        const saved = JSON.parse(fs.readFileSync(path.join(root, '.verify', 'quick-report.json'), 'utf8'))
+        assert.deepEqual(saved, report)
+    })
+
+    it('does not accept a branch reflog in place of the missing HEAD reflog', (t) => {
+        const { root, git } = fixture(t, { logAllRefUpdates: false })
+        git('branch', '--create-reflog', 'other')
+        git('symbolic-ref', 'HEAD', 'refs/heads/other')
+        const report = runPlan(
+            { ...parseArgs([]), steps: [{ name: 'one' }] },
+            { root, run: () => assert.fail('unexpected verification step') }
+        )
+        assert.equal(report.ok, false)
+        assert.match(report.error, /HEAD reflog/)
+    })
+
+    it('fails if the HEAD reflog is emptied during a passing step', (t) => {
+        const { root, git, head } = fixture(t)
+        const report = runPlan(
+            { ...parseArgs([]), steps: [{ name: 'one' }] },
+            {
+                root,
+                run: () => {
+                    git('reflog', 'expire', '--expire=all', 'HEAD')
+                    return { status: 0 }
+                }
+            }
+        )
+        assert.equal(git('rev-parse', 'HEAD'), head)
+        assert.equal(report.steps[0].status, 'pass')
+        assert.equal(report.ok, false)
+        assert.match(report.error, /HEAD/)
+    })
+
+    it('stops when HEAD becomes unreadable during a passing step', (t) => {
+        const { root, git, head } = fixture(t)
+        const report = runPlan(
+            { ...parseArgs([]), steps: [{ name: 'one' }, { name: 'two' }] },
+            {
+                root,
+                run: () => {
+                    git('symbolic-ref', 'HEAD', 'refs/heads/missing')
+                    return { status: 0 }
+                }
+            }
+        )
+        assert.equal(report.head, head)
+        assert.equal(report.ok, false)
+        assert.match(report.error, /HEAD/)
+        assert.deepEqual(
+            report.steps.map((step) => step.status),
+            ['fail', 'not-run']
+        )
+    })
+
+    for (const args of [[], ['--quick'], ['--fast'], ['--skip', 'lint'], ['--shard', 'compile']]) {
+        it(`fails a ${args.join(' ') || 'full'} run if HEAD moves during a passing step`, (t) => {
+            const { root, commit, head } = fixture(t)
+            const steps = ['one', 'two'].map((name) => ({ name, command: name, fast: true }))
+            const report = runPlan(
+                { ...parseArgs(args), steps },
+                {
+                    root,
+                    run: () => {
+                        commit()
+                        return { status: 0 }
+                    }
+                }
+            )
+            const file = args.includes('--quick') ? 'quick-report.json' : 'verify-report.json'
+            const saved = JSON.parse(fs.readFileSync(path.join(root, '.verify', file), 'utf8'))
+            assert.equal(report.ok, false)
+            assert.equal(saved.head, head)
+            assert.equal(saved.ok, false)
+            assert.match(saved.error, /HEAD/)
+            assert.deepEqual(
+                saved.steps.map((step) => step.status),
+                ['fail', 'not-run']
+            )
+        })
+    }
+
+    it('stops before a pause retry when HEAD changes in a dirty worktree', (t) => {
+        const { root, commit, head } = fixture(t)
+        fs.writeFileSync(path.join(root, 'extra'), 'change')
+        let calls = 0
+        const report = runPlan(
+            { ...parseArgs([]), steps: [{ name: 'one' }] },
+            {
+                root,
+                clock: () => ({ wall: calls * 60000, mono: 0 }),
+                run: () => {
+                    calls++
+                    commit()
+                    return { status: 1 }
+                }
+            }
+        )
+        assert.equal(calls, 1)
+        assert.equal(report.head, head)
+        assert.equal(report.ok, false)
+        assert.match(report.error, /HEAD/)
+    })
+
+    it('rejects a step that switches commits and returns to the starting HEAD', (t) => {
+        const { root, git, commit, head } = fixture(t)
+        const report = runPlan(
+            { ...parseArgs(['--quick']), steps: [{ name: 'one' }] },
+            {
+                root,
+                run: () => {
+                    commit()
+                    git('checkout', '-q', '--detach', head)
+                    return { status: 0 }
+                }
+            }
+        )
+        assert.equal(git('rev-parse', 'HEAD'), head)
+        assert.equal(report.ok, false)
+        assert.match(report.error, /HEAD/)
+    })
+
+    it('allows worktree edits when the commit stays the same', (t) => {
+        const { root, head } = fixture(t)
+        const report = runPlan(
+            { ...parseArgs([]), steps: [{ name: 'one' }] },
+            {
+                root,
+                run: () => {
+                    fs.appendFileSync(path.join(root, '.gitignore'), 'extra\n')
+                    return { status: 0 }
+                }
+            }
+        )
+        assert.equal(report.head, head)
+        assert.equal(report.ok, true)
     })
 })
 

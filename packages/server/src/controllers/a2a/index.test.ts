@@ -277,9 +277,9 @@ const defaultBuild = async (req: any) => {
 }
 
 const waitFor = async (fn: () => boolean, ms = 3000) => {
-    const start = Date.now()
+    const start = performance.now()
     while (!fn()) {
-        if (Date.now() - start > ms) throw new Error('timed out')
+        if (performance.now() - start > ms) throw new Error('timed out')
         await new Promise((r) => setTimeout(r, 10))
     }
 }

@@ -588,8 +588,8 @@ async function waitForEvaluationSave(dataSource, id) {
     // SQLite shares one connection: completed is visible before save() commits its transaction.
     // Closing at that point races the background writer's COMMIT and causes a late rejection.
     const runner = dataSource.createQueryRunner()
-    const started = Date.now()
-    while (Date.now() - started < 5000) {
+    const started = performance.now()
+    while (performance.now() - started < 5000) {
         const evaluation = await dataSource.getRepository(Evaluation).findOneByOrFail({ id })
         if (evaluation.status !== 'pending' && !runner.isTransactionActive) {
             assert.equal(evaluation.status, 'completed', JSON.stringify(evaluation))
@@ -939,8 +939,8 @@ describe('evaluation routes', () => {
                 selectedSimpleEvaluators: []
             })
             assert.equal(evaluation.status, 200, JSON.stringify(evaluation.body))
-            const started = Date.now()
-            while (hits.length === 0 && Date.now() - started < 5000) {
+            const started = performance.now()
+            while (hits.length === 0 && performance.now() - started < 5000) {
                 await new Promise((resolve) => setTimeout(resolve, 25))
             }
             assert.equal(hits.length, 1)

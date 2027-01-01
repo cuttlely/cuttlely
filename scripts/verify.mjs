@@ -9,10 +9,12 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { quickPlan, shardPlan } from './verify-plan.mjs'
+import { withoutGitEnv } from './test-git.mjs'
 import { runWithTestTemp } from './test-temp-run.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const REPORT_DIR = path.join(ROOT, '.verify')
+const DEFAULT_PAUSE_SECONDS = 60
 const require = createRequire(import.meta.url)
 
 export const STEPS = [
@@ -198,10 +200,9 @@ export const STEPS = [
     },
     {
         // Own process, run directly rather than beside the verify-test files: under that load its process was
-        // sometimes killed by a signal with no test failing. A signal exit is retried once; a test failure is not.
+        // sometimes killed by a signal with no test failing.
         name: 'eval-routes',
         fast: true,
-        retryOnSignal: true,
         command: process.execPath,
         args: [path.join(ROOT, 'scripts', 'eval-routes.test.cjs')]
     },
@@ -550,7 +551,7 @@ export function checkDistPreflight(steps, skip, fast, rootPath = ROOT) {
     return { ok: true }
 }
 
-function parseArgs(argv) {
+export function parseArgs(argv) {
     let fast = false
     let quick = false
     let lane
@@ -569,6 +570,7 @@ function parseArgs(argv) {
                 '--fast runs lint, boundaries, typecheck, verify-test, eval-routes, harness-queue-trace, website-docs, chat-widget, versioning, version-consistency, harness-langsmith, native-source, unit, ui-unit, media-size, handoff-test, render-blueprint, and identity-migration'
             )
             console.log('--quick runs the pre-push checks without a build. --shard is for isolated CI jobs.')
+            console.log('CUTTLELY_VERIFY_PAUSE_SECONDS sets the minimum clock jump for one retry (default 60).')
             console.log('--fast skips the build step, so it needs a prior pnpm build.')
             console.log('unit Jest workers default to 50%. Set CUTTLELY_VERIFY_JEST_WORKERS to a positive integer or a percentage.')
             console.log(
@@ -588,13 +590,34 @@ function parseArgs(argv) {
         if (!known.has(name)) throw new Error(`Unknown step "${name}". Steps: ${[...known].join(', ')}`)
     }
     if ((quick || lane) && (fast || skip.size || (quick && lane))) throw new Error('Cannot combine verification profiles')
+    const seconds = Number(process.env.CUTTLELY_VERIFY_PAUSE_SECONDS ?? DEFAULT_PAUSE_SECONDS)
+    if (!Number.isSafeInteger(seconds * 1000) || !Number.isInteger(seconds) || seconds <= 0)
+        throw new Error('CUTTLELY_VERIFY_PAUSE_SECONDS must be a positive whole number of seconds')
     const steps = quick ? quickPlan(STEPS) : lane ? shardPlan(STEPS, lane) : STEPS
-    return { fast, skip, quick, lane, steps }
+    return { fast, skip, quick, lane, steps, pauseMs: seconds * 1000 }
 }
 
-function gitHead() {
-    const result = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' })
-    return result.status === 0 ? result.stdout.trim() : ''
+function git(root, ...args) {
+    const result = spawnSync('git', args, { cwd: root, env: withoutGitEnv(), encoding: 'utf8' })
+    return result.status === 0 ? result.stdout.trim() : null
+}
+
+function headReflogCount(root) {
+    // A reflog walk can return zero or fall back to the branch log. Check HEAD's
+    // own log first. Unlike HEAD@{0}, HEAD@{now} also rejects an empty log.
+    if (git(root, 'reflog', 'exists', 'HEAD') === null || !git(root, 'rev-parse', '--verify', 'HEAD@{now}')) return 0
+    return Number(git(root, 'rev-list', '--walk-reflogs', '--count', 'HEAD'))
+}
+
+// A command can switch commits and switch back before it returns. Check new
+// HEAD reflog entries once at the end, in addition to checking each attempt.
+function changedInReflog(root, head, initialCount) {
+    const count = headReflogCount(root)
+    if (count === initialCount) return false
+    const added = count - initialCount
+    if (added <= 0) return true
+    const entries = git(root, 'reflog', 'show', '--format=%H', '-n', String(added), 'HEAD')
+    return !entries || entries.split('\n').some((commit) => commit !== head)
 }
 
 function formatDuration(ms) {
@@ -633,10 +656,10 @@ function printTimings(steps) {
     for (const text of lines) console.log(text)
 }
 
-export function writeReport(report) {
+export function writeReport(report, dir = REPORT_DIR) {
     const prefix = report.mode === 'quick' ? 'quick' : 'verify'
-    fs.mkdirSync(REPORT_DIR, { recursive: true })
-    fs.writeFileSync(path.join(REPORT_DIR, prefix + '-report.json'), `${JSON.stringify(report, null, 2)}\n`)
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(path.join(dir, prefix + '-report.json'), `${JSON.stringify(report, null, 2)}\n`)
     const lines = [
         '## Cuttlely verification',
         '',
@@ -651,7 +674,11 @@ export function writeReport(report) {
         '| --- | --- | --- |'
     ]
     for (const step of report.steps) {
-        lines.push(`| ${step.name} | ${step.status} | ${step.durationMs === null ? '' : formatDuration(step.durationMs)} |`)
+        const interruptions = step.interruptions ?? (step.interrupted ? [step.interrupted] : [])
+        const note = interruptions
+            .map(({ lane, status, gapMs }) => `, ${lane ? lane + ' ' : ''}first attempt ${status} (gap ${formatDuration(gapMs)})`)
+            .join('')
+        lines.push(`| ${step.name} | ${step.status}${note} | ${step.durationMs === null ? '' : formatDuration(step.durationMs)} |`)
     }
     if (report.shards) {
         lines.push(
@@ -668,7 +695,7 @@ export function writeReport(report) {
         lines.push('', '```', report.error, '```')
     }
     lines.push('')
-    fs.writeFileSync(path.join(REPORT_DIR, prefix + '-summary.md'), lines.join('\n'))
+    fs.writeFileSync(path.join(dir, prefix + '-summary.md'), lines.join('\n'))
 }
 
 function runCommand(command, args, env) {
@@ -679,136 +706,121 @@ function runCommand(command, args, env) {
     })
 }
 
-// A step with retryOnSignal runs once more when its process was killed by a signal. A non-zero exit is not retried.
-export function runStepCommand(step, run = runCommand) {
-    const result = run(step.command, step.args, step.env)
-    if (!step.retryOnSignal || !result.signal) return result
-    console.log(`${step.name} was killed by ${result.signal}; running it once more`)
-    return run(step.command, step.args, step.env)
-}
-
-function runStep(step) {
-    const started = Date.now()
-    console.log(`\n==> ${step.name}`)
-    if (step.name === 'unit') {
-        let serverArgs
-        let loadArgs
-        try {
-            serverArgs = unitJestArgs()
-            loadArgs = nodeLoadBudgetJestArgs()
-        } catch (error) {
-            const message = error instanceof Error ? error.message : String(error)
-            console.error(message)
-            return { name: step.name, status: 'fail', durationMs: Date.now() - started }
-        }
-        console.log(`jest maxWorkers=${jestMaxWorkers()}`)
-        const server = runCommand('pnpm', serverArgs, step.env)
-        if (server.error) console.error(server.error.message)
-        if (server.status !== 0) {
-            const durationMs = Date.now() - started
-            console.log(`<== ${step.name} fail ${formatDuration(durationMs)}`)
-            return { name: step.name, status: 'fail', durationMs }
-        }
-        console.log('node load budget (coverage off)')
-        const load = runCommand('pnpm', loadArgs, step.env)
-        const durationMs = Date.now() - started
-        const status = load.status === 0 ? 'pass' : 'fail'
-        if (load.error) console.error(load.error.message)
-        console.log(`<== ${step.name} ${status} ${formatDuration(durationMs)}`)
-        return { name: step.name, status, durationMs }
-    }
-    if (step.name === 'ui-unit') {
-        let uiArgs
-        try {
-            uiArgs = uiJestArgs()
-        } catch (error) {
-            const message = error instanceof Error ? error.message : String(error)
-            console.error(message)
-            return { name: step.name, status: 'fail', durationMs: Date.now() - started }
-        }
-        console.log(`jest maxWorkers=${jestMaxWorkers()}`)
-        const result = runCommand('pnpm', uiArgs, step.env)
-        const durationMs = Date.now() - started
-        const status = result.status === 0 ? 'pass' : 'fail'
-        if (result.error) console.error(result.error.message)
-        console.log(`<== ${step.name} ${status} ${formatDuration(durationMs)}`)
-        return { name: step.name, status, durationMs }
-    }
-    const result = runStepCommand(step)
-    const durationMs = Date.now() - started
-    const status = result.status === 0 ? 'pass' : 'fail'
-    if (result.error) console.error(result.error.message)
-    console.log(`<== ${step.name} ${status} ${formatDuration(durationMs)}`)
-    return { name: step.name, status, durationMs }
-}
-
-function main() {
-    const problem = nodeProblem()
-    let parsed
+function runAttempt(step, run) {
+    if (step.name !== 'unit' && step.name !== 'ui-unit') return run(step.command, step.args, step.env)
+    let args
     try {
-        parsed = parseArgs(process.argv.slice(2))
+        args = step.name === 'unit' ? unitJestArgs() : uiJestArgs()
     } catch (error) {
-        console.error(error instanceof Error ? error.message : String(error))
-        process.exit(1)
+        return { status: 1, error }
     }
-    const head = gitHead()
+    console.log(`jest maxWorkers=${jestMaxWorkers()}`)
+    const result = run('pnpm', args, step.env)
+    if (step.name !== 'unit' || result.status !== 0) return result
+    console.log('node load budget (coverage off)')
+    return run('pnpm', nodeLoadBudgetJestArgs(), step.env)
+}
+
+function readClock() {
+    return { wall: Date.now(), mono: performance.now() }
+}
+
+// Synchronous commands block timers. Sample both clocks around each complete attempt.
+export function runStep(step, { run = runCommand, clock = readClock, pauseMs = DEFAULT_PAUSE_SECONDS * 1000, headChanged } = {}) {
+    let interrupted
+    for (;;) {
+        console.log(`\n==> ${step.name}`)
+        const start = clock()
+        const result = runAttempt(step, run)
+        const end = clock()
+        const elapsed = end.mono - start.mono
+        const durationMs = Math.round(elapsed)
+        const gapMs = Math.floor(end.wall - start.wall - elapsed)
+        if (headChanged?.()) {
+            return {
+                name: step.name,
+                status: 'fail',
+                durationMs: durationMs + (interrupted?.durationMs ?? 0),
+                interrupted,
+                error: 'HEAD changed during verification'
+            }
+        }
+        if (result.error) console.error(result.error.message)
+        if (result.signal) console.error(`${step.name} exited on ${result.signal}`)
+        const status = result.status === 0 ? 'pass' : 'fail'
+        if (status === 'fail' && !interrupted && gapMs >= pauseMs) {
+            interrupted = { status: 'interrupted by box pause', gapMs, durationMs }
+            console.log(`<== ${step.name} ${interrupted.status} (gap ${formatDuration(gapMs)}), retrying once`)
+            continue
+        }
+        console.log(`<== ${step.name} ${status} ${formatDuration(durationMs)} (clock gap ${gapMs}ms)`)
+        return { name: step.name, status, durationMs: durationMs + (interrupted?.durationMs ?? 0), gapMs, interrupted }
+    }
+}
+
+export function runPlan(parsed, { root = ROOT, run, clock } = {}) {
+    const { steps, skip, fast, quick, lane, pauseMs } = parsed
+    const dir = path.join(root, '.verify')
+    const readHead = () => git(root, 'rev-parse', '--verify', 'HEAD^{commit}') ?? ''
+    const head = readHead()
+    const initialCount = head && headReflogCount(root)
+    const headChanged = () => readHead() !== head
     const report = {
         head,
         node: process.version,
-        ...(parsed.lane && { lane: parsed.lane, runId: process.env.GITHUB_RUN_ID }),
-        mode: parsed.lane ? 'shard' : parsed.quick ? 'quick' : parsed.skip.size ? 'partial' : parsed.fast ? 'fast' : 'full',
-        ok: !problem,
-        error: problem,
+        ...(lane && { lane, runId: process.env.GITHUB_RUN_ID }),
+        mode: lane ? 'shard' : quick ? 'quick' : skip.size ? 'partial' : fast ? 'fast' : 'full',
+        ok: false,
+        error: nodeProblem(),
         steps: []
     }
-    if (problem) {
-        console.error(problem)
-        writeReport(report)
-        process.exit(1)
+    if (!head) report.error = 'Cannot resolve HEAD to a commit. Run verification in a Git checkout with readable Git metadata.'
+    else if (!initialCount) report.error = 'Verification requires a readable, nonempty HEAD reflog.'
+    const needsCompiled = lane && lane !== 'compile'
+    if (!report.error) {
+        const distCheck = checkDistPreflight(STEPS, skip, fast || needsCompiled, root)
+        if (!distCheck.ok) report.error = distCheck.message
     }
-
-    const { steps } = parsed
-    const needsCompiled = parsed.lane && parsed.lane !== 'compile'
-    const distCheck = checkDistPreflight(STEPS, parsed.skip, parsed.fast || needsCompiled)
-    if (!distCheck.ok) {
-        console.error(distCheck.message)
-        report.ok = false
-        report.error = distCheck.message
-        writeReport(report)
-        process.exit(1)
+    if (report.error) {
+        writeReport(report, dir)
+        return report
     }
 
     for (const step of steps) {
-        if (parsed.skip.has(step.name)) {
-            console.log(`\n==> ${step.name} skip (--skip)`)
+        if (skip.has(step.name) || (fast && !step.fast)) {
+            console.log(`\n==> ${step.name} skip (${skip.has(step.name) ? '--skip' : '--fast'})`)
             report.steps.push({ name: step.name, status: 'skip', durationMs: null })
             continue
         }
-        if (parsed.fast && !step.fast) {
-            console.log(`\n==> ${step.name} skip (--fast)`)
-            report.steps.push({ name: step.name, status: 'skip', durationMs: null })
-            continue
-        }
-        const outcome = runStep(step)
+        const outcome = runStep(step, { run, clock, pauseMs, headChanged })
         if (step.files) outcome.files = step.files
         report.steps.push(outcome)
         if (outcome.status === 'fail') {
-            report.ok = false
-            report.error = `${step.name} failed`
-            for (const later of steps.slice(steps.indexOf(step) + 1)) {
+            report.error = outcome.error || `${step.name} failed`
+            for (const later of steps.slice(report.steps.length)) {
                 report.steps.push({ name: later.name, status: 'not-run', durationMs: null })
             }
-            writeReport(report)
-            printTimings(report.steps)
-            console.error(`\npnpm verify failed at ${step.name}`)
-            process.exit(1)
+            break
         }
     }
-    writeReport(report)
-    printTimings(report.steps)
-    console.log(`\npnpm verify passed (${report.mode})`)
-    const prefix = parsed.quick ? 'quick' : 'verify'
-    console.log(`report ${path.join(REPORT_DIR, prefix + '-report.json')}`)
+    if (!report.error && (changedInReflog(root, head, initialCount) || headChanged())) report.error = 'HEAD changed during verification'
+    report.ok = !report.error
+    writeReport(report, dir)
+    return report
+}
+
+function main() {
+    try {
+        const report = runPlan(parseArgs(process.argv.slice(2)))
+        printTimings(report.steps)
+        if (!report.ok) throw new Error(report.error)
+        console.log(`\npnpm verify passed (${report.mode})`)
+        const prefix = report.mode === 'quick' ? 'quick' : 'verify'
+        console.log(`report ${path.join(REPORT_DIR, prefix + '-report.json')}`)
+    } catch (error) {
+        console.error(error instanceof Error ? error.message : String(error))
+        process.exitCode = 1
+    }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
