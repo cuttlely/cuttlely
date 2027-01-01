@@ -364,6 +364,53 @@ describe('verification HEAD checks', () => {
         return { root, git, commit, head: git('rev-parse', 'HEAD') }
     }
 
+    it('fails before running any steps when Git metadata is inaccessible', (t) => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-no-git-'))
+        t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+        fs.writeFileSync(path.join(root, '.git'), 'gitdir: missing\n')
+        const report = runPlan(
+            { ...parseArgs(['--quick']), steps: [{ name: 'one' }] },
+            { root, run: () => assert.fail('unexpected verification step') }
+        )
+        assert.equal(report.ok, false)
+        assert.match(report.error, /HEAD/)
+        assert.deepEqual(report.steps, [])
+        const saved = JSON.parse(fs.readFileSync(path.join(root, '.verify', 'quick-report.json'), 'utf8'))
+        assert.deepEqual(saved, report)
+    })
+
+    it('requires the starting HEAD to resolve to a commit object', (t) => {
+        const { root, head } = fixture(t)
+        fs.writeFileSync(path.join(root, '.git', 'HEAD'), 'a'.repeat(head.length) + '\n')
+        const report = runPlan(
+            { ...parseArgs([]), steps: [{ name: 'one' }] },
+            { root, run: () => assert.fail('unexpected verification step') }
+        )
+        assert.equal(report.ok, false)
+        assert.match(report.error, /HEAD/)
+    })
+
+    it('stops when HEAD becomes unreadable during a passing step', (t) => {
+        const { root, git, head } = fixture(t)
+        const report = runPlan(
+            { ...parseArgs([]), steps: [{ name: 'one' }, { name: 'two' }] },
+            {
+                root,
+                run: () => {
+                    git('symbolic-ref', 'HEAD', 'refs/heads/missing')
+                    return { status: 0 }
+                }
+            }
+        )
+        assert.equal(report.head, head)
+        assert.equal(report.ok, false)
+        assert.match(report.error, /HEAD/)
+        assert.deepEqual(
+            report.steps.map((step) => step.status),
+            ['fail', 'not-run']
+        )
+    })
+
     for (const args of [[], ['--quick'], ['--fast'], ['--skip', 'lint'], ['--shard', 'compile']]) {
         it(`fails a ${args.join(' ') || 'full'} run if HEAD moves during a passing step`, (t) => {
             const { root, commit, head } = fixture(t)

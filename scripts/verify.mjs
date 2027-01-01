@@ -605,7 +605,6 @@ function git(root, ...args) {
 // A command can switch commits and switch back before it returns. Check new
 // HEAD reflog entries once at the end, in addition to checking each attempt.
 function changedInReflog(root, head, initialCount) {
-    if (!initialCount) return false
     const count = git(root, 'rev-list', '--walk-reflogs', '--count', 'HEAD')
     if (count === initialCount) return false
     const added = Number(count) - Number(initialCount)
@@ -755,9 +754,10 @@ export function runStep(step, { run = runCommand, clock = readClock, pauseMs = D
 export function runPlan(parsed, { root = ROOT, run, clock } = {}) {
     const { steps, skip, fast, quick, lane, pauseMs } = parsed
     const dir = path.join(root, '.verify')
-    const head = git(root, 'rev-parse', 'HEAD')
+    const readHead = () => git(root, 'rev-parse', '--verify', 'HEAD^{commit}')
+    const head = readHead()
     const initialCount = head && git(root, 'rev-list', '--walk-reflogs', '--count', 'HEAD')
-    const headChanged = () => git(root, 'rev-parse', 'HEAD') !== head
+    const headChanged = () => readHead() !== head
     const report = {
         head,
         node: process.version,
@@ -767,6 +767,8 @@ export function runPlan(parsed, { root = ROOT, run, clock } = {}) {
         error: nodeProblem(),
         steps: []
     }
+    if (!head) report.error = 'Cannot resolve HEAD to a commit. Run verification in a Git checkout with readable Git metadata.'
+    else if (!initialCount) report.error = 'Cannot read the HEAD reflog before verification'
     const needsCompiled = lane && lane !== 'compile'
     if (!report.error) {
         const distCheck = checkDistPreflight(STEPS, skip, fast || needsCompiled, root)
