@@ -150,7 +150,7 @@ The `version-consistency` step runs in both modes beside the flow-history `versi
 
 The full gate needs Linux (CI, a Linux machine or the Docker image). On macOS `packages/harness/profile.mjs` refuses to compile agent profiles, which fails the verify-test, harness-queue-trace, harness, workspace-scope-isolation and canvas-actions steps, and `scripts/harness-run-timeout.test.mjs` in verify-test then never exits, so the gate hangs instead of failing.
 
-Every verification mode fails if HEAD changes. Run the checks again on the intended commit. A failed step gets one retry only if wall time advanced beyond monotonic elapsed time by at least `CUTTLELY_VERIFY_PAUSE_SECONDS` during that attempt (default 60 seconds). The summary labels the first attempt `interrupted by box pause` (D141).
+Every verification mode requires a readable, nonempty HEAD reflog and fails if HEAD changes. If the reflog is missing or empty, use a fresh checkout with reflog recording enabled and rerun the checks on the intended commit. A failed step gets one retry only if wall time advanced beyond monotonic elapsed time by at least `CUTTLELY_VERIFY_PAUSE_SECONDS` during that attempt (default 60 seconds). The summary labels the first attempt `interrupted by box pause` (D141).
 
 A run ends with a timing table of the steps that ran, slowest first. `scripts/media-size.allowlist` holds large media committed before the check, and is empty when every tracked file is under 5 MB. A new file does not go there. A listed path that is gone or under 5 MB fails until its line is removed.
 
