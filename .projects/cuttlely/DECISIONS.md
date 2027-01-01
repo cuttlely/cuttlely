@@ -585,3 +585,7 @@ The homepage lifecycle trail and Platform menu present Studio, Chromata, Anchor 
 ## D140. Freeze release scope and narrow designs after two failed reviews
 
 Freeze the scope before cutting a release. If a design fails two review rounds, narrow it before the next review. The broader PostgreSQL coordinator recovery PR [#904](https://github.com/cuttlely/cuttlely/pull/904) closed. The narrower [#908](https://github.com/cuttlely/cuttlely/pull/908) shipped in 2.7.3.
+
+## D141. Resume full verification on the same clean commit
+
+Local full verification saves each step in the existing report. Only `pnpm verify --resume` reuses completed passes, and only for the same clean HEAD, Node version and ordered full plan. Failed and unrun steps still need to run. A failed attempt gets one retry only when wall time advanced beyond monotonic elapsed time by at least the configured gap (60 seconds by default). This leaves test limits and the independent CI checks in D138 unchanged.
