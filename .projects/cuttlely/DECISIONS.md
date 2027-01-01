@@ -591,3 +591,7 @@ Freeze the scope before cutting a release. If a design fails two review rounds, 
 Measure elapsed time with a monotonic clock. Retry a failed step once only when wall time advanced by at least the configured gap beyond monotonic time during that attempt. The default gap is 60 seconds. Label the first attempt `interrupted by box pause`. A signal alone does not qualify. Keep test limits and the independent CI checks in D138 unchanged.
 
 Before running any steps, every verification mode must resolve HEAD to a commit and confirm that its reflog is readable and nonempty. The reflog lets the runner detect a switch to another commit and back within a step. Fail if HEAD changes or a later lookup fails. Each invocation runs its selected checks from the start. Support for resuming an interrupted run is a possible follow-up.
+
+## D142. Keep queued inline requests with their PostgreSQL owner
+
+Extends D15 for PostgreSQL harness storage outside BullMQ queue mode. Only a synchronous inline request depends on a waiting caller in the admitting process. Record its coordinator owner at admission so other processes cannot dispatch it. A claim clears that field and records the running worker in the same transaction. After confirmed lease loss, startup rechecks the queued state and owner under the queue writer lock before failing the request without replay. External jobs and background runs with an issued run ID remain transferable. Never infer ownership from age or the current queue setting.

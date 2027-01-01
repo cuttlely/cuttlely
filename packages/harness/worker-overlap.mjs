@@ -4,7 +4,7 @@ import { queueOwner } from './side-store-postgres.mjs'
 // Ordinary admission, save/delete, and maintenance retain their common PostgreSQL queue writer fence.
 // Equal timestamps permit either oldest job in the serial queue. Resolve such ties identically in
 // both reads of the preview. An incompatible or unexamined queue head is never skipped.
-const queuedHead = "SELECT id FROM jobs WHERE status='queued' ORDER BY created_at, id LIMIT 1"
+const queuedHead = "SELECT id FROM jobs WHERE status='queued' AND inline_owner IS NULL ORDER BY created_at, id LIMIT 1"
 
 // Undefined means the queue can be polled again. False means a queued job must wait for a free worker.
 export function inspectHead(db, classify) {

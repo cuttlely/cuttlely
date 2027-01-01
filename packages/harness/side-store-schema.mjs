@@ -186,6 +186,7 @@ export function postgresHarnessDdl(scope) {
               SCHEDULE_SCHEMA,
               HISTORY_SCHEMA,
               'CREATE TABLE IF NOT EXISTS harness_records (entry TEXT PRIMARY KEY, content TEXT NOT NULL)',
+              'ALTER TABLE jobs ADD COLUMN IF NOT EXISTS inline_owner TEXT',
               'ALTER TABLE run_history ADD COLUMN IF NOT EXISTS mode TEXT, ADD COLUMN IF NOT EXISTS api_key_id TEXT, ADD COLUMN IF NOT EXISTS usage_workspace_id TEXT, ADD COLUMN IF NOT EXISTS usage_recorded BOOLEAN NOT NULL DEFAULT false',
               `CREATE INDEX IF NOT EXISTS run_history_pending_usage ON run_history (id) WHERE ${openUsageRun}`,
               "CREATE INDEX IF NOT EXISTS jobs_accepted_usage ON jobs ((payload::jsonb->>'runId')) WHERE status = 'succeeded' AND result IS NOT NULL",

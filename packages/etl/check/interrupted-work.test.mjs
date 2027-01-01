@@ -7,10 +7,10 @@ import { test } from 'node:test'
 import { createTestSource, skipReason } from './pg-source.mjs'
 import { startStorageUpgrade } from '../storage-upgrade.mjs'
 import { settleInterruptedWork } from '../interrupted-work.mjs'
-import { acquireTurn, closeQueueDb, database, isCurrentTurn, releaseTurn } from '../../harness/lock.mjs'
-import { claimJob, enqueueHarnessJob, readJob } from '../../harness/queue.mjs'
+import { acquireTurn, closeQueueDb, database, immediate, isCurrentTurn, releaseTurn } from '../../harness/lock.mjs'
+import { claimJob, enqueueHarnessJob, finishJob, readJob, settleInterruptedQueue, waitForJob } from '../../harness/queue.mjs'
 import { recordToolPhase } from '../../harness/queue-events.mjs'
-import { getRun, queueHarnessRun } from '../../harness/history.mjs'
+import { getRun, listRuns, queueHarnessRun } from '../../harness/history.mjs'
 import { configureHarnessPostgres } from '../../harness/side-store-postgres.mjs'
 import { inspectHead, claimInspectedHead } from '../../harness/worker-overlap.mjs'
 
@@ -96,12 +96,41 @@ test('interrupted work on postgres', { skip: skipReason }, async (t) => {
     }
     const first = await start()
     const firstOwner = await settleInterruptedWork(source, first)
+    await t.test('opening an older queue leaves existing requests ownerless', async () => {
+        closeQueueDb()
+        await source.query('ALTER TABLE cuttlely_harness_queue.jobs DROP COLUMN IF EXISTS inline_owner')
+        await source.query(`INSERT INTO cuttlely_harness_queue.jobs(id,session_key,status,payload,created_at,updated_at)
+                            VALUES ('legacy','stopped:old','queued','{}',0,0)`)
+        const old = database().prepare("SELECT status,inline_owner FROM jobs WHERE id='legacy'").get()
+        assert.deepEqual(old, { status: 'queued', inline_owner: null })
+        assert.equal(claimJob().id, 'legacy')
+        finishJob('legacy', { status: 'succeeded' })
+    })
     const dead = admit('dead', first)
     const unrelated = acquireTurn(name, 'unrelated')
     const replaced = admit('replaced', first)
+    process.env.CUTTLELY_HARNESS_QUEUE = 'inline'
+    const scope = { apiKeyId: 'inline-key' }
+    const abandoned = enqueueHarnessJob({
+        name,
+        chatId: 'abandoned',
+        source: 'api',
+        mode: 'agent',
+        ...scope,
+        input: 'before\u0000after',
+        managedUploadReceipts: ['private']
+    })
+    const admission = database().prepare('SELECT created_at, payload FROM jobs WHERE id=?').get(abandoned.id)
+    const { syncHistoryId } = JSON.parse(admission.payload)
+    assert.equal(getRun(name, syncHistoryId), null)
+    process.env.CUTTLELY_HARNESS_QUEUE = 'external'
     const second = await start()
     const secondOwner = await settleInterruptedWork(source, second)
+    assert.equal(readJob(abandoned.id).status, 'queued')
     const live = admit('live', second)
+    process.env.CUTTLELY_HARNESS_QUEUE = 'inline'
+    const waiting = enqueueHarnessJob({ name, chatId: 'live-inline', input: 'test' })
+    process.env.CUTTLELY_HARNESS_QUEUE = 'external'
     const db = database()
     releaseTurn(replaced.held)
     const otherTurn = acquireTurn(name, 'replaced')
@@ -115,6 +144,8 @@ test('interrupted work on postgres', { skip: skipReason }, async (t) => {
         name + ':backlog',
         JSON.stringify(previousJob)
     )
+    const uncertain = enqueueHarnessJob({ name, chatId: 'uncertain', input: 'test' })
+    db.prepare("UPDATE jobs SET inline_owner='unknown' WHERE id=?").run(uncertain.id)
     for (const [label, owner] of [
         ['dead', firstOwner],
         ['live', secondOwner],
@@ -149,6 +180,7 @@ test('interrupted work on postgres', { skip: skipReason }, async (t) => {
         try {
             assert.equal(await settleInterruptedWork(source, replacement), undefined)
             assert.equal(readJob(dead.id).status, 'running')
+            assert.equal(readJob(abandoned.id).status, 'queued')
             assert.equal(isCurrentTurn(dead.held), true)
             assert.equal((await row('execution', 'dead')).state, 'INPROGRESS')
             assert.equal((await row('schedule_trigger_log', 'dead')).status, 'RUNNING')
@@ -163,6 +195,33 @@ test('interrupted work on postgres', { skip: skipReason }, async (t) => {
         assert.equal(isCurrentTurn(dead.held), false)
         assert.equal((await row('execution', 'dead')).state, 'INPROGRESS')
         assert.equal((await row('schedule_trigger_log', 'dead')).status, 'RUNNING')
+    })
+    await t.test('a lost inline waiter fails before dispatch and stays failed on repeated recovery', async () => {
+        const failed = readJob(abandoned.id)
+        assert.equal(failed.status, 'failed')
+        assert.equal(failed.errorCode, 'worker_lost')
+        assert.match(failed.errorMessage, /before the queued request started/)
+        const run = getRun(name, syncHistoryId, scope)
+        assert.ok(run)
+        assert.equal(run.status, 'failed')
+        assert.deepEqual(run.error, { code: 'worker_lost', message: failed.errorMessage })
+        assert.equal(run.chatId, 'abandoned')
+        assert.equal(run.source, 'api')
+        assert.equal(run.mode, 'agent')
+        assert.equal(Date.parse(run.startedAt), admission.created_at)
+        assert.equal(Date.parse(run.finishedAt), failed.updatedAt)
+        assert.equal(run.latencyMs, Math.max(0, failed.updatedAt - admission.created_at))
+        assert.equal(run.inputPreview, '')
+        assert.deepEqual(listRuns(name, scope), [run])
+        assert.equal(getRun(name, syncHistoryId, { apiKeyId: 'other-key' }), null)
+        assert.deepEqual(listRuns(name, { apiKeyId: 'other-key' }), [])
+        await assert.rejects(waitForJob(abandoned.id, { timeoutMs: 500 }), { ...run.error, runId: syncHistoryId })
+        assert.equal(payload(abandoned.id).input, 'before\u0000after')
+        assert.equal(payload(abandoned.id).managedUploadReceipts, undefined)
+        await settleInterruptedWork(source, replacement, true)
+        assert.deepEqual(readJob(abandoned.id), failed)
+        assert.deepEqual(getRun(name, syncHistoryId), run)
+        assert.deepEqual(listRuns(name, scope), [run])
     })
     assert.equal(await settleInterruptedWork(source, replacement), 'direct.' + replacement.workOwner)
     await settleInterruptedWork(source, replacement)
@@ -182,7 +241,10 @@ test('interrupted work on postgres', { skip: skipReason }, async (t) => {
         assert.equal(readJob(replaced.id).status, 'failed')
         assert.equal(isCurrentTurn(otherTurn), true)
     })
-    await t.test('startup preserves queued jobs and admission adds no dispatch tags', () => {
+    await t.test('startup preserves live inline requests and ownerless external jobs', () => {
+        assert.equal(readJob(waiting.id).status, 'queued')
+        assert.equal(getRun(name, payload(waiting.id).syncHistoryId), null)
+        assert.equal(readJob(uncertain.id).status, 'queued')
         assert.equal(readJob(queued.id).status, 'queued')
         assert.deepEqual(payload(queued.id), original)
         assert.equal(original.workOwner, undefined)
@@ -203,6 +265,8 @@ test('interrupted work on postgres', { skip: skipReason }, async (t) => {
         const { job } = claimInspectedHead(db, next)
         assert.equal(job.payload.workOwner, replacement.workOwner)
         assert.equal(claimJob(), null)
+        assert.equal(inspectHead(db, assert.fail), undefined)
+        assert.equal(readJob(waiting.id).status, 'queued')
     })
     await t.test('only active direct executions with a lost lease terminate', async () => {
         const stopped = await row('execution', 'dead')
@@ -244,6 +308,10 @@ test('interrupted work on postgres', { skip: skipReason }, async (t) => {
             assert.equal(claimJob().id, next.id)
         })
     }
+    process.env.CUTTLELY_HARNESS_QUEUE = 'inline'
+    const background = queueHarnessRun({ name, chatId: 'background' })
+    const durable = enqueueHarnessJob({ name, chatId: 'background', input: 'test', runId: background.id })
+    process.env.CUTTLELY_HARNESS_QUEUE = 'external'
     await t.test('startup settles claims with embedded NULs without replay', async () => {
         await replacement.close()
         members.delete(replacement)
@@ -254,13 +322,37 @@ test('interrupted work on postgres', { skip: skipReason }, async (t) => {
             assert.equal(payload(id).input, input)
             assert.equal(payload(id).managedUploadReceipts, undefined)
         }
+    })
+    await t.test('a background run admitted in inline mode remains available to another worker', () => {
+        assert.equal(readJob(durable.id).status, 'queued')
+        assert.equal(getRun(name, background.id).status, 'queued')
+        assert.equal(claimJob(true).id, durable.id)
+        finishJob(durable.id, { status: 'succeeded' })
         assert.equal(claimJob(), null)
+    })
+    await t.test('a claim during the lease probe wins', async () => {
+        process.env.CUTTLELY_HARNESS_QUEUE = 'inline'
+        // A fresh request can use the abandoned chat without dispatching the old request.
+        const local = enqueueHarnessJob({ name, chatId: 'abandoned', input: 'new request' })
+        const owner = database().prepare('SELECT inline_owner FROM jobs WHERE id=?').get(local.id).inline_owner
+        assert.ok(owner)
+        await settleInterruptedQueue(async (candidate) => {
+            if (candidate !== owner) return false
+            assert.equal(immediate(() => claimJob()).id, local.id)
+            return true
+        })
+        assert.equal(readJob(local.id).status, 'running')
+        assert.equal(getRun(name, payload(local.id).syncHistoryId), null)
+        assert.equal(readJob(abandoned.id).status, 'failed')
+        assert.equal(payload(local.id).workOwner, owner)
+        assert.equal(database().prepare('SELECT inline_owner FROM jobs WHERE id=?').get(local.id).inline_owner, null)
     })
     await t.test('a coordinator started in queue mode does not stamp claims', async () => {
         process.env.MODE = 'queue'
         const broker = await start()
         assert.equal(broker.workOwner, undefined)
         const pending = enqueueHarnessJob({ name, chatId: 'broker', input: 'test' })
+        assert.equal(database().prepare('SELECT inline_owner FROM jobs WHERE id=?').get(pending.id).inline_owner, null)
         const job = claimJob()
         assert.equal(job.id, pending.id)
         assert.equal(job.payload.workOwner, undefined)

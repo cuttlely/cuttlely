@@ -7,8 +7,16 @@ import { claimedJob, database, immediate, jobTurnOwner, lockTtlMs, turnBusyError
 import { promptImages } from './images.mjs'
 import { sessionKey } from './session.mjs'
 import { acceptedUsageJob, claimQueuedJobSql, openUsageRun } from './side-store-schema.mjs'
-import { harnessUsesPostgres, listenForQueueWork, notifyQueueWorkers } from './side-store-postgres.mjs'
-import { accountReturnedBackgroundRun, finishHarnessRun, getRun, newRunId, queuedHistoryIdSql, settleLostQueueRun } from './history.mjs'
+import { harnessUsesPostgres, listenForQueueWork, notifyQueueWorkers, queueOwner } from './side-store-postgres.mjs'
+import {
+    accountReturnedBackgroundRun,
+    finishHarnessRun,
+    getRun,
+    newRunId,
+    queuedHistoryIdSql,
+    recordLostInlineRun,
+    settleLostQueueRun
+} from './history.mjs'
 import { getHarness } from './store.mjs'
 import availability from './availability.cjs'
 import { appendEvent, appendJobEvent, recordToolPhase } from './queue-events.mjs'
@@ -151,9 +159,14 @@ function failExpiredWorker(db, id, cutoff, now) {
     failLostJob(db, id, JSON.parse(expired.payload), now)
 }
 
-function failLostJob(db, id, payload, now) {
-    const message = 'The harness worker stopped before the turn finished.' + markUnconfirmedToolCalls(db, id)
-    const historyId = settleLostQueueRun(db, payload, 'failed', 'worker_lost', message, now)
+function failLostJob(db, id, payload, now, inlineQueuedAt) {
+    const waiting = inlineQueuedAt !== undefined
+    const message = waiting
+        ? 'The inline process stopped before the queued request started.'
+        : 'The harness worker stopped before the turn finished.' + markUnconfirmedToolCalls(db, id)
+    const historyId = waiting
+        ? recordLostInlineRun(db, payload, inlineQueuedAt, now, message)
+        : settleLostQueueRun(db, payload, 'failed', 'worker_lost', message, now)
     // Keep the same JSON text compatibility as the claim, including escaped NULs.
     delete payload.images
     delete payload.managedUploadReceipts
@@ -163,18 +176,40 @@ function failLostJob(db, id, payload, now) {
     ).run(message, now, historyId ? JSON.stringify({ runId: historyId }) : null, JSON.stringify(payload), id)
 }
 
+function recoveryPayload(text) {
+    try {
+        return JSON.parse(text)
+    } catch {
+        return null
+    }
+}
+
 // Probe without holding the queue writer lock. Recheck the claim before settling it and its turn together.
 export async function settleInterruptedQueue(gone) {
     if (!harnessUsesPostgres()) return
-    const jobs = database().prepare("SELECT id,payload FROM jobs WHERE status='running'").all()
-    for (const { id, payload } of jobs) {
-        let claim
-        try {
-            claim = JSON.parse(payload)
-        } catch {
+    // Take one snapshot so a queued request claimed during the probe is never reconsidered as running.
+    const jobs = database()
+        .prepare(
+            `SELECT id, status, inline_owner, CASE WHEN status='running' THEN payload END AS payload
+                  FROM jobs WHERE status='running' OR (status='queued' AND inline_owner IS NOT NULL)`
+        )
+        .all()
+    for (const { id, status, inline_owner: owner, payload } of jobs) {
+        if (status === 'queued') {
+            if (!(await gone(owner))) continue
+            immediate((db) => {
+                // A queued request has no turn to release. Read its payload only after confirming the loss.
+                const row = db
+                    .prepare("SELECT payload, created_at FROM jobs WHERE id=? AND status='queued' AND inline_owner=? FOR UPDATE")
+                    .get(id, owner)
+                const request = row && recoveryPayload(row.payload)
+                if (!request?.syncHistoryId || request.runId || request.workOwner) return
+                failLostJob(db, id, request, Date.now(), row.created_at)
+            })
             continue
         }
-        if (!(await gone(claim?.workOwner))) continue
+        const claim = recoveryPayload(payload)
+        if (!claim || !(await gone(claim.workOwner))) continue
         immediate((db) => {
             const row = db.prepare("SELECT session_key,payload FROM jobs WHERE id=? AND status='running'").get(id)
             if (row?.payload !== payload) return
@@ -265,9 +300,14 @@ export function enqueueHarnessJob(args) {
     // so another process can settle that exact row without opting into background result retention.
     if (!admitted.runId) admitted.syncHistoryId = newRunId()
     const payload = JSON.stringify(admitted)
-    const insert = `INSERT INTO jobs (id, session_key, status, payload, cancel_requested, created_at, updated_at)
-                    SELECT ?, ?, 'queued', ?, 0, ?, ?`
+    // Background runs have a durable run ID. Only synchronous inline requests depend on this process.
+    const owner = harnessUsesPostgres() && !admitted.runId && queueMode() === 'inline' && queueOwner()
+    const insert = `INSERT INTO jobs (id, session_key, status, payload, cancel_requested, created_at, updated_at${
+        owner ? ', inline_owner' : ''
+    })
+                    SELECT ?, ?, 'queued', ?, 0, ?, ?${owner ? ', ?' : ''}`
     const params = [id, key, payload, now, now]
+    if (owner) params.push(owner)
     // The common case has no outstanding lease or job. A single conditional insert
     // establishes that fact and reserves the session under the database writer lock.
     const claimed = database()
@@ -877,7 +917,7 @@ export async function runQueuedHarness(args) {
     try {
         job = enqueueHarnessJob(args)
     } catch (error) {
-        // A crashed process can leave a queued row. Claiming it here lets that chat accept a later turn.
+        // Give eligible requests another chance to take a free inline slot.
         if (error?.code === 'busy') kickInline()
         throw error
     }
