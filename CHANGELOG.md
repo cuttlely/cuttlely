@@ -6,7 +6,7 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Changed
 
--   Verification retries a failed step once after a detected machine pause. Contributors can [resume a full run](./CONTRIBUTING.md#verify-before-a-pull-request) with `pnpm verify --resume` on the same clean commit.
+-   [Verification](./CONTRIBUTING.md#verify-before-a-pull-request) now retries a failed step once only if it detects a clock jump during that attempt. All verification modes fail if HEAD changes during the run.
 
 -   Updated the [PostgreSQL storage guide](./docs/how-to/postgres-side-stores.md#resume-an-interrupted-first-startup) to explain that the pending marker can disappear after a restart while an upgrade is paused. The guide directs operators to confirm that PostgreSQL storage is active in Server Settings before starting workers (#927).
 

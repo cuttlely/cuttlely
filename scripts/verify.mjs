@@ -4,7 +4,6 @@
 // It runs server Jest, then the node load test with coverage forced off so that test's load budget is a real check.
 // CI runs the same file only under pnpm test:coverage, which does not enforce the budget.
 import { spawnSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -553,7 +552,6 @@ export function checkDistPreflight(steps, skip, fast, rootPath = ROOT) {
 }
 
 export function parseArgs(argv) {
-    let resume = false
     let fast = false
     let quick = false
     let lane
@@ -561,19 +559,17 @@ export function parseArgs(argv) {
     for (let i = 0; i < argv.length; i += 1) {
         const arg = argv[i]
         if (arg === '--fast') fast = true
-        else if (arg === '--resume') resume = true
         else if (arg === '--quick') quick = true
         else if (arg === '--shard') {
             if (lane || !argv[i + 1]) throw new Error('--shard needs one lane')
             lane = argv[++i]
         } else if (arg === '--help' || arg === '-h') {
-            console.log('pnpm verify [--fast] [--skip <step>] | --resume | --quick | --shard <lane>')
+            console.log('pnpm verify [--fast] [--skip <step>] | --quick | --shard <lane>')
             console.log(`steps: ${STEPS.map((step) => step.name).join(', ')}`)
             console.log(
                 '--fast runs lint, boundaries, typecheck, verify-test, eval-routes, harness-queue-trace, website-docs, chat-widget, versioning, version-consistency, harness-langsmith, native-source, unit, ui-unit, media-size, handoff-test, render-blueprint, and identity-migration'
             )
             console.log('--quick runs the pre-push checks without a build. --shard is for isolated CI jobs.')
-            console.log('--resume reuses full verification passes on the same clean HEAD, Node version and verification settings.')
             console.log('CUTTLELY_VERIFY_PAUSE_SECONDS sets the minimum clock jump for one retry (default 60).')
             console.log('--fast skips the build step, so it needs a prior pnpm build.')
             console.log('unit Jest workers default to 50%. Set CUTTLELY_VERIFY_JEST_WORKERS to a positive integer or a percentage.')
@@ -594,21 +590,28 @@ export function parseArgs(argv) {
         if (!known.has(name)) throw new Error(`Unknown step "${name}". Steps: ${[...known].join(', ')}`)
     }
     if ((quick || lane) && (fast || skip.size || (quick && lane))) throw new Error('Cannot combine verification profiles')
-    if (resume && (fast || quick || lane || skip.size)) throw new Error('--resume is only available for full verification')
     const seconds = Number(process.env.CUTTLELY_VERIFY_PAUSE_SECONDS ?? DEFAULT_PAUSE_SECONDS)
     if (!Number.isSafeInteger(seconds * 1000) || !Number.isInteger(seconds) || seconds <= 0)
         throw new Error('CUTTLELY_VERIFY_PAUSE_SECONDS must be a positive whole number of seconds')
     const steps = quick ? quickPlan(STEPS) : lane ? shardPlan(STEPS, lane) : STEPS
-    return { fast, skip, quick, lane, steps, resume, pauseMs: seconds * 1000 }
+    return { fast, skip, quick, lane, steps, pauseMs: seconds * 1000 }
 }
 
-function git(root, args) {
-    return spawnSync('git', args, { cwd: root, env: withoutGitEnv(), encoding: 'utf8' })
-}
-
-function gitHead(root) {
-    const result = git(root, ['rev-parse', 'HEAD'])
+function git(root, ...args) {
+    const result = spawnSync('git', args, { cwd: root, env: withoutGitEnv(), encoding: 'utf8' })
     return result.status === 0 ? result.stdout.trim() : ''
+}
+
+// A command can switch commits and switch back before it returns. Check new
+// HEAD reflog entries once at the end, in addition to checking each attempt.
+function changedInReflog(root, head, initialCount) {
+    if (!initialCount) return false
+    const count = git(root, 'rev-list', '--walk-reflogs', '--count', 'HEAD')
+    if (count === initialCount) return false
+    const added = Number(count) - Number(initialCount)
+    if (added <= 0) return true
+    const entries = git(root, 'reflog', 'show', '--format=%H', '-n', String(added), 'HEAD')
+    return entries.split('\n').some((commit) => commit !== head)
 }
 
 function formatDuration(ms) {
@@ -618,7 +621,7 @@ function formatDuration(ms) {
 
 // Steps that ran, slowest first, with each step's share of the total. Skipped and not-run steps have no time.
 export function timingTable(steps) {
-    const timed = steps.filter((step) => !step.resumed && typeof step.durationMs === 'number')
+    const timed = steps.filter((step) => typeof step.durationMs === 'number')
     if (!timed.length) return []
     const total = timed.reduce((sum, step) => sum + step.durationMs, 0)
     const rows = [...timed]
@@ -650,10 +653,7 @@ function printTimings(steps) {
 export function writeReport(report, dir = REPORT_DIR) {
     const prefix = report.mode === 'quick' ? 'quick' : 'verify'
     fs.mkdirSync(dir, { recursive: true })
-    const file = path.join(dir, prefix + '-report.json')
-    const temp = file + '.' + process.pid + '.tmp'
-    fs.writeFileSync(temp, `${JSON.stringify(report, null, 2)}\n`)
-    fs.renameSync(temp, file)
+    fs.writeFileSync(path.join(dir, prefix + '-report.json'), `${JSON.stringify(report, null, 2)}\n`)
     const lines = [
         '## Cuttlely verification',
         '',
@@ -661,21 +661,18 @@ export function writeReport(report, dir = REPORT_DIR) {
         '| --- | --- |',
         `| HEAD | \`${report.head || 'unknown'}\` |`,
         `| Node | \`${report.node}\` |`,
-        `| Result | ${report.ok ? 'pass' : report.error ? 'fail' : 'incomplete'} |`,
+        `| Result | ${report.ok ? 'pass' : 'fail'} |`,
         `| Mode | ${report.mode} |`,
         '',
         '| Step | Result | Duration |',
         '| --- | --- | --- |'
     ]
     for (const step of report.steps) {
-        const resumed = step.resumed ? ' (resumed)' : ''
         const interruptions = step.interruptions ?? (step.interrupted ? [step.interrupted] : [])
         const note = interruptions
             .map(({ lane, status, gapMs }) => `, ${lane ? lane + ' ' : ''}first attempt ${status} (gap ${formatDuration(gapMs)})`)
             .join('')
-        lines.push(
-            `| ${step.name} | ${step.status}${resumed}${note} | ${step.durationMs === null ? '' : formatDuration(step.durationMs)} |`
-        )
+        lines.push(`| ${step.name} | ${step.status}${note} | ${step.durationMs === null ? '' : formatDuration(step.durationMs)} |`)
     }
     if (report.shards) {
         lines.push(
@@ -723,15 +720,25 @@ function readClock() {
 }
 
 // Synchronous commands block timers. Sample both clocks around each complete attempt.
-export function runStep(step, { run = runCommand, clock = readClock, pauseMs = DEFAULT_PAUSE_SECONDS * 1000 } = {}) {
+export function runStep(step, { run = runCommand, clock = readClock, pauseMs = DEFAULT_PAUSE_SECONDS * 1000, headChanged } = {}) {
     let interrupted
     for (;;) {
         console.log(`\n==> ${step.name}`)
         const start = clock()
         const result = runAttempt(step, run)
         const end = clock()
-        const durationMs = Math.round(end.mono - start.mono)
-        const gapMs = end.wall - start.wall - durationMs
+        const elapsed = end.mono - start.mono
+        const durationMs = Math.round(elapsed)
+        const gapMs = Math.floor(end.wall - start.wall - elapsed)
+        if (headChanged?.()) {
+            return {
+                name: step.name,
+                status: 'fail',
+                durationMs: durationMs + (interrupted?.durationMs ?? 0),
+                interrupted,
+                error: 'HEAD changed during verification'
+            }
+        }
         if (result.error) console.error(result.error.message)
         if (result.signal) console.error(`${step.name} exited on ${result.signal}`)
         const status = result.status === 0 ? 'pass' : 'fail'
@@ -745,176 +752,49 @@ export function runStep(step, { run = runCommand, clock = readClock, pauseMs = D
     }
 }
 
-function matchesCheckout(root, head, requireClean = true) {
-    if (!/^[a-f0-9]{40}$/.test(head)) return false
-    if (requireClean) {
-        const status = git(root, ['status', '--porcelain', '--untracked-files=normal', '--ignore-submodules=none'])
-        if (status.status !== 0 || status.stdout !== '') return false
-    }
-    return gitHead(root) === head
-}
-
-// Test switches and service targets can change which checks run. Keep only the
-// combined digest in the local report, never individual settings or connection details.
-function verificationProfile() {
-    const inputs = new Set([
-        'CI',
-        'NODE_ENV',
-        'E2E_BASE_URL',
-        'PGHOST',
-        'PGPORT',
-        'PGUSER',
-        'PGPASSWORD',
-        'PG_BINDIR',
-        'MYSQL_PWD',
-        'DATABASE_URL',
-        'KRAKEN_TEST_DATABASE_URL',
-        'CUTTLELY_LEGACY_RUNTIME_DIR',
-        'CUTTLELY_PINNED_NODE_TESTS',
-        'CUTTLELY_NATIVE_EXECUTOR',
-        'CUTTLELY_NATIVE_FILE_DECODER',
-        'CUTTLELY_NATIVE_REPORT_ASSETS',
-        'CUTTLELY_NATIVE_WORKER_IMAGE',
-        'CUTTLELY_SAFEBOOT_FIXTURE_HOST'
-    ])
-    const profile = Object.keys(process.env)
-        .filter((key) => inputs.has(key) || /^CUTTLELY_(VERIFY|REQUIRE|TEST|PICKER)_/.test(key))
-        .sort()
-        .map((key) => [key, process.env[key]])
-    return createHash('sha256').update(JSON.stringify(profile)).digest('hex')
-}
-
-// Include dependency outputs too. Turbo builds those even without an explicit filter.
-function buildDigest(root, steps) {
-    const hash = createHash('sha256')
-    const packages = path.join(root, 'packages')
-    function visit(file) {
-        const stat = fs.lstatSync(file)
-        hash.update(JSON.stringify([path.relative(packages, file), stat.mode, stat.isFile() ? stat.size : 0]))
-        if (stat.isFile()) hash.update(fs.readFileSync(file))
-        else if (stat.isDirectory()) {
-            for (const entry of fs.readdirSync(file).sort()) visit(path.join(file, entry))
-        } else throw new Error('Unsupported build output')
-    }
-    try {
-        if (!checkDistPreflight(steps, new Set(['build']), false, root).ok) return null
-        for (const pkg of fs.readdirSync(packages).sort()) {
-            for (const folder of ['dist', 'build']) {
-                const output = path.join(packages, pkg, folder)
-                if (fs.existsSync(output)) visit(output)
-            }
-        }
-        return hash.digest('hex')
-    } catch {
-        // A missing, unreadable or changing output cannot be reused.
-        return null
-    }
-}
-
-function resumeSteps(dir, report) {
-    if (!report.clean) throw new Error('--resume needs a clean worktree and a known HEAD')
-    let saved
-    try {
-        saved = JSON.parse(fs.readFileSync(path.join(dir, 'verify-report.json'), 'utf8'))
-    } catch {
-        throw new Error('Cannot resume without a readable verification report. Run pnpm verify to start fresh.')
-    }
-    if (saved?.head !== report.head) throw new Error('Cannot resume verification for a different HEAD')
-    if (saved.clean !== true) throw new Error('Cannot resume without a clean verification record')
-    const invalid = new Error('Cannot resume an invalid or incompatible verification report. Run pnpm verify to start fresh.')
-    if (saved.profile !== report.profile)
-        throw new Error('Cannot resume with different verification settings. Run pnpm verify to start fresh.')
-    if (saved.mode !== 'full' || saved.node !== report.node || !Array.isArray(saved.steps) || saved.steps.length !== report.steps.length)
-        throw invalid
-    // A full run fails fast. Only a contiguous prefix can have completed successfully.
-    const passed = []
-    let error = ''
-    for (const [i, step] of saved.steps.entries()) {
-        if (step?.name !== report.steps[i].name) throw invalid
-        if (step.status === 'not-run' && step.durationMs === null) continue
-        if (i !== passed.length || !Number.isSafeInteger(step.durationMs) || step.durationMs < 0) throw invalid
-        if (!Number.isSafeInteger(step.gapMs)) throw invalid
-        if (step.interrupted !== undefined) {
-            const first = step.interrupted
-            if (
-                first?.status !== 'interrupted by box pause' ||
-                !Number.isSafeInteger(first.gapMs) ||
-                first.gapMs <= 0 ||
-                !Number.isSafeInteger(first.durationMs) ||
-                first.durationMs < 0 ||
-                first.durationMs > step.durationMs
-            )
-                throw invalid
-        }
-        if (step.status === 'fail') {
-            error = `${step.name} failed`
-            continue
-        }
-        if (step.status !== 'pass') throw invalid
-        passed.push({ ...step, resumed: true })
-    }
-    if (saved.ok !== (passed.length === saved.steps.length) || saved.error !== error) throw invalid
-    return passed
-}
-
 export function runPlan(parsed, { root = ROOT, run, clock } = {}) {
-    const { steps } = parsed
+    const { steps, skip, fast, quick, lane, pauseMs } = parsed
     const dir = path.join(root, '.verify')
-    const problem = nodeProblem()
+    const head = git(root, 'rev-parse', 'HEAD')
+    const initialCount = head && git(root, 'rev-list', '--walk-reflogs', '--count', 'HEAD')
+    const headChanged = () => git(root, 'rev-parse', 'HEAD') !== head
     const report = {
-        head: gitHead(root),
+        head,
         node: process.version,
-        ...(parsed.lane && { lane: parsed.lane, runId: process.env.GITHUB_RUN_ID }),
-        mode: parsed.lane ? 'shard' : parsed.quick ? 'quick' : parsed.skip.size ? 'partial' : parsed.fast ? 'fast' : 'full',
+        ...(lane && { lane, runId: process.env.GITHUB_RUN_ID }),
+        mode: lane ? 'shard' : quick ? 'quick' : skip.size ? 'partial' : fast ? 'fast' : 'full',
         ok: false,
-        error: problem,
-        steps: steps.map(({ name }) => ({ name, status: 'not-run', durationMs: null }))
+        error: nodeProblem(),
+        steps: []
     }
-    const full = report.mode === 'full'
-    if (full) {
-        report.clean = matchesCheckout(root, report.head)
-        report.profile = verificationProfile()
+    const needsCompiled = lane && lane !== 'compile'
+    if (!report.error) {
+        const distCheck = checkDistPreflight(STEPS, skip, fast || needsCompiled, root)
+        if (!distCheck.ok) report.error = distCheck.message
     }
-    const prior = parsed.resume ? resumeSteps(dir, report) : []
-    const needsCompiled = parsed.lane && parsed.lane !== 'compile'
-    const build = prior.findIndex((step) => step.name === 'build')
-    if (build >= 0 && (!prior[build].digest || prior[build].digest !== buildDigest(root, steps))) {
-        console.log('Build output is missing or changed. Resuming at build.')
-        prior.length = build
-    }
-    const distCheck = checkDistPreflight(STEPS, parsed.skip, parsed.fast || needsCompiled, root)
-    if (problem || !distCheck.ok) {
-        report.error = problem || distCheck.message
+    if (report.error) {
         writeReport(report, dir)
         return report
     }
 
-    // Checking saved build output can take time, even when no steps remain.
-    if (prior.length && !matchesCheckout(root, report.head)) throw new Error('HEAD or worktree changed while checking saved verification')
-
-    report.steps.splice(0, prior.length, ...prior)
-    for (const step of prior) console.log(`==> ${step.name} pass (resumed)`)
-    // Replace any older result before starting work, even when the first step is interrupted.
-    if (full && prior.length < steps.length) writeReport(report, dir)
-    for (let i = prior.length; i < steps.length; i++) {
-        const step = steps[i]
-        if (parsed.skip.has(step.name) || (parsed.fast && !step.fast)) {
-            console.log(`\n==> ${step.name} skip (${parsed.skip.has(step.name) ? '--skip' : '--fast'})`)
-            report.steps[i].status = 'skip'
+    for (const step of steps) {
+        if (skip.has(step.name) || (fast && !step.fast)) {
+            console.log(`\n==> ${step.name} skip (${skip.has(step.name) ? '--skip' : '--fast'})`)
+            report.steps.push({ name: step.name, status: 'skip', durationMs: null })
             continue
         }
-        const outcome = runStep(step, { run, clock, pauseMs: parsed.pauseMs })
-        if (full && step.name === 'build' && outcome.status === 'pass') outcome.digest = buildDigest(root, steps)
+        const outcome = runStep(step, { run, clock, pauseMs, headChanged })
         if (step.files) outcome.files = step.files
-        report.steps[i] = outcome
-        if (full && report.head && !matchesCheckout(root, report.head, report.clean)) {
-            report.clean = false
-            report.error = 'HEAD or worktree changed during verification'
+        report.steps.push(outcome)
+        if (outcome.status === 'fail') {
+            report.error = outcome.error || `${step.name} failed`
+            for (const later of steps.slice(report.steps.length)) {
+                report.steps.push({ name: later.name, status: 'not-run', durationMs: null })
+            }
+            break
         }
-        if (outcome.status === 'fail') report.error = `${step.name} failed`
-        if (report.error) break
-        if (full && i + 1 < steps.length) writeReport(report, dir)
     }
+    if (!report.error && (changedInReflog(root, head, initialCount) || headChanged())) report.error = 'HEAD changed during verification'
     report.ok = !report.error
     writeReport(report, dir)
     return report

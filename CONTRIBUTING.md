@@ -241,13 +241,9 @@ To reproduce the complete check locally, run `node scripts/ci-gate.mjs preflight
 3. Check `git rev-parse HEAD` against the PR head and `.verify/verify-report.json` (or `.verify/quick-report.json` for website and documentation changes). The Node CI summary lists timings. Its seven-day artifact identifies the checked commit and attempt. Inspect the first failing job. Reproduce locally and compare against the base before classifying a failure as environmental. A retry needs a reason.
 4. Refresh a stale base and reverify after any commit change. When approved to merge, use `gh pr merge NUMBER --squash --match-head-commit SHA`. Plan releases separately with the [release guide](./docs/releases.md).
 
-Run `pnpm verify --resume` to continue a local full run after an interruption or failure. The runner saves progress in `.verify/verify-report.json` after each step. It reuses consecutive passes from the start of the plan and runs the remaining steps. If compiled output has changed or is missing, it runs the build and everything that follows it again. The summary labels reused passes as `resumed`.
+Verification measures elapsed time with a monotonic clock. If a step fails and wall time advanced at least 60 seconds more than elapsed time during that attempt, the runner labels it `interrupted by box pause` and retries the step once. A signal alone does not trigger a retry. A second failure stops the run. Set `CUTTLELY_VERIFY_PAUSE_SECONDS` to a positive whole number of seconds to change the minimum gap. Test timeouts stay the same.
 
-Plain `pnpm verify` starts a fresh run even with a dirty worktree, but you cannot resume a run that started dirty. Full verification stops if HEAD changes or a clean worktree becomes dirty.
-
-To resume, use a clean worktree with the same commit, Node version and verification settings. Keep all `CUTTLELY_VERIFY_*` values unchanged, including the Jest worker count and pause threshold. Changing the canvas test mode or target, database connection settings or test requirements such as `CUTTLELY_TEST_PG_REQUIRED=1` also requires a fresh run. Missing, damaged or incompatible reports cannot be resumed. You cannot combine `--resume` with `--fast`, `--quick`, `--skip` or `--shard`.
-
-Verification measures elapsed time with a monotonic clock. If a step fails and wall time advanced at least 60 seconds more than elapsed time during that attempt, the runner labels it `interrupted by box pause` and retries the step once. A second failure stops the run. Set `CUTTLELY_VERIFY_PAUSE_SECONDS` to a positive whole number of seconds to change the minimum gap. Test timeouts stay the same.
+Every verification mode records the starting commit. If HEAD changes during the run, verification fails. Run the checks again on the intended commit.
 
 The run ends with a timing table of the steps that ran, slowest first, and `.verify/verify-summary.md` or `.verify/quick-summary.md` keeps each step's time.
 
