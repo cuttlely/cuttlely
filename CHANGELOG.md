@@ -4,6 +4,10 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Changed
+
+-   Updated the [PostgreSQL storage guide](./docs/how-to/postgres-side-stores.md#resume-an-interrupted-first-startup) to explain that the pending marker can disappear after a restart while an upgrade is paused. The guide directs operators to confirm that PostgreSQL storage is active in Server Settings before starting workers (#927).
+
 ### Fixed
 
 -   When a service manager stops both the supervisor and the server after a direct PostgreSQL start, Cuttlely now lets open requests finish and exits normally. A second stop through the supervisor still ends the server immediately (#909).
@@ -11,8 +15,6 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 -   Outside BullMQ queue mode, PostgreSQL startup recovery now checks the recorded process’s advisory lease on its reserved coordinator session. If the lease is gone, startup fails running agent team jobs and releases only their turns, terminates active direct Agentflow executions and fails running direct schedule occurrences. It never replays work or changes schedules. Queued jobs, ownerless rows, document loaders and other storage drivers remain outside this fix (part of #907).
 
 -   If a new PostgreSQL installation stops during its first storage setup, Cuttlely retries on restart or stops for operator review. It no longer opens local SQLite side stores after the interruption (#906).
-
--   The [PostgreSQL storage guide](./docs/how-to/postgres-side-stores.md#resume-an-interrupted-first-startup) explains that the pending marker can disappear while an upgrade is paused and directs operators to confirm completion in Server Settings.
 
 ## [2.7.3] - 2026-12-30
 

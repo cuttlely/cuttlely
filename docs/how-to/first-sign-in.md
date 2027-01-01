@@ -2,7 +2,7 @@
 
 Set up the owner account or join a workspace by invitation. Then find the places you’ll use in the next tutorials and check that you can sign back in.
 
-This tutorial uses the 2.7.3 interface. If you have an invite link, [join by invitation](#join-by-invitation). To set up your own workspace, run `npx cuttlely@2.7.3 start` with Node.js 20 or newer and Docker installed and running. Use a fresh install with local sign-in enabled and access to its startup logs. You can also [build and start Cuttlely from source](./from-source.md) using a checkout with the 2.7.3 interface.
+This tutorial uses the 2.7.3 interface. If you have an invite link, [join by invitation](#join-by-invitation). To set up your own workspace, use a fresh install with local sign-in enabled. With Node.js 20 or newer and Docker running, run `npx cuttlely@2.7.3 start`, then run `npx cuttlely@2.7.3 logs` to find the one-time setup link and code. If you [build and start Cuttlely from source](./from-source.md) using a checkout with the 2.7.3 interface, use its startup logs.
 
 If your workspace runs 2.7.2, follow the [2.7.2 sign-in guide](https://github.com/cuttlely/cuttlely/blob/v2.7.2/docs/how-to/sign-in.md) and [2.7.2 workspace guides](https://github.com/cuttlely/cuttlely/blob/v2.7.2/docs/how-to/README.md).
 
@@ -16,9 +16,9 @@ If your workspace runs 2.7.2, follow the [2.7.2 sign-in guide](https://github.co
 
 ## Create your account
 
-1. Open setup using either path. The link and code remain valid until you create the owner account or the 60 minutes from issuance are up. Keep both private.
+1. Open setup using the link or code from the logs. The link and code remain valid until you create the owner account or the 60 minutes from issuance are up. Keep both private.
 
-    - Open the one-time setup link from Cuttlely’s startup logs. It submits the code and opens **Create the owner account**.
+    - Open the one-time setup link. It submits the code and opens **Create the owner account**.
     - If you’re on another computer and the logged link uses `localhost`, open the Cuttlely server’s address with `/setup` at the end. On the server itself, you can also open its plain address. Paste the value after `Setup code:` from the startup logs into **Setup code** and select **Continue**. The page shows where to find the code for **Docker Compose**, **npx / CLI**, and **Render**.
 
 2. On **Create the owner account**, enter **Your name**, **Email**, **Password**, and **Password again**. Use at least eight characters with an uppercase letter, a lowercase letter, a digit and a symbol.
