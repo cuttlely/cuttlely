@@ -4,6 +4,10 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Changed
+
+-   Updated the [PostgreSQL storage guide](./docs/how-to/postgres-side-stores.md#resume-an-interrupted-first-startup) to explain that the pending marker can disappear after a restart while an upgrade is paused. The guide directs operators to confirm that PostgreSQL storage is active in Server Settings before starting workers (#927).
+
 ### Fixed
 
 -   When a service manager stops both the supervisor and the server after a direct PostgreSQL start, Cuttlely now lets open requests finish and exits normally. A second stop through the supervisor still ends the server immediately (#909).

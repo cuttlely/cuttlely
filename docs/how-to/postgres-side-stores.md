@@ -41,11 +41,11 @@ An existing separate server-settings database still needs its original `CUTTLELY
 
 ### Resume an interrupted first startup
 
-With application database storage enabled, Cuttlely creates an empty table named `public.cuttlely_storage_pending` in a new PostgreSQL database before running migrations. If startup stops before the coordinator writes its first storage record, this marker tells the next web instance to resume setup. Leave the marker in place. Cuttlely removes it when setup completes.
+With application database storage enabled, Cuttlely creates an empty table named `public.cuttlely_storage_pending` in a new PostgreSQL database before running migrations. If startup stops before the coordinator writes its first storage record, this marker tells the next web instance to resume setup. Leave the marker in place. Cuttlely removes it when setup completes. A web instance that restarts an interrupted upgrade in the copying or retiring phase also removes the marker while storage work stays paused.
 
 1. Keep workers stopped. Restore `CUTTLELY_APP_DATABASE_STORES=1` on the web and worker hosts and verify the original database and installation key.
 2. If startup reports local data, back up the files and check the mounted directory. For a new installation, reconnect the intended empty data volume. If the files belong to an existing installation, preserve them and follow [the existing installation procedure](#update-an-existing-installation) on the original database and volume.
-3. Restart one web instance. Verify PostgreSQL storage in **Server Settings → Database → Application database storage** before starting workers.
+3. Restart one web instance. In **Server Settings → Database → Application database storage**, follow any remaining upgrade steps and confirm that PostgreSQL storage is active before starting workers.
 
 ## Update an existing installation
 

@@ -584,4 +584,4 @@ The homepage lifecycle trail and Platform menu present Studio, Chromata, Anchor 
 
 ## D140. Freeze release scope and narrow designs after two failed reviews
 
-Freeze the scope before cutting a release. If a design fails two review rounds, narrow it before the next review. The broader PostgreSQL coordinator recovery PR [#904](https://github.com/cuttlely/cuttlely/pull/904) closed after eight failed review rounds and was replaced by the narrower [#908](https://github.com/cuttlely/cuttlely/pull/908), which shipped in 2.7.3.
+Freeze the scope before cutting a release. If a design fails two review rounds, narrow it before the next review. The broader PostgreSQL coordinator recovery PR [#904](https://github.com/cuttlely/cuttlely/pull/904) closed. The narrower [#908](https://github.com/cuttlely/cuttlely/pull/908) shipped in 2.7.3.
