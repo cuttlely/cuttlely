@@ -36,9 +36,15 @@ function directPostgres() {
 async function supervise(command, args, { recovering = false, direct = false } = {}) {
     const stop = new AbortController()
     let child
+    let stopViaIpc = false
     const forward = (signal) => {
         stop.abort()
-        child?.kill(signal)
+        const target = child
+        if (stopViaIpc && target?.connected && (signal === 'SIGTERM' || signal === 'SIGINT')) {
+            target.send(signal, (error) => {
+                if (error) target.kill(signal)
+            })
+        } else target?.kill(signal)
     }
     const signals = ['SIGTERM', 'SIGINT']
     if (direct && process.platform !== 'win32') signals.push('SIGHUP', 'SIGQUIT')
@@ -54,6 +60,13 @@ async function supervise(command, args, { recovering = false, direct = false } =
     function run(executable, argv, options) {
         return new Promise((resolve, reject) => {
             child = spawn(executable, argv, options)
+            // Keep OS signals during startup and for probes and commands without a drain handler.
+            stopViaIpc = false
+            if (direct && child.connected) {
+                child.once('message', (message) => {
+                    stopViaIpc = message === 'ready-for-stop'
+                })
+            }
             let output = ''
             child.stdout?.on('data', (chunk) => (output += chunk))
             child.once('error', reject)

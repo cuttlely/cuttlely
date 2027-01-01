@@ -19,6 +19,18 @@ import {
 const KEY = 'CUTTLELY_VERIFY_JEST_WORKERS'
 const previous = process.env[KEY]
 
+it('fails verification when no PostgreSQL tree stop tests match', { skip: process.platform === 'win32' }, () => {
+    const step = STEPS.find((step) => step.name === 'verify-test')
+    const file = path.resolve('scripts/start-restart-loop.test.mjs')
+    assert.ok(step.args.includes(file))
+    const env = { ...process.env, ...step.env }
+    delete env.NODE_TEST_CONTEXT
+    const result = spawnSync(step.command, ['--test', '--test-reporter=tap', '--test-name-pattern=(?!)', file], { env, encoding: 'utf8' })
+    assert.ifError(result.error)
+    assert.equal(result.status, 1, result.stdout + result.stderr)
+    assert.match(result.stdout, /Missing PostgreSQL tree stop tests/)
+})
+
 describe('release version-consistency gate', () => {
     it('runs alongside versioning in both full and fast verification', () => {
         for (const steps of [STEPS, STEPS.filter((step) => step.fast)]) {
