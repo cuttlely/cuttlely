@@ -401,7 +401,7 @@ for (const dialect of ['sqlite', 'postgres']) {
                 const command=once(process,'message'); process.send('ready')
                 const [{job,action}]=await command
                 if(action==='drain')stopQueueJobs(!connection);else markCancel(job)
-                process.send(Date.now())
+                process.send(Number(process.hrtime.bigint() / 1000000n))
                 closeQueueDb();configureHarnessPostgres(undefined);process.disconnect()
             `
                     ],
@@ -439,7 +439,7 @@ for (const dialect of ['sqlite', 'postgres']) {
                                 options.signal.addEventListener(
                                     'abort',
                                     async () => {
-                                        const at = Date.now()
+                                        const at = Number(process.hrtime.bigint() / 1000000n)
                                         aborted.resolve({ at, afterCancellation: await count(jobId, 1) })
                                         reject(Object.assign(new Error('Cancelled.'), { name: 'AbortError' }))
                                     },

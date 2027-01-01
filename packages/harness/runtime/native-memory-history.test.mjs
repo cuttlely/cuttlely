@@ -337,9 +337,9 @@ test('a waiting first PostgreSQL reader or writer observes the preceding schema 
                 waiting = request({ scope, op: 'open', action })
                 const blocked = `SELECT 1 FROM pg_catalog.pg_locks WHERE locktype='advisory' AND NOT granted
                                  AND objsubid=1 AND objid=pg_catalog.hashtext($1)::oid AND database=(SELECT oid FROM pg_catalog.pg_database WHERE datname=current_database())`
-                const deadline = Date.now() + 3000
+                const deadline = performance.now() + 3000
                 while (!(await pg.query(blocked, [schema])).length) {
-                    assert.ok(Date.now() < deadline, 'the second store must wait on the first writer')
+                    assert.ok(performance.now() < deadline, 'the second store must wait on the first writer')
                     await delay(5)
                 }
                 await tx.query(`CREATE SCHEMA ${schema}; SET LOCAL search_path TO ${schema}, pg_catalog; ${postgresHarnessDdl(scope)}`)

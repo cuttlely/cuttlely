@@ -15720,7 +15720,7 @@ await expectCase('two processes ticking the same due schedule start it once', as
         import fs from 'node:fs'
         const schedules = await import(${JSON.stringify(new URL('./schedule.mjs', import.meta.url).href)})
         const go = Number(process.argv[1])
-        while (Date.now() < go) await new Promise((resolve) => setTimeout(resolve, 2))
+        while (Number(process.hrtime.bigint() / 1000000n) < go) await new Promise((resolve) => setTimeout(resolve, 2))
         const outcomes = await schedules.tickSchedules({
             now: () => new Date('2026-10-19T05:05:30Z'),
             ownerMayRun: async () => true,
@@ -15731,7 +15731,7 @@ await expectCase('two processes ticking the same due schedule start it once', as
         })
         process.stdout.write(JSON.stringify(outcomes))
     `
-    const go = String(Date.now() + 400)
+    const go = String(Number(process.hrtime.bigint() / 1000000n) + 400)
     const runChild = () =>
         new Promise((resolve) => {
             const child = spawn(process.execPath, ['--input-type=module', '-e', script, go], { env: process.env })
@@ -19698,16 +19698,23 @@ function startContractServer() {
         const authorization = req.headers.authorization || ''
         if (req.method === 'POST' && url.pathname === '/v1/chat/completions') {
             const json = JSON.parse(raw || '{}')
-            seen.push({ kind: 'chat', body: json, authorization, at: Date.now() })
+            seen.push({ kind: 'chat', body: json, authorization, at: performance.now() })
             return writeJson(res, 200, { choices: [{ message: chatReply(json) }] })
         }
         if (req.method === 'POST' && /\/v1\/runs$/.test(url.pathname)) {
             const json = JSON.parse(raw || '{}')
             const profile = url.pathname.split('/')[2]
             const runId = `run-${runs.size + 1}`
-            seen.push({ kind: 'run', profile, body: json, authorization, scope: req.headers['x-hermes-session-key'], at: Date.now() })
+            seen.push({
+                kind: 'run',
+                profile,
+                body: json,
+                authorization,
+                scope: req.headers['x-hermes-session-key'],
+                at: performance.now()
+            })
             const run = {
-                ready: Date.now() + 150,
+                ready: performance.now() + 150,
                 status:
                     contractFailRun?.profile && profile.includes(contractFailRun.profile)
                         ? { status: 'failed', error: contractFailRun.error }
@@ -19723,7 +19730,7 @@ function startContractServer() {
         const stop = url.pathname.match(/\/v1\/runs\/([^/]+)\/stop$/)
         if (req.method === 'POST' && stop) {
             const run = runs.get(decodeURIComponent(stop[1]))
-            seen.push({ kind: 'stop', runId: decodeURIComponent(stop[1]), at: Date.now() })
+            seen.push({ kind: 'stop', runId: decodeURIComponent(stop[1]), at: performance.now() })
             run?.close?.()
             if (run) run.status = { status: 'cancelled', output: '' }
             return writeJson(res, 200, { run_id: stop[1], status: 'stopping' })
@@ -19732,7 +19739,7 @@ function startContractServer() {
         const events = url.pathname.match(/\/v1\/runs\/([^/]+)\/events$/)
         if (req.method === 'GET' && events && options.events) {
             const run = runs.get(decodeURIComponent(events[1]))
-            seen.push({ kind: 'events', at: Date.now() })
+            seen.push({ kind: 'events', at: performance.now() })
             res.writeHead(200, { 'content-type': 'text/event-stream' })
             res.write(': open\n\n')
             if (run) {
@@ -19758,15 +19765,15 @@ function startContractServer() {
                     res.write(`data: ${JSON.stringify(frame)}\n\n`)
                 }
             }
-            setTimeout(() => res.end(': stream closed\n\n'), Math.max(0, (run?.ready ?? 0) - Date.now()))
+            setTimeout(() => res.end(': stream closed\n\n'), Math.max(0, (run?.ready ?? 0) - performance.now()))
             return
         }
         const match = url.pathname.match(/\/v1\/runs\/([^/]+)$/)
         if (req.method === 'GET' && match) {
-            seen.push({ kind: 'status', at: Date.now() })
+            seen.push({ kind: 'status', at: performance.now() })
             const run = runs.get(decodeURIComponent(match[1]))
             if (!run) return writeJson(res, 200, { status: 'failed', error: 'unknown run' })
-            return writeJson(res, 200, Date.now() < run.ready ? { status: 'running' } : run.status)
+            return writeJson(res, 200, performance.now() < run.ready ? { status: 'running' } : run.status)
         }
         return writeJson(res, 404, { message: 'not found' })
     })

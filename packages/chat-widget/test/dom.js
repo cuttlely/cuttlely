@@ -74,8 +74,8 @@ export function fakeServer(routes) {
 export const tick = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms))
 
 export async function until(check, timeout = 2000) {
-    const start = Date.now()
-    while (Date.now() - start < timeout) {
+    const start = performance.now()
+    while (performance.now() - start < timeout) {
         if (check()) return
         await tick(5)
     }

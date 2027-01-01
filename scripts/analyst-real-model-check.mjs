@@ -273,7 +273,7 @@ const out = {
 let passed = 0
 const list = { bakery: BAKERY, 'two-analyst': TWO, rules: RULES }[mode]
 for (const [question, expected, check] of list) {
-    const started = Date.now()
+    const started = performance.now()
     try {
         const steps = mode === 'two-analyst' ? await route(question) : [{ specialist: bakery, task: question }]
         const results = []
@@ -283,9 +283,9 @@ for (const [question, expected, check] of list) {
         const answerOk = typeof check === 'function' ? check(results) : results.some((r) => check.test(r.answer))
         const ok = routedOk && answerOk
         if (ok) passed++
-        out.questions.push({ question, ok, routedTo, seconds: (Date.now() - started) / 1000, results })
+        out.questions.push({ question, ok, routedTo, seconds: (performance.now() - started) / 1000, results })
     } catch (error) {
-        out.questions.push({ question, ok: false, error: error.message, seconds: (Date.now() - started) / 1000 })
+        out.questions.push({ question, ok: false, error: error.message, seconds: (performance.now() - started) / 1000 })
     }
 }
 out.score = `${passed}/${list.length}`

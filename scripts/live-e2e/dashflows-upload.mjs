@@ -17,7 +17,7 @@ const context = await browser.newContext({ viewport: size, ...(output ? { record
 const page = await context.newPage()
 page.setDefaultTimeout(12000)
 const timeline = []
-const start = Date.now()
+const start = performance.now()
 const errors = []
 page.on('pageerror', (e) => errors.push(e.message))
 const wait = async (ms) => {
@@ -25,7 +25,7 @@ const wait = async (ms) => {
 }
 async function beat(id, text, hold = 1900) {
     if (!output) return
-    timeline.push({ id, text, time: (Date.now() - start) / 1000 })
+    timeline.push({ id, text, time: (performance.now() - start) / 1000 })
     await wait(700)
     await page.screenshot({ path: output + '/' + id + '.png' })
     await wait(hold - 700)
@@ -266,7 +266,8 @@ try {
     if (process.env.GRASP_DEBUG) await page.screenshot({ path: process.env.GRASP_DEBUG })
     throw error
 } finally {
-    if (output) await writeFile(output + '/timeline.json', JSON.stringify([...timeline, { id: 'end', time: (Date.now() - start) / 1000 }]))
+    if (output)
+        await writeFile(output + '/timeline.json', JSON.stringify([...timeline, { id: 'end', time: (performance.now() - start) / 1000 }]))
     if (errors.length) console.error(errors)
     await browser.close()
     await store.close()

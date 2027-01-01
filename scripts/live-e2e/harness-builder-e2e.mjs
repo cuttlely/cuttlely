@@ -54,9 +54,9 @@ const ONLY = process.env.HARNESS_BUILDER_ONLY ? Number(process.env.HARNESS_BUILD
 for (const [index, prompt] of (UI === 'only' ? [] : TEAMS).entries()) {
     if (ONLY && index + 1 !== ONLY) continue
     const n = index + 1
-    const started = Date.now()
+    const started = performance.now()
     const result = await api('POST', '/builder/harness/build', { question: prompt, selectedChatModel: model })
-    const seconds = Math.round((Date.now() - started) / 1000)
+    const seconds = Math.round((performance.now() - started) / 1000)
     if (!result?.ok) {
         log(`#${n} FAILED the check after ${seconds}s:`, redact(JSON.stringify(result?.problems)))
         results.push({ n, prompt, ok: false, problems: result?.problems })

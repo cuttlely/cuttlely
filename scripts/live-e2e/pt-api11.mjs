@@ -33,7 +33,7 @@ async function call(method, path, { body, auth, form, base = BASE, wrongKey } = 
         headers['content-type'] = 'application/json'
         payload = JSON.stringify(body)
     }
-    const t = Date.now()
+    const t = performance.now()
     const res = await fetch(base + path, { method, headers, body: payload })
     const text = await res.text()
     let json
@@ -42,7 +42,7 @@ async function call(method, path, { body, auth, form, base = BASE, wrongKey } = 
     } catch {}
     return {
         status: res.status,
-        ms: Date.now() - t,
+        ms: performance.now() - t,
         ctype: res.headers.get('content-type'),
         cdisp: res.headers.get('content-disposition'),
         text,
@@ -205,15 +205,16 @@ S.c_leakedChatIdUsable = leakedChatId === chatId
     const { stream } = await import('./pt-api-lib.mjs')
     const question = 'Write a numbered list of 40 short facts about lighthouses, one per line.'
     const control = await stream(flowId, { question, chatId: `${chatId}-ctl` }, { base: BASE, key })
-    const t0 = Date.now()
+    const requestTime = new Date().toISOString()
+    const t0 = performance.now()
     const victim = stream(flowId, { question, chatId }, { base: BASE, key })
     let ab = null
     for (let i = 0; i < 40 && !ab; i += 1) {
         await sleep(250)
-        if (Date.now() - t0 > 1200) ab = await call('PUT', `/api/v1/chatmessage/abort/${flowId}/${leakedChatId}`)
+        if (performance.now() - t0 > 1200) ab = await call('PUT', `/api/v1/chatmessage/abort/${flowId}/${leakedChatId}`)
     }
     const v = await victim
-    const net = netSince(new Date(t0).toISOString())
+    const net = netSince(requestTime)
     S.c3_abort_live_noKey = {
         abortStatus: ab?.status,
         abortBody: short(ab?.text, 120),

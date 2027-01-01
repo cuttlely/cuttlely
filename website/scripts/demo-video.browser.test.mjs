@@ -90,8 +90,8 @@ test('a real browser fetches no video until the visitor clicks play', { skip: ch
     }
     const waitUntilReady = async (browser) => {
         // Wait for the page to initialize. A successful test never requests a video.
-        const deadline = Date.now() + 15000
-        while (!ready && browser.exitCode === null && Date.now() < deadline) {
+        const deadline = performance.now() + 15000
+        while (!ready && browser.exitCode === null && performance.now() < deadline) {
             await new Promise((resolve) => setTimeout(resolve, 50))
         }
     }
@@ -198,8 +198,8 @@ ${[0, 1, 2, 3, 4, 5].map(loopMarkup).join('')}
         { stdio: 'ignore' }
     )
     try {
-        const deadline = Date.now() + 8000
-        while (Date.now() < deadline && !(requested.has('2') && requested.has('3'))) {
+        const deadline = performance.now() + 8000
+        while (performance.now() < deadline && !(requested.has('2') && requested.has('3'))) {
             await new Promise((resolve) => setTimeout(resolve, 50))
         }
         await new Promise((resolve) => setTimeout(resolve, 1000))
@@ -292,8 +292,8 @@ ${[0, 1, 2, 3, 4, 5].map(loopMarkup).join('')}
         { stdio: 'ignore' }
     )
     try {
-        const started = Date.now()
-        while (Date.now() - started < 8000 && !(requested.has('0') && requested.has('1'))) {
+        const started = performance.now()
+        while (performance.now() - started < 8000 && !(requested.has('0') && requested.has('1'))) {
             await new Promise((resolve) => setTimeout(resolve, 50))
         }
         assert.ok(requested.has('0') && requested.has('1'), `first loops did not start (${[...requested].join(' ')})`)
@@ -322,8 +322,8 @@ ${[0, 1, 2, 3, 4, 5].map(loopMarkup).join('')}
         })
         // The aborted sockets are the freeze. resume is delivered while the page is visible.
         await send('Runtime.evaluate', { expression: "document.dispatchEvent(new Event('resume'))" })
-        const deadline = Date.now() + 8000
-        while (Date.now() < deadline && !(requested.has('2') && requested.has('3'))) {
+        const deadline = performance.now() + 8000
+        while (performance.now() < deadline && !(requested.has('2') && requested.has('3'))) {
             await new Promise((resolve) => setTimeout(resolve, 50))
         }
         await new Promise((resolve) => setTimeout(resolve, 400))
@@ -476,8 +476,8 @@ initDemoVideo()
     })))()`
     try {
         const list = await (async () => {
-            const deadline = Date.now() + 8000
-            while (Date.now() < deadline) {
+            const deadline = performance.now() + 8000
+            while (performance.now() < deadline) {
                 try {
                     const targets = await fetch(`http://127.0.0.1:${debugPort}/json/list`).then((response) => response.json())
                     const pageTarget = targets.find((target) => target.type === 'page' && String(target.url).includes(String(port)))
@@ -515,9 +515,9 @@ initDemoVideo()
             return result.result.value
         }
         const waitFor = async (label, predicate, ms = 8000) => {
-            const deadline = Date.now() + ms
+            const deadline = performance.now() + ms
             let last = null
-            while (Date.now() < deadline) {
+            while (performance.now() < deadline) {
                 last = await read()
                 if (last && predicate(last)) return last
                 await new Promise((resolve) => setTimeout(resolve, 50))
@@ -677,8 +677,8 @@ initDemoVideo()
     })()`
     try {
         const list = await (async () => {
-            const deadline = Date.now() + 8000
-            while (Date.now() < deadline) {
+            const deadline = performance.now() + 8000
+            while (performance.now() < deadline) {
                 try {
                     const targets = await fetch(`http://127.0.0.1:${debugPort}/json/list`).then((response) => response.json())
                     const pageTarget = targets.find((target) => target.type === 'page' && String(target.url).includes(String(port)))
@@ -716,9 +716,9 @@ initDemoVideo()
             return result.result.value
         }
         const waitFor = async (label, predicate, ms = 8000) => {
-            const deadline = Date.now() + ms
+            const deadline = performance.now() + ms
             let last = null
-            while (Date.now() < deadline) {
+            while (performance.now() < deadline) {
                 last = await read()
                 if (last && predicate(last)) return last
                 await new Promise((resolve) => setTimeout(resolve, 50))
@@ -755,9 +755,9 @@ const posterPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAD
 
 function connectChrome(port, debugPort) {
     return (async () => {
-        const deadline = Date.now() + 8000
+        const deadline = performance.now() + 8000
         let page = null
-        while (Date.now() < deadline) {
+        while (performance.now() < deadline) {
             try {
                 const targets = await fetch(`http://127.0.0.1:${debugPort}/json/list`).then((response) => response.json())
                 page = targets.find((target) => target.type === 'page' && String(target.url).includes(String(port)))
@@ -798,9 +798,9 @@ function connectChrome(port, debugPort) {
         }
         // Chrome advertises a target before its initial about:blank document has
         // been replaced. Wait for the real page before sending any test actions.
-        const loaded = Date.now() + 15000
+        const loaded = performance.now() + 15000
         let ready = false
-        while (Date.now() < loaded) {
+        while (performance.now() < loaded) {
             try {
                 ready = await evalValue(`location.origin === 'http://127.0.0.1:${port}' && document.readyState !== 'loading'`)
                 if (ready) break
@@ -895,9 +895,9 @@ window.__start = () => {
         )
         try {
             const { send, evalValue, close } = await connectChrome(port, debugPort)
-            const readyDeadline = Date.now() + 8000
+            const readyDeadline = performance.now() + 8000
             let ready = false
-            while (Date.now() < readyDeadline) {
+            while (performance.now() < readyDeadline) {
                 ready = await evalValue(`typeof window.__start === 'function'`)
                 if (ready) break
                 await new Promise((resolve) => setTimeout(resolve, 50))
@@ -1086,9 +1086,9 @@ document.body.dataset.playersReady = 'yes'
         try {
             const { send, evalValue, close } = await connectChrome(port, debugPort)
             const waitFor = async (label, predicate, ms = 8000) => {
-                const deadline = Date.now() + ms
+                const deadline = performance.now() + ms
                 let last = null
-                while (Date.now() < deadline) {
+                while (performance.now() < deadline) {
                     last = await evalValue(readExpr)
                     if (last && predicate(last)) return last
                     await new Promise((resolve) => setTimeout(resolve, 50))
@@ -1199,9 +1199,9 @@ document.body.dataset.playersReady = 'yes'
             const button = document.querySelector('[aria-label="Play the testing video with sound"]')
             return { t: video.currentTime, muted: video.muted, loop: video.loop, controls: video.controls, volume: video.volume, paused: video.paused, buttonHidden: button.hidden }
         })()`
-            const testingDeadline = Date.now() + 4000
+            const testingDeadline = performance.now() + 4000
             let testing = null
-            while (Date.now() < testingDeadline) {
+            while (performance.now() < testingDeadline) {
                 testing = await evalValue(testingRead)
                 if (testing && testing.muted === false && testing.loop === false && testing.t < 0.45 && testing.buttonHidden === true) break
                 await new Promise((resolve) => setTimeout(resolve, 50))
@@ -1342,9 +1342,9 @@ test('the tile play button stays clear of the watch chip at each column width', 
     try {
         const { send, evalValue, close } = await connectChrome(port, debugPort)
         // Chrome can answer before the page has parsed. Wait for the tiles before the first read.
-        const parsedBy = Date.now() + 8000
+        const parsedBy = performance.now() + 8000
         let parsed = false
-        while (!parsed && Date.now() < parsedBy) {
+        while (!parsed && performance.now() < parsedBy) {
             parsed = await evalValue(
                 `(() => !!document.documentElement && document.readyState !== 'loading' && document.querySelectorAll('.cl-tile').length === 3)()`
             )
@@ -1509,9 +1509,9 @@ window.__start = () => { document.body.dataset.autoplay = initDemoVideo() ? '1' 
     })()`
         try {
             await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
-            const readyDeadline = Date.now() + 8000
+            const readyDeadline = performance.now() + 8000
             let ready = false
-            while (Date.now() < readyDeadline) {
+            while (performance.now() < readyDeadline) {
                 ready = await evalValue(`typeof window.__start === 'function'`)
                 if (ready) break
                 await new Promise((resolve) => setTimeout(resolve, 50))
@@ -1523,9 +1523,9 @@ window.__start = () => { document.body.dataset.autoplay = initDemoVideo() ? '1' 
             assert.equal(started.poster, '/poster.webp')
             await evalValue(`document.querySelector('[data-play-with-sound]').click()`)
             const playing = await (async () => {
-                const deadline = Date.now() + 8000
+                const deadline = performance.now() + 8000
                 let last = null
-                while (Date.now() < deadline) {
+                while (performance.now() < deadline) {
                     last = await evalValue(read)
                     if (last.muted === false && last.paused === false && last.t > 0.15) return last
                     await new Promise((resolve) => setTimeout(resolve, 50))
@@ -1540,9 +1540,9 @@ window.__start = () => { document.body.dataset.autoplay = initDemoVideo() ? '1' 
             if (pending && pending.catch) pending.catch(() => {})
         })()`)
             const ended = await (async () => {
-                const deadline = Date.now() + 8000
+                const deadline = performance.now() + 8000
                 let last = null
-                while (Date.now() < deadline) {
+                while (performance.now() < deadline) {
                     last = await evalValue(read)
                     if (
                         last.hidden === false &&
@@ -1563,9 +1563,9 @@ window.__start = () => { document.body.dataset.autoplay = initDemoVideo() ? '1' 
             assert.equal(clips, beforeReplay, 'loading the poster fetched the video again')
             await evalValue(`document.querySelector('[data-play-with-sound]').click()`)
             const again = await (async () => {
-                const deadline = Date.now() + 8000
+                const deadline = performance.now() + 8000
                 let last = null
-                while (Date.now() < deadline) {
+                while (performance.now() < deadline) {
                     last = await evalValue(read)
                     if (last.muted === false && last.paused === false && last.t > 0.05 && last.t < 0.5 && last.sources >= 1) return last
                     await new Promise((resolve) => setTimeout(resolve, 50))
@@ -1644,9 +1644,9 @@ window.__start = () => {
     try {
         await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 1, mobile: false })
         await evalValue(`new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))`)
-        const readyDeadline = Date.now() + 8000
+        const readyDeadline = performance.now() + 8000
         let ready = false
-        while (Date.now() < readyDeadline) {
+        while (performance.now() < readyDeadline) {
             ready = await evalValue(`typeof window.__start === 'function'`)
             if (ready) break
             await new Promise((resolve) => setTimeout(resolve, 50))
@@ -1659,9 +1659,9 @@ window.__start = () => {
         assert.equal(started.autoplay, '0')
         await evalValue(`document.querySelector('[data-demo-video]').nextElementSibling.click()`)
         const heroPlaying = await (async () => {
-            const deadline = Date.now() + 8000
+            const deadline = performance.now() + 8000
             let last = null
-            while (Date.now() < deadline) {
+            while (performance.now() < deadline) {
                 last = await evalValue(read)
                 if (last.hero.paused === false && last.hero.muted === false && last.hero.t > 0.15) return last
                 await new Promise((resolve) => setTimeout(resolve, 50))
@@ -1671,9 +1671,9 @@ window.__start = () => {
         assert.equal(heroPlaying.hero.paused, false)
         await evalValue(`document.querySelector('[data-video-dialog-open]').click()`)
         const dialog = await (async () => {
-            const deadline = Date.now() + 8000
+            const deadline = performance.now() + 8000
             let last = null
-            while (Date.now() < deadline) {
+            while (performance.now() < deadline) {
                 last = await evalValue(read)
                 if (last.open === true && last.full.paused === false && last.full.muted === false && last.hero.paused === true) return last
                 await new Promise((resolve) => setTimeout(resolve, 50))

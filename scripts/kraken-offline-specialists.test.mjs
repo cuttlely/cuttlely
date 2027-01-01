@@ -210,9 +210,9 @@ test(
         async function ownedGet(route, caller = key) {
             return fetch(base + route, { headers: { authorization: 'Bearer ' + caller }, signal: AbortSignal.timeout(5000) })
         }
-        const deadline = Date.now() + 30000
+        const deadline = performance.now() + 30000
         let saved
-        while (Date.now() < deadline) {
+        while (performance.now() < deadline) {
             const response = await ownedGet(submitted.body.resultUrl)
             assert.equal(response.status, 200)
             saved = await response.json()

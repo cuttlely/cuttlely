@@ -135,7 +135,15 @@ export function combineShards(steps, reports, head, node, runId) {
                 assert.equal(step.name, 'verify-test')
                 previous.durationMs += step.durationMs
                 previous.files.push(...step.files)
-            } else results.set(step.name, structuredClone(step))
+            } else {
+                const result = structuredClone(step)
+                if (step.name === 'verify-test') {
+                    delete result.interrupted
+                    result.interruptions = []
+                }
+                results.set(step.name, result)
+            }
+            if (step.name === 'verify-test' && step.interrupted) results.get(step.name).interruptions.push({ ...step.interrupted, lane })
         }
     }
     const expectedFiles = steps

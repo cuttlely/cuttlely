@@ -31,8 +31,8 @@ const terminalCommands = ['wc -c', 'wc -l', 'head -n 2', 'tail -n 2', 'tail -n 2
 async function inspectUpload(messages, multipleFiles) {
     if (process.env.KRAKEN_UPLOAD_HOLD && fs.existsSync(process.env.KRAKEN_UPLOAD_HOLD)) {
         fs.writeFileSync(process.env.KRAKEN_UPLOAD_HOLD + '.ready', '')
-        const end = Date.now() + 15000
-        while (fs.existsSync(process.env.KRAKEN_UPLOAD_HOLD) && Date.now() < end) await delay(25)
+        const end = performance.now() + 15000
+        while (fs.existsSync(process.env.KRAKEN_UPLOAD_HOLD) && performance.now() < end) await delay(25)
     }
     const received = messages.filter((message) => message._getType() === 'tool').map((message) => JSON.parse(message.content))
     for (const value of received) {

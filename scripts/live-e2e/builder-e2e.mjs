@@ -72,9 +72,9 @@ const model = buildingModel(credential)
 if (!ONLY_UI) {
     for (const [index, prompt] of PROMPTS.entries()) {
         const n = index + 1
-        const started = Date.now()
+        const started = performance.now()
         const result = await api('POST', '/builder/workflow/build', { question: prompt, selectedChatModel: model })
-        const seconds = Math.round((Date.now() - started) / 1000)
+        const seconds = Math.round((performance.now() - started) / 1000)
         if (!result?.ok) {
             log(`#${n} FAILED the check after ${seconds}s:`, redact(JSON.stringify(result?.problems)))
             results.push({ n, prompt, ok: false, problems: result?.problems })

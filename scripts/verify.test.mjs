@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { combineShards, lanes, shardPlan } from './verify-plan.mjs'
 import { testGit } from './test-git.mjs'
 import {
     STEPS,
@@ -214,6 +215,33 @@ describe('verification attempts', () => {
         assert.deepEqual(timingTable([{ ...outcome, resumed: true }]), [])
     })
 
+    it('keeps the interruptions from later test shards in the combined report and summary', (t) => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-shards-'))
+        t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+        const head = 'a'.repeat(40)
+        const reports = lanes.map((lane) => ({
+            lane,
+            mode: 'shard',
+            head,
+            node: process.version,
+            runId: '42',
+            ok: true,
+            steps: shardPlan(STEPS, lane).map(({ name, files }) => ({ name, files, status: 'pass', durationMs: 10 }))
+        }))
+        for (const [lane, gapMs] of [
+            ['runtime', 70000],
+            ['scripts', 80000]
+        ]) {
+            const part = reports.find((r) => r.lane === lane).steps.find((s) => s.name === 'verify-test')
+            part.interrupted = { status: 'interrupted by box pause', gapMs, durationMs: 5 }
+        }
+        const report = combineShards(STEPS, reports, head, process.version, '42')
+        writeReport(report, dir)
+        const summary = fs.readFileSync(path.join(dir, 'verify-summary.md'), 'utf8')
+        assert.match(summary, /runtime first attempt interrupted by box pause .*70.0s/)
+        assert.match(summary, /scripts first attempt interrupted by box pause .*80.0s/)
+    })
+
     it('reads a positive threshold in seconds', (t) => {
         const key = 'CUTTLELY_VERIFY_PAUSE_SECONDS'
         const saved = process.env[key]
@@ -412,16 +440,57 @@ describe('full verification progress', () => {
         assert.equal(read().steps[2].status, 'not-run')
     })
 
-    it('starts again at build if its output disappeared', (t) => {
-        const { verify, root, steps, calls } = fixture(t)
+    it('reuses only identical build output and reruns downstream checks after a change', (t) => {
+        const { verify, root, steps, calls, read } = fixture(t)
         steps[1] = { name: 'build', command: 'build', args: ['--filter=fixture'] }
         const pkg = path.join(root, 'packages', 'fixture')
-        fs.mkdirSync(pkg, { recursive: true })
+        const dist = path.join(pkg, 'dist', 'nested')
+        fs.mkdirSync(dist, { recursive: true })
         fs.writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({ name: 'fixture' }))
         fs.appendFileSync(path.join(root, '.git', 'info', 'exclude'), '\npackages/\n')
+        const output = path.join(dist, 'index.js')
+        fs.writeFileSync(output, 'a')
         verify(false)
         verify(true)
+        assert.deepEqual(calls, [])
+        fs.writeFileSync(output, 'b')
+        verify(true, (name) => (name === 'three' ? 1 : 0))
         assert.deepEqual(calls, ['build', 'three'])
+        assert.equal(read().ok, false)
+        verify(true)
+        assert.deepEqual(calls, ['three'])
+        const dependency = path.join(root, 'packages', 'dependency', 'build')
+        fs.mkdirSync(dependency, { recursive: true })
+        fs.writeFileSync(path.join(dependency, 'chunk.js'), 'c')
+        verify(true)
+        assert.deepEqual(calls, ['build', 'three'])
+        fs.rmSync(path.join(pkg, 'dist'), { recursive: true })
+        verify(true)
+        assert.deepEqual(calls, ['build', 'three'])
+    })
+
+    it('refuses passes when test requirements change and never stores connection details', (t) => {
+        const { verify, calls, file } = fixture(t)
+        const flags = ['CUTTLELY_TEST_PG_REQUIRED', 'CUTTLELY_TEST_NATIVE_FILES_REQUIRED', 'CUTTLELY_VERIFY_DISK_LOSS']
+        for (const key of [...flags, 'CUTTLELY_TEST_PG_PASSWORD']) {
+            const previous = process.env[key]
+            t.after(() => {
+                if (previous === undefined) delete process.env[key]
+                else process.env[key] = previous
+            })
+            delete process.env[key]
+        }
+        process.env.CUTTLELY_TEST_PG_PASSWORD = 'synthetic-connection-value'
+        verify(false)
+        assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /synthetic-connection-value/)
+        for (const key of flags) {
+            process.env[key] = '1'
+            assert.throws(() => verify(true), /resume/)
+            assert.deepEqual(calls, [])
+            delete process.env[key]
+        }
+        verify(true)
+        assert.deepEqual(calls, [])
     })
 
     it('refuses missing, malformed, incomplete, skipped, or incompatible evidence', (t) => {
@@ -432,6 +501,7 @@ describe('full verification progress', () => {
         for (const bad of [
             '{',
             { ...good, mode: 'fast' },
+            { ...good, profile: undefined },
             { ...good, node: 'v24.0.0-test' },
             { ...good, steps: [] },
             { ...good, error: 'one failed' },

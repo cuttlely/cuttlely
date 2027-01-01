@@ -4,6 +4,7 @@
 // It runs server Jest, then the node load test with coverage forced off so that test's load budget is a real check.
 // CI runs the same file only under pnpm test:coverage, which does not enforce the budget.
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -572,7 +573,7 @@ export function parseArgs(argv) {
                 '--fast runs lint, boundaries, typecheck, verify-test, eval-routes, harness-queue-trace, website-docs, chat-widget, versioning, version-consistency, harness-langsmith, native-source, unit, ui-unit, media-size, handoff-test, render-blueprint, and identity-migration'
             )
             console.log('--quick runs the pre-push checks without a build. --shard is for isolated CI jobs.')
-            console.log('--resume reuses full verification passes on the same clean HEAD and Node version.')
+            console.log('--resume reuses full verification passes on the same clean HEAD, Node version and verification settings.')
             console.log('CUTTLELY_VERIFY_PAUSE_SECONDS sets the minimum clock jump for one retry (default 60).')
             console.log('--fast skips the build step, so it needs a prior pnpm build.')
             console.log('unit Jest workers default to 50%. Set CUTTLELY_VERIFY_JEST_WORKERS to a positive integer or a percentage.')
@@ -668,7 +669,10 @@ export function writeReport(report, dir = REPORT_DIR) {
     ]
     for (const step of report.steps) {
         const resumed = step.resumed ? ' (resumed)' : ''
-        const note = step.interrupted ? `, first attempt ${step.interrupted.status} (gap ${formatDuration(step.interrupted.gapMs)})` : ''
+        const interruptions = step.interruptions ?? (step.interrupted ? [step.interrupted] : [])
+        const note = interruptions
+            .map(({ lane, status, gapMs }) => `, ${lane ? lane + ' ' : ''}first attempt ${status} (gap ${formatDuration(gapMs)})`)
+            .join('')
         lines.push(
             `| ${step.name} | ${step.status}${resumed}${note} | ${step.durationMs === null ? '' : formatDuration(step.durationMs)} |`
         )
@@ -747,6 +751,61 @@ function cleanHead(root, head) {
     return status.status === 0 && status.stdout === '' && gitHead(root) === head
 }
 
+// Test switches can turn a skipped fixture into a mandatory check. For connection
+// settings only record whether they are configured, never their contents.
+function verificationProfile() {
+    const switches = [
+        'CI',
+        'NODE_ENV',
+        'CUTTLELY_TEST_GUARD_LEGACY_ROUND_TRIPS',
+        'CUTTLELY_TEST_INTERACTIVE_BROWSER_MODE',
+        'CUTTLELY_TEST_NATIVE_OFFLINE_INLINE',
+        'CUTTLELY_TEST_NATIVE_REPORTLAB',
+        'CUTTLELY_TEST_LEGACY_RUNTIME',
+        'CUTTLELY_PINNED_NODE_TESTS',
+        'CUTTLELY_NATIVE_EXECUTOR',
+        'CUTTLELY_NATIVE_FILE_DECODER',
+        'CUTTLELY_NATIVE_REPORT_ASSETS',
+        'CUTTLELY_NATIVE_WORKER_IMAGE',
+        'CUTTLELY_TEST_NATIVE_PACKAGE'
+    ]
+    const inputs = ['DATABASE_URL', 'KRAKEN_TEST_DATABASE_URL', 'MYSQL_PWD', 'PGPASSWORD', 'PG_BINDIR', 'CUTTLELY_LEGACY_RUNTIME_DIR']
+    const profile = []
+    for (const key of Object.keys(process.env).sort()) {
+        if (switches.includes(key) || /^CUTTLELY_(VERIFY_|REQUIRE_|TEST_REQUIRE_|TEST_.*_REQUIRED$)/.test(key))
+            profile.push([key, process.env[key]])
+        else if (key.startsWith('CUTTLELY_TEST_') || inputs.includes(key)) profile.push([key, Boolean(process.env[key])])
+    }
+    return createHash('sha256').update(JSON.stringify(profile)).digest('hex')
+}
+
+// Include dependency outputs too. Turbo builds those even without an explicit filter.
+function buildDigest(root, steps) {
+    const hash = createHash('sha256')
+    const packages = path.join(root, 'packages')
+    function visit(file) {
+        const stat = fs.lstatSync(file)
+        hash.update(JSON.stringify([path.relative(packages, file), stat.mode, stat.isFile() ? stat.size : 0]))
+        if (stat.isFile()) hash.update(fs.readFileSync(file))
+        else if (stat.isDirectory()) {
+            for (const entry of fs.readdirSync(file).sort()) visit(path.join(file, entry))
+        } else throw new Error('Unsupported build output')
+    }
+    try {
+        if (!checkDistPreflight(steps, new Set(['build']), false, root).ok) return null
+        for (const pkg of fs.readdirSync(packages).sort()) {
+            for (const folder of ['dist', 'build']) {
+                const output = path.join(packages, pkg, folder)
+                if (fs.existsSync(output)) visit(output)
+            }
+        }
+        return hash.digest('hex')
+    } catch {
+        // A missing, unreadable or changing output cannot be reused.
+        return null
+    }
+}
+
 function resumeSteps(dir, report) {
     if (!report.clean) throw new Error('--resume needs a clean worktree and a known HEAD')
     let saved
@@ -758,6 +817,8 @@ function resumeSteps(dir, report) {
     if (saved?.head !== report.head) throw new Error('Cannot resume verification for a different HEAD')
     if (saved.clean !== true) throw new Error('Cannot resume without a clean verification record')
     const invalid = new Error('Cannot resume an invalid or incompatible verification report. Run pnpm verify to start fresh.')
+    if (saved.profile !== report.profile)
+        throw new Error('Cannot resume with different verification settings. Run pnpm verify to start fresh.')
     if (saved.mode !== 'full' || saved.node !== report.node || !Array.isArray(saved.steps) || saved.steps.length !== report.steps.length)
         throw invalid
     // A full run fails fast. Only a contiguous prefix can have completed successfully.
@@ -805,12 +866,15 @@ export function runPlan(parsed, { root = ROOT, run, clock } = {}) {
         steps: steps.map(({ name }) => ({ name, status: 'not-run', durationMs: null }))
     }
     const full = report.mode === 'full'
-    if (full) report.clean = cleanHead(root, report.head)
+    if (full) {
+        report.clean = cleanHead(root, report.head)
+        report.profile = verificationProfile()
+    }
     const prior = parsed.resume ? resumeSteps(dir, report) : []
     const needsCompiled = parsed.lane && parsed.lane !== 'compile'
     const build = prior.findIndex((step) => step.name === 'build')
-    if (build >= 0 && !checkDistPreflight(steps, new Set(['build']), false, root).ok) {
-        console.log('Build output is missing. Resuming at build.')
+    if (build >= 0 && (!prior[build].digest || prior[build].digest !== buildDigest(root, steps))) {
+        console.log('Build output is missing or changed. Resuming at build.')
         prior.length = build
     }
     const distCheck = checkDistPreflight(STEPS, parsed.skip, parsed.fast || needsCompiled, root)
@@ -832,6 +896,7 @@ export function runPlan(parsed, { root = ROOT, run, clock } = {}) {
             continue
         }
         const outcome = runStep(step, { run, clock, pauseMs: parsed.pauseMs })
+        if (full && step.name === 'build' && outcome.status === 'pass') outcome.digest = buildDigest(root, steps)
         if (step.files) outcome.files = step.files
         report.steps[i] = outcome
         if (report.clean && !cleanHead(root, report.head)) {

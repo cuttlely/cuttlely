@@ -404,9 +404,9 @@ const steps = {
         })
         const ticks = []
         let lastSeen = { nextRunAt: created.nextRunAt, lastResult: null, lastRunAt: null, lastReason: null }
-        const t0 = Date.now()
+        const t0 = performance.now()
         try {
-            while (Date.now() - t0 < watchMs) {
+            while (performance.now() - t0 < watchMs) {
                 const sched = (await api('GET', `/etl/pipelines/${p.pipelineId}/schedules`)).find((s) => s.id === created.id)
                 if (sched.nextRunAt !== lastSeen.nextRunAt) {
                     // The tick for lastSeen.nextRunAt happened between the previous poll and this one.

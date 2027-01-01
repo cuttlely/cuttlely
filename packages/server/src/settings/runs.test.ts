@@ -106,11 +106,11 @@ describe('runs in progress', () => {
     it('a shutdown waits for a background run, up to the drain time', async () => {
         let finish: () => void = () => undefined
         void trackBackgroundRun(new Promise<void>((resolve) => (finish = resolve)))
-        const started = Date.now()
+        const started = performance.now()
         const done = shutdownDrain(undefined, 2000, 20)
         setTimeout(() => finish(), 150)
         await done
-        expect(Date.now() - started).toBeGreaterThanOrEqual(120)
+        expect(performance.now() - started).toBeGreaterThanOrEqual(120)
         expect(runsInProgress()).toBe(0)
     })
 
@@ -206,8 +206,8 @@ function streamEvents(text: string) {
 }
 
 async function waitFor(check: () => boolean, ms = 3000) {
-    const until = Date.now() + ms
-    while (!check() && Date.now() < until) await new Promise((r) => setTimeout(r, 10))
+    const until = performance.now() + ms
+    while (!check() && performance.now() < until) await new Promise((r) => setTimeout(r, 10))
     if (!check()) throw new Error('timed out waiting')
 }
 
@@ -324,9 +324,9 @@ describe('shutdown drain', () => {
 
     it('closes at once when nothing is running', async () => {
         const { server } = await liveApp()
-        const started = Date.now()
+        const started = performance.now()
         expect(await shutdownDrain(server, 5000, 10)).toEqual({ endedRuns: 0, closedInTime: true })
-        expect(Date.now() - started).toBeLessThan(1000)
+        expect(performance.now() - started).toBeLessThan(1000)
     })
 
     it('reads the drain time from CUTTLELY_DRAIN_TIMEOUT_MS', () => {

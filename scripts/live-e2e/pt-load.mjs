@@ -111,7 +111,7 @@ async function runStage(level, kind) {
     const file = `${OUT}/stage-${level}-${kind}${TAG}.jsonl`
     const sink = fs.createWriteStream(file)
     const startIso = new Date().toISOString()
-    const deadline = Date.now() + STAGE_S * 1000
+    const deadline = performance.now() + STAGE_S * 1000
     let n = 0
     let stop = false
     let stoppedForMemory = false
@@ -135,7 +135,7 @@ async function runStage(level, kind) {
         }
     }, 30000)
     const worker = async (w) => {
-        while (Date.now() < deadline && !stop) {
+        while (performance.now() < deadline && !stop) {
             const i = n++
             const streaming = i % 2 === 1
             const question = kind === 'rag' ? GOLDEN[i % GOLDEN.length][0] : `load ${level} ${i}`

@@ -432,7 +432,7 @@ describe('logger.ts', () => {
             process.env.DEBUG = 'true'
             const repeated = 'a'.repeat(20000)
             const infoSpy = jest.spyOn(logger, 'info').mockImplementation(() => logger)
-            const started = Date.now()
+            const started = performance.now()
             const req = {
                 url: '/api/v1/chatflows',
                 method: 'POST',
@@ -447,7 +447,7 @@ describe('logger.ts', () => {
                 headers: {}
             } as any
             expressRequestLogger(req, {} as any, next)
-            expect(Date.now() - started).toBeLessThan(1000)
+            expect(performance.now() - started).toBeLessThan(1000)
             const query = (infoSpy.mock.calls[0][1] as { request: { query: Record<string, string> } }).request.query
             expect(query.note).toBe('**********')
             expect(query.local).toBe('**********')

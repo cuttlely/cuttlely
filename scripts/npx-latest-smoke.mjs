@@ -80,9 +80,9 @@ async function fail(label, message) {
 
 // Poll the readiness endpoints instead of sleeping a fixed time. Fail early if the container stops or crash-loops.
 async function waitReady(label) {
-    const deadline = Date.now() + READY_MS
+    const deadline = performance.now() + READY_MS
     let last = 'no response yet'
-    while (Date.now() < deadline) {
+    while (performance.now() < deadline) {
         const status = await inspect('{{.State.Status}} restarts={{.RestartCount}}')
         if (status === null) await fail(label, 'the cuttlely container does not exist after start')
         if (!/^(running|created|restarting)/.test(status)) await fail(label, `the container is ${status} instead of running`)
@@ -122,7 +122,7 @@ async function verifyOwner(label, login) {
 }
 
 async function startAndVerify(label, version) {
-    const started = Date.now()
+    const started = performance.now()
     try {
         await cli('start', '--no-open')
     } catch (error) {
@@ -135,7 +135,7 @@ async function startAndVerify(label, version) {
         await fail(label, `running image ${image} or server version ${served} does not match cuttlely@latest ${version}`)
     const health = await inspect('{{if .State.Health}}{{.State.Health.Status}}{{end}}')
     console.info(
-        `${label}: started in ${Math.round((Date.now() - started) / 1000)} s, image ${image}, container health ${health || 'n/a'}.`
+        `${label}: started in ${Math.round((performance.now() - started) / 1000)} s, image ${image}, container health ${health || 'n/a'}.`
     )
 }
 
@@ -145,9 +145,9 @@ async function stopAndVerify(label) {
     } catch (error) {
         await fail(label, `npx cuttlely@latest stop failed: ${error.message}`)
     }
-    const deadline = Date.now() + STOP_MS
+    const deadline = performance.now() + STOP_MS
     let status
-    while (Date.now() < deadline) {
+    while (performance.now() < deadline) {
         status = await inspect('{{.State.Status}}')
         if (status !== 'running' && status !== 'restarting') break
         await sleep(1000)
@@ -159,8 +159,8 @@ async function stopAndVerify(label) {
     if (exitCode !== '0' && exitCode !== '143') await fail(label, `the container exited with code ${exitCode} after a graceful stop`)
     const running = await docker('ps', '--filter', `name=^${CONTAINER}$`, '-q')
     if (running.output.trim()) await fail(label, 'the cuttlely container is still listed as running')
-    const portDeadline = Date.now() + 15000
-    while ((await portOpen()) && Date.now() < portDeadline) await sleep(1000)
+    const portDeadline = performance.now() + 15000
+    while ((await portOpen()) && performance.now() < portDeadline) await sleep(1000)
     if (await portOpen()) await fail(label, `port ${PORT} still accepts connections after stop`)
     const volume = await docker('volume', 'inspect', '--format', '{{.Name}}', VOLUME)
     if (volume.code !== 0) await fail(label, `the ${VOLUME} volume is missing after stop`)

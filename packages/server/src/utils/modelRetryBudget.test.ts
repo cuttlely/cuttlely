@@ -20,7 +20,7 @@ describe('chat model retry budget', () => {
         expect(retriesOf(model.caller)).toBe(2)
 
         let tries = 0
-        const started = Date.now()
+        const started = performance.now()
         const failure = await model.caller
             .call(async () => {
                 tries += 1
@@ -30,7 +30,7 @@ describe('chat model retry budget', () => {
 
         expect(tries).toBe(3)
         // Backoff between the three tries stays in seconds, not the old ~95 seconds.
-        expect(Date.now() - started).toBeLessThan(MODEL_RETRY_BUDGET.totalMs)
+        expect(performance.now() - started).toBeLessThan(MODEL_RETRY_BUDGET.totalMs)
         const answer = toPredictionError(failure)
         expect(answer.statusCode).toBe(429)
         expect(answer.retryAfterSeconds).toBe(12)

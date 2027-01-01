@@ -6,7 +6,7 @@
  * stops only when the `signal` in its call options aborts (as the OpenAI SDK cancels its HTTP request). It counts
  * every token produced after the abort. Flowise chatflow nodes call their chains without a signal, so on `main` the
  * model never gets one and runs to the end. The bar is 50 or fewer tokens after the abort. On an idle event loop the
- * run also stops within 2 s. A loaded box stretches each 2 ms token timer, so the wall-clock check adds that overrun
+ * run also stops within 2 s. A loaded box stretches each 2 ms token timer, so the elapsed time check adds that overrun
  * once (and, for a socket disconnect, a fixed slack). The token cap does not move.
  */
 import express, { Request } from 'express'
@@ -47,22 +47,22 @@ class CountingFakeChatModel extends BaseChatModel {
         runManager?: CallbackManagerForLLMRun
     ): Promise<ChatResult> {
         const signal = options.signal
-        signal?.addEventListener('abort', () => (this.abortedAt = Date.now()), { once: true })
+        signal?.addEventListener('abort', () => (this.abortedAt = performance.now()), { once: true })
         let text = ''
         try {
             for (let i = 0; i < TOTAL_TOKENS; i += 1) {
                 // Like a provider SDK: the request is cancelled only through the signal it was given.
                 if (signal?.aborted) throw new Error('AbortError: request aborted')
-                const waitStarted = Date.now()
+                const waitStarted = performance.now()
                 await new Promise((resolve) => setTimeout(resolve, TOKEN_INTERVAL_MS))
-                this.maxTimerOverrunMs = Math.max(this.maxTimerOverrunMs, Date.now() - waitStarted - TOKEN_INTERVAL_MS)
+                this.maxTimerOverrunMs = Math.max(this.maxTimerOverrunMs, performance.now() - waitStarted - TOKEN_INTERVAL_MS)
                 this.produced += 1
                 if (this.abortedAt !== undefined) this.producedAfterAbort += 1
                 text += `t${i} `
                 await runManager?.handleLLMNewToken(`t${i} `)
             }
         } finally {
-            this.stoppedAt = Date.now()
+            this.stoppedAt = performance.now()
         }
         return { generations: [{ text, message: new AIMessage(text) }] }
     }
@@ -103,7 +103,7 @@ describe('Client abort: runWithAbortSignal reaches the chat model inside a node'
             runLikeAFlowiseNode(model, () => {
                 tokens += 1
                 if (tokens === 3) {
-                    abortedAt = Date.now()
+                    abortedAt = performance.now()
                     controller.abort()
                 }
             })
@@ -270,7 +270,7 @@ describe('Client abort: streaming prediction, client disconnects after 3 tokens'
                         res.on('data', (chunk: Buffer) => {
                             tokens += (chunk.toString().match(/"event":"token"/g) || []).length
                             if (tokens >= 3 && !disconnectedAt) {
-                                disconnectedAt = Date.now()
+                                disconnectedAt = performance.now()
                                 req.destroy()
                                 resolve()
                             }
@@ -442,7 +442,7 @@ describe('Client abort: internal streaming prediction, client disconnects after 
                         res.on('data', (chunk: Buffer) => {
                             tokens += (chunk.toString().match(/"event":"token"/g) || []).length
                             if (tokens >= 3 && !disconnectedAt) {
-                                disconnectedAt = Date.now()
+                                disconnectedAt = performance.now()
                                 req.destroy()
                                 resolve()
                             }
