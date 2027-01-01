@@ -556,7 +556,7 @@ jobs:
                   node --test --test-reporter=tap packages/etl/check/interrupted-work.test.mjs | tee "$RUNNER_TEMP/interrupted-work.tap"
                   grep -Eq '^ok [0-9]+ - interrupted work on postgres$' "$RUNNER_TEMP/interrupted-work.tap"
                   grep -qx '# skipped 0' "$RUNNER_TEMP/interrupted-work.tap"
-                  awk '/^# pass /{found=1; if ($3 < 17) exit 1} END{if (!found) exit 1}' "$RUNNER_TEMP/interrupted-work.tap"
+                  awk '/^# pass /{found=1; if ($3 < 21) exit 1} END{if (!found) exit 1}' "$RUNNER_TEMP/interrupted-work.tap"
             - name: ETL run-control Postgres races ran
               env:
                   PGPASSWORD: postgres

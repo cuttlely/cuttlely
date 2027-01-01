@@ -2,7 +2,7 @@
 import { parentPort, workerData } from 'node:worker_threads'
 import { createRequire } from 'node:module'
 import { harnessSchema, queueWakeChannel, registerSideSchema } from './side-store-identity.mjs'
-import { claimedPayload, claimQueuedJobSql, postgresHarnessDdl, turnLeaseStatements } from './side-store-schema.mjs'
+import { claimedPayload, postgresHarnessDdl, turnLeaseStatements } from './side-store-schema.mjs'
 
 const requireServer = createRequire(new URL('../server/package.json', import.meta.url))
 const { Pool, Client, escapeIdentifier, escapeLiteral } = requireServer('pg')
@@ -163,8 +163,14 @@ async function finish(client, command) {
 // The pooled connection retains the installation's search path. Resolve tables, aggregates and
 // operators explicitly, just as the transactional queue path selects its own schema.
 const queueSchema = harnessSchema('queue')
-// A standalone claim sends the fixed UPDATE with the fence, then commits after checking its returned integers.
-const claimAfterQueueFence = `${transactionStart('queue')}; ${claimQueuedJobSql}`
+// Only the admitting process holds an inline waiter's context. Other jobs remain transferable.
+const queueClaimFence = transactionStart('queue')
+function claimSql(now, owner) {
+    return `UPDATE jobs SET status='running', updated_at=${now}, inline_owner=NULL
+        WHERE id=(SELECT id FROM jobs WHERE status='queued' AND (inline_owner IS NULL OR inline_owner=${owner})
+                  ORDER BY created_at LIMIT 1)
+          AND status='queued' RETURNING id,payload,cancel_requested`
+}
 // A subsequent SELECT gets a fresh snapshot after Cuttlely writers release the queue lock.
 const queueReadFence = `SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
                         SELECT pg_catalog.pg_advisory_xact_lock_shared(pg_catalog.hashtext(${escapeLiteral(queueSchema)}));`
@@ -391,7 +397,9 @@ async function execute({ scope, op, sql, params, owner, key, payload, usage, dea
         // A positive observation still goes through the ordinary locked claim. A new
         // arrival after an empty snapshot wakes workers or is found on the next poll.
         const pending = await pool.query(
-            `SELECT 1 FROM ${queueSchema}.jobs WHERE status OPERATOR(pg_catalog.=) 'queued'::pg_catalog.text LIMIT 1`
+            `SELECT 1 FROM ${queueSchema}.jobs WHERE status OPERATOR(pg_catalog.=) 'queued'::pg_catalog.text
+             AND (inline_owner IS NULL OR inline_owner OPERATOR(pg_catalog.=) $1) LIMIT 1`,
+            [owner]
         )
         if (pending.rowCount === 0) return
     }
@@ -400,8 +408,8 @@ async function execute({ scope, op, sql, params, owner, key, payload, usage, dea
     try {
         if (claim) {
             const response = active
-                ? await client.query(claimQueuedJobSql.replace('?', '$1'), params)
-                : (await client.query(claimAfterQueueFence.replace('?', String(params[0])))).at(-1)
+                ? await client.query(claimSql('$1', '$2'), [params[0], owner])
+                : (await client.query(`${queueClaimFence}; ${claimSql(params[0], owner ? escapeLiteral(owner) : 'NULL')}`)).at(-1)
             normalizeBigInts(response)
             result = response.rows[0]
             if (result && owner) {

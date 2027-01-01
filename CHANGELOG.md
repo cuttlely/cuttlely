@@ -12,9 +12,11 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 ### Fixed
 
+-   With PostgreSQL harness storage outside BullMQ queue mode, startup now fails a queued inline request when its web process has lost its coordinator lease. The request cannot run later, and the chat can accept a new turn (part of #907).
+
 -   When a service manager stops both the supervisor and the server after a direct PostgreSQL start, Cuttlely now lets open requests finish and exits normally. A second stop through the supervisor still ends the server immediately (#909).
 
--   Outside BullMQ queue mode, PostgreSQL startup recovery now checks the recorded process’s advisory lease on its reserved coordinator session. If the lease is gone, startup fails running agent team jobs and releases only their turns, terminates active direct Agentflow executions and fails running direct schedule occurrences. It never replays work or changes schedules. Queued jobs, ownerless rows, document loaders and other storage drivers remain outside this fix (part of #907).
+-   Outside BullMQ queue mode, PostgreSQL startup recovery now checks the recorded process’s advisory lease on its reserved coordinator session. If the lease is gone, startup fails running agent team jobs and releases only their turns, terminates active direct Agentflow executions and fails running direct schedule occurrences. It never replays work or changes schedules. Ownerless rows, document loaders and other storage drivers remain outside this fix (part of #907).
 
 -   If a new PostgreSQL installation stops during its first storage setup, Cuttlely retries on restart or stops for operator review. It no longer opens local SQLite side stores after the interruption (#906).
 
