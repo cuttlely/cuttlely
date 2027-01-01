@@ -586,6 +586,8 @@ The homepage lifecycle trail and Platform menu present Studio, Chromata, Anchor 
 
 Freeze the scope before cutting a release. If a design fails two review rounds, narrow it before the next review. The broader PostgreSQL coordinator recovery PR [#904](https://github.com/cuttlely/cuttlely/pull/904) closed. The narrower [#908](https://github.com/cuttlely/cuttlely/pull/908) shipped in 2.7.3.
 
-## D141. Resume full verification on the same clean commit
+## D141. Rerun verification steps interrupted by machine pauses
 
-Local full verification saves each step in the existing report. Only `pnpm verify --resume` reuses completed passes, and only for the same clean HEAD, Node version, verification settings and ordered full plan. Missing or changed compiled output requires a new build and all subsequent checks. Failed and unrun steps still need to run. A failed attempt gets one retry only when wall time advanced beyond monotonic elapsed time by at least the configured gap (60 seconds by default). This leaves test limits and the independent CI checks in D138 unchanged.
+Measure elapsed time with a monotonic clock. Retry a failed step once only when wall time advanced by at least the configured gap beyond monotonic time during that attempt. The default gap is 60 seconds. Label the first attempt `interrupted by box pause`. A signal alone does not qualify. Keep test limits and the independent CI checks in D138 unchanged.
+
+Every verification mode records the starting commit and fails if HEAD changes. Each invocation runs its selected checks from the start. Support for resuming an interrupted run is a possible follow-up.
