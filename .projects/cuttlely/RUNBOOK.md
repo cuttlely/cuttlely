@@ -136,7 +136,7 @@ Query Lab semantic-contract checks: `pnpm --filter @cuttlely/server test --runIn
 ```bash
 pnpm verify --quick           # local policy tests, lint, boundaries, docs, versions, media, secrets and blueprint checks
 pnpm verify                   # the full gate; `pnpm verify --help` lists the current steps
-pnpm verify --resume          # continue a full run with the same clean HEAD, Node version and verification settings (D141)
+pnpm verify --resume          # continue a full run that stayed clean, with the same HEAD, Node version and verification settings (D141)
 pnpm verify --fast            # lint, boundaries, typecheck, verify-test, eval-routes, harness-queue-trace, website-docs, chat-widget, versioning, version-consistency, harness-langsmith, native-source, unit, ui-unit, media-size, handoff-test, render-blueprint, identity-migration
 node scripts/check-boundaries.mjs   # zone crossings; --update only shrinks the baseline
 node scripts/health-report.mjs       # health table; exits 0. --image <ref> adds the image size
@@ -150,6 +150,8 @@ node scripts/proprietary-paths.mjs   # the lint CI job runs it with --base HEAD^
 The `version-consistency` step runs in both modes beside the flow-history `versioning` tests. Its single spot table in `scripts/version-consistency.mjs` checks current release notices, the leading `docs/releases.md` notice, the newest Upgrading to heading, the homepage next-steps label and Docker/widget pins against the root package version, accepts the hero's build-time `{version}`, and fails with file and line diagnostics for stale or missing spots. Historical sections and older release notices are excluded. Release preparation inserts the next `docs/releases.md` notice and `## Upgrading to` heading above the current ones and keeps the previous sections. Run it alone with `node scripts/version-consistency.mjs`; its fixture tests run in `verify-test` and can be run with `node --test scripts/version-consistency.test.mjs scripts/verify.test.mjs`. See [release preparation](../../docs/releases.md#prepare-on-a-fresh-ci-runner).
 
 The full gate needs Linux (CI, a Linux machine or the Docker image). On macOS `packages/harness/profile.mjs` refuses to compile agent profiles, which fails the verify-test, harness-queue-trace, harness, workspace-scope-isolation and canvas-actions steps, and `scripts/harness-run-timeout.test.mjs` in verify-test then never exits, so the gate hangs instead of failing.
+
+Full verification stops if HEAD changes or a clean worktree becomes dirty. Start a fresh run after correcting the checkout or changing verification settings, including the canvas test target, database ports or any `CUTTLELY_VERIFY_*` value.
 
 A run ends with a timing table of the steps that ran, slowest first. `scripts/media-size.allowlist` holds large media committed before the check, and is empty when every tracked file is under 5 MB. A new file does not go there. A listed path that is gone or under 5 MB fails until its line is removed.
 
