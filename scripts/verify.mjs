@@ -599,18 +599,25 @@ export function parseArgs(argv) {
 
 function git(root, ...args) {
     const result = spawnSync('git', args, { cwd: root, env: withoutGitEnv(), encoding: 'utf8' })
-    return result.status === 0 ? result.stdout.trim() : ''
+    return result.status === 0 ? result.stdout.trim() : null
+}
+
+function headReflogCount(root) {
+    // A reflog walk can return zero or fall back to the branch log. Check HEAD's
+    // own log first. Unlike HEAD@{0}, HEAD@{now} also rejects an empty log.
+    if (git(root, 'reflog', 'exists', 'HEAD') === null || !git(root, 'rev-parse', '--verify', 'HEAD@{now}')) return 0
+    return Number(git(root, 'rev-list', '--walk-reflogs', '--count', 'HEAD'))
 }
 
 // A command can switch commits and switch back before it returns. Check new
 // HEAD reflog entries once at the end, in addition to checking each attempt.
 function changedInReflog(root, head, initialCount) {
-    const count = git(root, 'rev-list', '--walk-reflogs', '--count', 'HEAD')
+    const count = headReflogCount(root)
     if (count === initialCount) return false
-    const added = Number(count) - Number(initialCount)
+    const added = count - initialCount
     if (added <= 0) return true
     const entries = git(root, 'reflog', 'show', '--format=%H', '-n', String(added), 'HEAD')
-    return entries.split('\n').some((commit) => commit !== head)
+    return !entries || entries.split('\n').some((commit) => commit !== head)
 }
 
 function formatDuration(ms) {
@@ -754,9 +761,9 @@ export function runStep(step, { run = runCommand, clock = readClock, pauseMs = D
 export function runPlan(parsed, { root = ROOT, run, clock } = {}) {
     const { steps, skip, fast, quick, lane, pauseMs } = parsed
     const dir = path.join(root, '.verify')
-    const readHead = () => git(root, 'rev-parse', '--verify', 'HEAD^{commit}')
+    const readHead = () => git(root, 'rev-parse', '--verify', 'HEAD^{commit}') ?? ''
     const head = readHead()
-    const initialCount = head && git(root, 'rev-list', '--walk-reflogs', '--count', 'HEAD')
+    const initialCount = head && headReflogCount(root)
     const headChanged = () => readHead() !== head
     const report = {
         head,
@@ -768,7 +775,7 @@ export function runPlan(parsed, { root = ROOT, run, clock } = {}) {
         steps: []
     }
     if (!head) report.error = 'Cannot resolve HEAD to a commit. Run verification in a Git checkout with readable Git metadata.'
-    else if (!initialCount) report.error = 'Cannot read the HEAD reflog before verification'
+    else if (!initialCount) report.error = 'Verification requires a readable, nonempty HEAD reflog.'
     const needsCompiled = lane && lane !== 'compile'
     if (!report.error) {
         const distCheck = checkDistPreflight(STEPS, skip, fast || needsCompiled, root)

@@ -334,7 +334,7 @@ describe('verification attempts', () => {
 describe('verification HEAD checks', () => {
     beforeEach(setPauseThreshold)
 
-    function fixture(t) {
+    function fixture(t, { logAllRefUpdates = true } = {}) {
         const root = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-head-'))
         t.after(() => fs.rmSync(root, { recursive: true, force: true }))
         const git = (...args) => {
@@ -343,7 +343,7 @@ describe('verification HEAD checks', () => {
             return result.stdout.trim()
         }
         git('init', '-q')
-        git('config', 'core.logAllRefUpdates', 'true')
+        git('config', 'core.logAllRefUpdates', String(logAllRefUpdates))
         fs.writeFileSync(path.join(root, '.gitignore'), '.verify/\n')
         git('add', '.gitignore')
         const commit = () =>
@@ -386,6 +386,51 @@ describe('verification HEAD checks', () => {
             { ...parseArgs([]), steps: [{ name: 'one' }] },
             { root, run: () => assert.fail('unexpected verification step') }
         )
+        assert.equal(report.ok, false)
+        assert.match(report.error, /HEAD/)
+    })
+
+    it('fails before running any steps when the HEAD reflog is missing', (t) => {
+        const { root, git, head } = fixture(t, { logAllRefUpdates: false })
+        assert.equal(git('rev-list', '--walk-reflogs', '--count', 'HEAD'), '0')
+        const report = runPlan(
+            { ...parseArgs(['--quick']), steps: [{ name: 'one' }] },
+            { root, run: () => assert.fail('unexpected verification step') }
+        )
+        assert.equal(report.head, head)
+        assert.equal(report.ok, false)
+        assert.match(report.error, /HEAD reflog/)
+        assert.deepEqual(report.steps, [])
+        const saved = JSON.parse(fs.readFileSync(path.join(root, '.verify', 'quick-report.json'), 'utf8'))
+        assert.deepEqual(saved, report)
+    })
+
+    it('does not accept a branch reflog in place of the missing HEAD reflog', (t) => {
+        const { root, git } = fixture(t, { logAllRefUpdates: false })
+        git('branch', '--create-reflog', 'other')
+        git('symbolic-ref', 'HEAD', 'refs/heads/other')
+        const report = runPlan(
+            { ...parseArgs([]), steps: [{ name: 'one' }] },
+            { root, run: () => assert.fail('unexpected verification step') }
+        )
+        assert.equal(report.ok, false)
+        assert.match(report.error, /HEAD reflog/)
+    })
+
+    it('fails if the HEAD reflog is emptied during a passing step', (t) => {
+        const { root, git, head } = fixture(t)
+        const report = runPlan(
+            { ...parseArgs([]), steps: [{ name: 'one' }] },
+            {
+                root,
+                run: () => {
+                    git('reflog', 'expire', '--expire=all', 'HEAD')
+                    return { status: 0 }
+                }
+            }
+        )
+        assert.equal(git('rev-parse', 'HEAD'), head)
+        assert.equal(report.steps[0].status, 'pass')
         assert.equal(report.ok, false)
         assert.match(report.error, /HEAD/)
     })
