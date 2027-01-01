@@ -241,6 +241,12 @@ To reproduce the complete check locally, run `node scripts/ci-gate.mjs preflight
 3. Check `git rev-parse HEAD` against the PR head and `.verify/verify-report.json` (or `.verify/quick-report.json` for website and documentation changes). The Node CI summary lists timings. Its seven-day artifact identifies the checked commit and attempt. Inspect the first failing job. Reproduce locally and compare against the base before classifying a failure as environmental. A retry needs a reason.
 4. Refresh a stale base and reverify after any commit change. When approved to merge, use `gh pr merge NUMBER --squash --match-head-commit SHA`. Plan releases separately with the [release guide](./docs/releases.md).
 
+Run `pnpm verify --resume` to continue a local full run after an interruption or failure. The runner saves progress in `.verify/verify-report.json` after each step. It reuses consecutive passes from the start of the plan and runs the remaining steps. If compiled output is missing, it runs the build and everything that follows it again. The summary labels reused passes as `resumed`.
+
+Both runs need a clean worktree, the same HEAD commit and the same Node version. Missing, damaged or incompatible reports cannot be resumed. Use plain `pnpm verify` for a fresh run. You cannot combine `--resume` with `--fast`, `--quick`, `--skip` or `--shard`.
+
+Verification measures elapsed time with a monotonic clock. If a step fails and wall time advanced at least 60 seconds more than elapsed time during that attempt, the runner labels it `interrupted by box pause` and retries the step once. A second failure stops the run. Set `CUTTLELY_VERIFY_PAUSE_SECONDS` to a positive whole number of seconds to change the minimum gap. Test timeouts stay the same.
+
 The run ends with a timing table of the steps that ran, slowest first, and `.verify/verify-summary.md` or `.verify/quick-summary.md` keeps each step's time.
 
 Verification gives its subprocesses a private temporary directory and removes only that run's files after completion or failure. On Linux, Python 3 supervises the run's descendants so detached test servers stop before cleanup. Jest files and the standalone CLI, startup and harness fixtures also clean their own temporary scopes. Existing temporary folders and concurrent runs are preserved; `.verify/` reports remain in the checkout.

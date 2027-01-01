@@ -5,15 +5,19 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { testGit } from './test-git.mjs'
 import {
     STEPS,
     checkDistPreflight,
     jestMaxWorkers,
     nodeLoadBudgetJestArgs,
-    runStepCommand,
+    parseArgs,
+    runPlan,
+    runStep,
     timingTable,
     uiJestArgs,
-    unitJestArgs
+    unitJestArgs,
+    writeReport
 } from './verify.mjs'
 
 const KEY = 'CUTTLELY_VERIFY_JEST_WORKERS'
@@ -165,59 +169,280 @@ describe('verify timing table', () => {
     })
 })
 
-describe('verify retryOnSignal', () => {
-    const step = { name: 'fake-step', retryOnSignal: true, command: 'node', args: ['x'], env: {} }
-    function runner(results) {
+describe('verification attempts', () => {
+    const step = { name: 'eval-routes', command: 'node', args: ['x'] }
+
+    function attempt(results, pauseMs) {
+        let wall = 1000
+        let mono = 0
         const calls = []
-        const run = (...args) => {
-            calls.push(args)
-            return results[calls.length - 1]
-        }
-        return { run, calls }
+        const outcome = runStep(step, {
+            pauseMs,
+            clock: () => ({ wall, mono }),
+            run: (command, args) => {
+                const { gap, status, signal } = results[calls.length]
+                calls.push([command, args])
+                mono += 100000
+                wall += 100000 + gap
+                return { status, signal }
+            }
+        })
+        return { outcome, calls }
     }
 
-    it('runs a step once more when its process was killed by a signal', () => {
-        const { run, calls } = runner([
-            { status: null, signal: 'SIGKILL' },
-            { status: 0, signal: null }
+    it('retries once at the threshold and records the interruption separately from active time', () => {
+        const { outcome, calls } = attempt([
+            { gap: 60000, status: 1 },
+            { gap: 0, status: 0 }
         ])
-        assert.deepEqual(runStepCommand(step, run), { status: 0, signal: null })
         assert.equal(calls.length, 2)
-        assert.deepEqual(calls[1], ['node', ['x'], {}])
+        assert.deepEqual(calls[1], calls[0])
+        assert.equal(outcome.status, 'pass')
+        assert.equal(outcome.durationMs, 200000)
+        assert.deepEqual(outcome.interrupted, { status: 'interrupted by box pause', gapMs: 60000, durationMs: 100000 })
     })
 
-    it('reports the second run when it is killed again, without a third try', () => {
-        const { run, calls } = runner([
-            { status: null, signal: 'SIGKILL' },
-            { status: null, signal: 'SIGSEGV' }
+    it('shows both attempts in the summary and excludes reused timings from this run', (t) => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-summary-'))
+        t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+        const { outcome } = attempt([
+            { gap: 60000, status: 1 },
+            { gap: 0, status: 0 }
         ])
-        assert.equal(runStepCommand(step, run).signal, 'SIGSEGV')
-        assert.equal(calls.length, 2)
+        writeReport({ mode: 'full', ok: true, steps: [outcome] }, dir)
+        assert.match(fs.readFileSync(path.join(dir, 'verify-summary.md'), 'utf8'), /pass, first attempt interrupted by box pause .*60.0s/)
+        assert.deepEqual(timingTable([{ ...outcome, resumed: true }]), [])
     })
 
-    it('does not retry a non-zero exit', () => {
-        const { run, calls } = runner([{ status: 1, signal: null }])
-        assert.equal(runStepCommand(step, run).status, 1)
+    it('reads a positive threshold in seconds', (t) => {
+        const key = 'CUTTLELY_VERIFY_PAUSE_SECONDS'
+        const saved = process.env[key]
+        t.after(() => {
+            if (saved === undefined) delete process.env[key]
+            else process.env[key] = saved
+        })
+        delete process.env[key]
+        assert.equal(parseArgs([]).pauseMs, 60000)
+        process.env[key] = '120'
+        assert.equal(parseArgs([]).pauseMs, 120000)
+        for (const value of ['0', '-1', 'NaN', 'Infinity', '']) {
+            process.env[key] = value
+            assert.throws(() => parseArgs([]), /CUTTLELY_VERIFY_PAUSE_SECONDS/)
+        }
+    })
+
+    it('keeps a second failure even if another jump occurs', () => {
+        const { outcome, calls } = attempt([
+            { gap: 70000, status: 1 },
+            { gap: 80000, status: 1 }
+        ])
+        assert.equal(calls.length, 2)
+        assert.equal(outcome.status, 'fail')
+        assert.equal(outcome.gapMs, 80000)
+    })
+
+    it('does not retry a slow failure, a backward adjustment, a small gap, or a successful step', () => {
+        for (const gap of [0, -70000, 59999]) assert.equal(attempt([{ gap, status: 1 }]).outcome.status, 'fail')
+        assert.equal(attempt([{ gap: 60000, status: 1 }], 61000).outcome.status, 'fail')
+        const { outcome } = attempt([{ gap: 70000, status: 0 }])
+        assert.equal(outcome.status, 'pass')
+        assert.equal(outcome.gapMs, 70000)
+        assert.equal(outcome.durationMs, 100000)
+    })
+
+    it('does not retry a signal without a clock jump', () => {
+        const { outcome, calls } = attempt([{ gap: 0, status: null, signal: 'SIGKILL' }])
+        assert.equal(outcome.status, 'fail')
         assert.equal(calls.length, 1)
     })
 
-    it('does not retry a signal on a step without retryOnSignal', () => {
-        const { run, calls } = runner([{ status: null, signal: 'SIGKILL' }])
-        assert.equal(runStepCommand({ ...step, retryOnSignal: false }, run).signal, 'SIGKILL')
-        assert.equal(calls.length, 1)
+    it('reports a real signal exit without a second process launch', (t) => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-signal-'))
+        t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+        const file = path.join(dir, 'attempts')
+        const code = `require('node:fs').appendFileSync(process.argv[1], 'x'); process.kill(process.pid, 'SIGKILL')`
+        const result = runStep({ ...step, command: process.execPath, args: ['-e', code, file] }, { clock: () => ({ mono: 0, wall: 0 }) })
+        assert.equal(result.status, 'fail')
+        assert.equal(fs.readFileSync(file, 'utf8'), 'x')
     })
 
-    it('retries a real process that kills itself on the first run', () => {
-        const marker = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'verify-signal-')), 'ran')
-        const code = `const fs = require('fs'); if (!fs.existsSync(process.argv[1])) { fs.writeFileSync(process.argv[1], ''); process.kill(process.pid, 'SIGKILL') }`
-        const run = (command, args) => spawnSync(command, args, { stdio: 'ignore' })
-        const result = runStepCommand(
-            { name: 'self-kill', retryOnSignal: true, command: process.execPath, args: ['-e', code, marker] },
-            run
+    it('reruns both commands of the unit step when the load check is interrupted', () => {
+        const calls = []
+        const outcome = runStep(
+            { name: 'unit' },
+            {
+                clock: () => ({ wall: calls.length >= 2 ? 60000 : 0, mono: 0 }),
+                run: (_, args) => {
+                    calls.push(args)
+                    return { status: calls.length === 2 ? 1 : 0 }
+                }
+            }
         )
-        assert.equal(result.signal, null)
-        assert.equal(result.status, 0)
-        assert.ok(fs.existsSync(marker))
+        assert.equal(outcome.status, 'pass')
+        assert.equal(calls.length, 4)
+        assert.deepEqual(calls.slice(2), calls.slice(0, 2))
+    })
+})
+
+describe('full verification progress', () => {
+    function fixture(t) {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-progress-'))
+        t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+        const git = (...args) => {
+            const result = testGit(root, args, { tmpRoot: root })
+            assert.equal(result.status, 0, result.stderr)
+        }
+        git('init', '-q')
+        fs.writeFileSync(path.join(root, '.gitignore'), '.verify/\n')
+        git('add', '.gitignore')
+        git('-c', 'user.name=test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'fixture')
+        const steps = ['one', 'two', 'three'].map((name) => ({ name, command: name }))
+        const file = path.join(root, '.verify', 'verify-report.json')
+        const read = () => JSON.parse(fs.readFileSync(file, 'utf8'))
+        const calls = []
+        const verify = (resume, execute = () => 0, clock) => {
+            calls.length = 0
+            return runPlan(
+                { ...parseArgs(resume ? ['--resume'] : []), steps },
+                {
+                    root,
+                    clock,
+                    run: (name) => {
+                        calls.push(name)
+                        return { status: execute(name) }
+                    }
+                }
+            )
+        }
+        return { root, git, file, read, calls, verify, steps }
+    }
+
+    it('saves each pass before the next step starts and resumes only the completed prefix', (t) => {
+        const { verify, read, calls } = fixture(t)
+        assert.throws(
+            () =>
+                verify(false, (name) => {
+                    if (name === 'two') throw new Error('terminated')
+                    return 0
+                }),
+            /terminated/
+        )
+        assert.equal(read().ok, false)
+        assert.deepEqual(
+            read().steps.map((s) => s.status),
+            ['pass', 'not-run', 'not-run']
+        )
+        verify(true, () => 1)
+        assert.deepEqual(calls, ['two'])
+        assert.equal(read().ok, false)
+        assert.deepEqual(
+            read().steps.map((s) => s.status),
+            ['pass', 'fail', 'not-run']
+        )
+        verify(true)
+        assert.deepEqual(calls, ['two', 'three'])
+        assert.equal(read().steps[0].resumed, true)
+        assert.equal(read().ok, true)
+        verify(false)
+        assert.deepEqual(calls, ['one', 'two', 'three'])
+    })
+
+    it('keeps the interrupted attempt visible after resuming a later failure', (t) => {
+        const { verify, read, calls } = fixture(t)
+        let wall = 0
+        verify(
+            false,
+            (name) => {
+                wall += 60000
+                return name === 'one' && calls.length === 2 ? 0 : 1
+            },
+            () => ({ wall, mono: 0 })
+        )
+        assert.deepEqual(calls, ['one', 'one', 'two', 'two'])
+        assert.equal(read().error, 'two failed')
+        verify(true)
+        assert.deepEqual(calls, ['two', 'three'])
+        assert.equal(read().steps[0].interrupted.status, 'interrupted by box pause')
+        assert.equal(read().steps[1].interrupted, undefined)
+    })
+
+    it('refuses progress from another commit', (t) => {
+        const { verify, git, calls } = fixture(t)
+        verify(false)
+        git(
+            '-c',
+            'user.name=test',
+            '-c',
+            'user.email=test@example.invalid',
+            '-c',
+            'commit.gpgsign=false',
+            'commit',
+            '--allow-empty',
+            '-qm',
+            'next'
+        )
+        assert.throws(() => verify(true), /HEAD/)
+        assert.deepEqual(calls, [])
+    })
+
+    it('refuses a dirty checkout, including untracked files, and cannot reuse a dirty run', (t) => {
+        const { verify, root, git } = fixture(t)
+        verify(false)
+        const file = path.join(root, 'extra')
+        fs.writeFileSync(file, 'change')
+        assert.throws(() => verify(true), /clean/)
+        git('add', 'extra')
+        assert.throws(() => verify(true), /clean/)
+        verify(false)
+        git('rm', '-q', '--cached', 'extra')
+        fs.unlinkSync(file)
+        assert.throws(() => verify(true), /clean/)
+    })
+
+    it('stops reusing results if tracked files change during a resumed step', (t) => {
+        const { verify, root, calls, read } = fixture(t)
+        verify(false, (name) => (name === 'two' ? 1 : 0))
+        verify(true, () => {
+            fs.appendFileSync(path.join(root, '.gitignore'), 'extra\n')
+            return 0
+        })
+        assert.equal(read().clean, false)
+        assert.equal(read().ok, false)
+        assert.deepEqual(calls, ['two'])
+        assert.equal(read().steps[2].status, 'not-run')
+    })
+
+    it('starts again at build if its output disappeared', (t) => {
+        const { verify, root, steps, calls } = fixture(t)
+        steps[1] = { name: 'build', command: 'build', args: ['--filter=fixture'] }
+        const pkg = path.join(root, 'packages', 'fixture')
+        fs.mkdirSync(pkg, { recursive: true })
+        fs.writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({ name: 'fixture' }))
+        fs.appendFileSync(path.join(root, '.git', 'info', 'exclude'), '\npackages/\n')
+        verify(false)
+        verify(true)
+        assert.deepEqual(calls, ['build', 'three'])
+    })
+
+    it('refuses missing, malformed, incomplete, skipped, or incompatible evidence', (t) => {
+        const { verify, file, read } = fixture(t)
+        assert.throws(() => verify(true), /resume/)
+        verify(false)
+        const good = read()
+        for (const bad of [
+            '{',
+            { ...good, mode: 'fast' },
+            { ...good, node: 'v24.0.0-test' },
+            { ...good, steps: [] },
+            { ...good, error: 'one failed' },
+            ...['skip', 'not-run', 'fail'].map((status) => ({ ...good, steps: [{ ...good.steps[0], status }, ...good.steps.slice(1)] }))
+        ]) {
+            fs.writeFileSync(file, typeof bad === 'string' ? bad : JSON.stringify(bad))
+            assert.throws(() => verify(true), /resume/)
+        }
+        for (const args of [['--fast'], ['--quick'], ['--shard', 'unit'], ['--skip', 'lint']]) {
+            assert.throws(() => parseArgs(['--resume', ...args]), /resume/)
+        }
     })
 })
 

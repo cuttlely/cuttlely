@@ -63,8 +63,8 @@ function groupMembers(pgid) {
 }
 
 async function waitFor(check, ms = 3000) {
-    const deadline = Date.now() + ms
-    while (!check() && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20))
+    const deadline = performance.now() + ms
+    while (!check() && performance.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20))
     return check()
 }
 

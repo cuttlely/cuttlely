@@ -16,8 +16,8 @@ const root = path.resolve(import.meta.dirname, '..')
 const { Client } = createRequire(path.join(root, 'packages/server/package.json'))('pg')
 
 async function until(check, label, timeout = 90000) {
-    const start = Date.now()
-    while (Date.now() - start < timeout) {
+    const start = performance.now()
+    while (performance.now() - start < timeout) {
         const value = await check()
         if (value) return value
         await delay(150)

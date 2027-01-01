@@ -1065,7 +1065,7 @@ describe('analyst relations: bakery database', () => {
         running.catch(() => {})
         // Only an active analyst backend counts: an idle one still shows its last query text in pg_stat_activity.
         let pid = null
-        for (const deadline = Date.now() + 8000; pid === null && Date.now() < deadline; ) {
+        for (const deadline = performance.now() + 8000; pid === null && performance.now() < deadline; ) {
             const found = await admin.query(
                 "SELECT pid FROM pg_stat_activity WHERE datname = $1 AND application_name = 'cuttlely-analyst' AND state = 'active' AND query LIKE '%pg_sleep(10)%' AND pid <> pg_backend_pid()",
                 [dbName]
@@ -1431,9 +1431,9 @@ describe('analyst relations: describe sample values on a made-up household budge
 
     it('skips only the column whose sample times out', async (t) => {
         if (db.skipped(t)) return
-        const started = Date.now()
+        const started = performance.now()
         const mix = await describeAnalystUrlRelation(db.url, { name: 'slow_mix' }, ['public.slow_mix'])
-        assert.ok(Date.now() - started >= SAMPLE_TIMEOUT_MS - 50, 'the slow column ran into its timeout')
+        assert.ok(performance.now() - started >= SAMPLE_TIMEOUT_MS - 50, 'the slow column ran into its timeout')
         assert.deepEqual(mix.values, { fast_category: ['  Utilities ', 'Groceries', 'Rent', 'Utilities'] })
         assert.deepEqual(mix.columns, ['slow_total text', 'fast_category text'])
     })
@@ -2363,7 +2363,7 @@ describe('analyst relations: writable CTEs on a scratch Postgres', () => {
 
     it('without a table selection, refuses functions, operators and casts that are not built in, before the query runs', async (t) => {
         if (skipped(t)) return
-        const started = Date.now()
+        const started = performance.now()
         await refusal(
             queryAnalystUrl(url, 'SELECT public.pause(3) LIMIT 1', { readOnlySql: true }),
             /function public\.pause\([^)]*\) is not built in/
@@ -2385,7 +2385,7 @@ describe('analyst relations: writable CTEs on a scratch Postgres', () => {
             queryAnalystUrl(url, 'SELECT (SELECT pg_catalog.pg_advisory_lock(1)) AS l LIMIT 1', { readOnlySql: true }),
             /not allowed/
         )
-        assert.ok(Date.now() - started < 2500, 'pause never ran')
+        assert.ok(performance.now() - started < 2500, 'pause never ran')
         const result = await queryAnalystUrl(
             url,
             "SELECT count(*)::int AS n, round(avg(id)::numeric, 1) AS mean, date_trunc('day', timestamp '2026-10-24 01:02') AS day, lower(min(name)) AS first FROM items LIMIT 1",

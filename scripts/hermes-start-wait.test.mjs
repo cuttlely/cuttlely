@@ -58,7 +58,7 @@ test('fails at once when Hermes is not supervised, is down, or the error is not 
 
 test('gives up after the start wait', async () => {
     let calls = 0
-    const started = Date.now()
+    const started = performance.now()
     await assert.rejects(
         call(
             async () => {
@@ -70,7 +70,7 @@ test('gives up after the start wait', async () => {
         /did not accept/
     )
     assert.ok(calls > 1)
-    assert.ok(Date.now() - started < 2000)
+    assert.ok(performance.now() - started < 2000)
 })
 
 test('reads the supervisor state and the wait setting', () => {

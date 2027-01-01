@@ -312,9 +312,9 @@ test(
                 (await pool.query("SELECT status FROM cuttlely_harness_queue.jobs WHERE payload::jsonb->>'runId'=$1", [pending.runId]))
                     .rows[0]?.status
             async function waitForJob(expected) {
-                const deadline = Date.now() + 30000
+                const deadline = performance.now() + 30000
                 while ((await jobStatus()) !== expected) {
-                    assert.ok(Date.now() < deadline, 'Expected external job status ' + expected)
+                    assert.ok(performance.now() < deadline, 'Expected external job status ' + expected)
                     await new Promise((resolve) => setTimeout(resolve, 100))
                 }
             }
@@ -329,9 +329,9 @@ test(
             assert.equal(unavailable.status, 503)
             await pool.query('ALTER TABLE token_usage_day DROP CONSTRAINT qa_hold_usage')
             // No client asks again until the external worker has independently committed its charge.
-            const settling = Date.now() + 30000
+            const settling = performance.now() + 30000
             while ((await usage()) === previous) {
-                assert.ok(Date.now() < settling, 'Worker must settle the accepted result without another HTTP read')
+                assert.ok(performance.now() < settling, 'Worker must settle the accepted result without another HTTP read')
                 await new Promise((resolve) => setTimeout(resolve, 100))
             }
             for (let n = 0; n < 2; n++) {
@@ -351,7 +351,7 @@ test(
             await pool.end()
         }
         let occurrence
-        const deadline = Date.now() + 60000
+        const deadline = performance.now() + 60000
         do {
             const { schedule } = await api(scheduleRoute)
             if (schedule.lastResult === 'failed') assert.fail('The due schedule failed.')
@@ -360,7 +360,7 @@ test(
                 break
             }
             await new Promise((resolve) => setTimeout(resolve, 1000))
-        } while (Date.now() < deadline)
+        } while (performance.now() < deadline)
         assert.ok(occurrence, 'The due schedule must record its completed run')
         await api(scheduleRoute + '/pause', {})
         stage = 'rollback'

@@ -237,8 +237,8 @@ runpy.run_path(str(root / "scripts" / "cuttlely-hermes-api.py"), run_name="__mai
 `
 
 async function waitFor(check, timeout, diagnostics) {
-    const deadline = Date.now() + timeout
-    while (Date.now() < deadline) {
+    const deadline = performance.now() + timeout
+    while (performance.now() < deadline) {
         const value = await check()
         if (value) return value
         await new Promise((resolve) => setTimeout(resolve, 50))
@@ -282,7 +282,7 @@ async function boot(t, shortTimeout) {
     const port = socket.address().port
     await new Promise((resolve) => socket.close(resolve))
     let output = ''
-    const started = Date.now()
+    const started = performance.now()
     const apiKey = randomBytes(32).toString('hex')
     fs.writeFileSync(path.join(home, 'profiles', 'pending', '.env'), `API_SERVER_KEY=${apiKey}\n`, { mode: 0o600 })
     const child = spawn(PYTHON, ['-u', '-c', DRIVER, ROOT], {
@@ -328,7 +328,7 @@ async function boot(t, shortTimeout) {
         29_000,
         () => output
     )
-    const healthMs = Date.now() - started
+    const healthMs = performance.now() - started
     assert.ok(healthMs < 30_000, output)
     t.diagnostic(
         `Hermes /health with never-answering initialize: ${healthMs} ms (${

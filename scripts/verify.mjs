@@ -9,10 +9,12 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { quickPlan, shardPlan } from './verify-plan.mjs'
+import { withoutGitEnv } from './test-git.mjs'
 import { runWithTestTemp } from './test-temp-run.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const REPORT_DIR = path.join(ROOT, '.verify')
+const DEFAULT_PAUSE_SECONDS = 60
 const require = createRequire(import.meta.url)
 
 export const STEPS = [
@@ -198,10 +200,9 @@ export const STEPS = [
     },
     {
         // Own process, run directly rather than beside the verify-test files: under that load its process was
-        // sometimes killed by a signal with no test failing. A signal exit is retried once; a test failure is not.
+        // sometimes killed by a signal with no test failing.
         name: 'eval-routes',
         fast: true,
-        retryOnSignal: true,
         command: process.execPath,
         args: [path.join(ROOT, 'scripts', 'eval-routes.test.cjs')]
     },
@@ -550,7 +551,8 @@ export function checkDistPreflight(steps, skip, fast, rootPath = ROOT) {
     return { ok: true }
 }
 
-function parseArgs(argv) {
+export function parseArgs(argv) {
+    let resume = false
     let fast = false
     let quick = false
     let lane
@@ -558,17 +560,20 @@ function parseArgs(argv) {
     for (let i = 0; i < argv.length; i += 1) {
         const arg = argv[i]
         if (arg === '--fast') fast = true
+        else if (arg === '--resume') resume = true
         else if (arg === '--quick') quick = true
         else if (arg === '--shard') {
             if (lane || !argv[i + 1]) throw new Error('--shard needs one lane')
             lane = argv[++i]
         } else if (arg === '--help' || arg === '-h') {
-            console.log('pnpm verify [--fast] [--skip <step>] | --quick | --shard <lane>')
+            console.log('pnpm verify [--fast] [--skip <step>] | --resume | --quick | --shard <lane>')
             console.log(`steps: ${STEPS.map((step) => step.name).join(', ')}`)
             console.log(
                 '--fast runs lint, boundaries, typecheck, verify-test, eval-routes, harness-queue-trace, website-docs, chat-widget, versioning, version-consistency, harness-langsmith, native-source, unit, ui-unit, media-size, handoff-test, render-blueprint, and identity-migration'
             )
             console.log('--quick runs the pre-push checks without a build. --shard is for isolated CI jobs.')
+            console.log('--resume reuses full verification passes on the same clean HEAD and Node version.')
+            console.log('CUTTLELY_VERIFY_PAUSE_SECONDS sets the minimum clock jump for one retry (default 60).')
             console.log('--fast skips the build step, so it needs a prior pnpm build.')
             console.log('unit Jest workers default to 50%. Set CUTTLELY_VERIFY_JEST_WORKERS to a positive integer or a percentage.')
             console.log(
@@ -588,12 +593,20 @@ function parseArgs(argv) {
         if (!known.has(name)) throw new Error(`Unknown step "${name}". Steps: ${[...known].join(', ')}`)
     }
     if ((quick || lane) && (fast || skip.size || (quick && lane))) throw new Error('Cannot combine verification profiles')
+    if (resume && (fast || quick || lane || skip.size)) throw new Error('--resume is only available for full verification')
+    const seconds = Number(process.env.CUTTLELY_VERIFY_PAUSE_SECONDS ?? DEFAULT_PAUSE_SECONDS)
+    if (!Number.isSafeInteger(seconds * 1000) || !Number.isInteger(seconds) || seconds <= 0)
+        throw new Error('CUTTLELY_VERIFY_PAUSE_SECONDS must be a positive whole number of seconds')
     const steps = quick ? quickPlan(STEPS) : lane ? shardPlan(STEPS, lane) : STEPS
-    return { fast, skip, quick, lane, steps }
+    return { fast, skip, quick, lane, steps, resume, pauseMs: seconds * 1000 }
 }
 
-function gitHead() {
-    const result = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' })
+function git(root, args) {
+    return spawnSync('git', args, { cwd: root, env: withoutGitEnv(), encoding: 'utf8' })
+}
+
+function gitHead(root) {
+    const result = git(root, ['rev-parse', 'HEAD'])
     return result.status === 0 ? result.stdout.trim() : ''
 }
 
@@ -604,7 +617,7 @@ function formatDuration(ms) {
 
 // Steps that ran, slowest first, with each step's share of the total. Skipped and not-run steps have no time.
 export function timingTable(steps) {
-    const timed = steps.filter((step) => typeof step.durationMs === 'number')
+    const timed = steps.filter((step) => !step.resumed && typeof step.durationMs === 'number')
     if (!timed.length) return []
     const total = timed.reduce((sum, step) => sum + step.durationMs, 0)
     const rows = [...timed]
@@ -633,10 +646,13 @@ function printTimings(steps) {
     for (const text of lines) console.log(text)
 }
 
-export function writeReport(report) {
+export function writeReport(report, dir = REPORT_DIR) {
     const prefix = report.mode === 'quick' ? 'quick' : 'verify'
-    fs.mkdirSync(REPORT_DIR, { recursive: true })
-    fs.writeFileSync(path.join(REPORT_DIR, prefix + '-report.json'), `${JSON.stringify(report, null, 2)}\n`)
+    fs.mkdirSync(dir, { recursive: true })
+    const file = path.join(dir, prefix + '-report.json')
+    const temp = file + '.' + process.pid + '.tmp'
+    fs.writeFileSync(temp, `${JSON.stringify(report, null, 2)}\n`)
+    fs.renameSync(temp, file)
     const lines = [
         '## Cuttlely verification',
         '',
@@ -644,14 +660,18 @@ export function writeReport(report) {
         '| --- | --- |',
         `| HEAD | \`${report.head || 'unknown'}\` |`,
         `| Node | \`${report.node}\` |`,
-        `| Result | ${report.ok ? 'pass' : 'fail'} |`,
+        `| Result | ${report.ok ? 'pass' : report.error ? 'fail' : 'incomplete'} |`,
         `| Mode | ${report.mode} |`,
         '',
         '| Step | Result | Duration |',
         '| --- | --- | --- |'
     ]
     for (const step of report.steps) {
-        lines.push(`| ${step.name} | ${step.status} | ${step.durationMs === null ? '' : formatDuration(step.durationMs)} |`)
+        const resumed = step.resumed ? ' (resumed)' : ''
+        const note = step.interrupted ? `, first attempt ${step.interrupted.status} (gap ${formatDuration(step.interrupted.gapMs)})` : ''
+        lines.push(
+            `| ${step.name} | ${step.status}${resumed}${note} | ${step.durationMs === null ? '' : formatDuration(step.durationMs)} |`
+        )
     }
     if (report.shards) {
         lines.push(
@@ -668,7 +688,7 @@ export function writeReport(report) {
         lines.push('', '```', report.error, '```')
     }
     lines.push('')
-    fs.writeFileSync(path.join(REPORT_DIR, prefix + '-summary.md'), lines.join('\n'))
+    fs.writeFileSync(path.join(dir, prefix + '-summary.md'), lines.join('\n'))
 }
 
 function runCommand(command, args, env) {
@@ -679,136 +699,166 @@ function runCommand(command, args, env) {
     })
 }
 
-// A step with retryOnSignal runs once more when its process was killed by a signal. A non-zero exit is not retried.
-export function runStepCommand(step, run = runCommand) {
-    const result = run(step.command, step.args, step.env)
-    if (!step.retryOnSignal || !result.signal) return result
-    console.log(`${step.name} was killed by ${result.signal}; running it once more`)
-    return run(step.command, step.args, step.env)
-}
-
-function runStep(step) {
-    const started = Date.now()
-    console.log(`\n==> ${step.name}`)
-    if (step.name === 'unit') {
-        let serverArgs
-        let loadArgs
-        try {
-            serverArgs = unitJestArgs()
-            loadArgs = nodeLoadBudgetJestArgs()
-        } catch (error) {
-            const message = error instanceof Error ? error.message : String(error)
-            console.error(message)
-            return { name: step.name, status: 'fail', durationMs: Date.now() - started }
-        }
-        console.log(`jest maxWorkers=${jestMaxWorkers()}`)
-        const server = runCommand('pnpm', serverArgs, step.env)
-        if (server.error) console.error(server.error.message)
-        if (server.status !== 0) {
-            const durationMs = Date.now() - started
-            console.log(`<== ${step.name} fail ${formatDuration(durationMs)}`)
-            return { name: step.name, status: 'fail', durationMs }
-        }
-        console.log('node load budget (coverage off)')
-        const load = runCommand('pnpm', loadArgs, step.env)
-        const durationMs = Date.now() - started
-        const status = load.status === 0 ? 'pass' : 'fail'
-        if (load.error) console.error(load.error.message)
-        console.log(`<== ${step.name} ${status} ${formatDuration(durationMs)}`)
-        return { name: step.name, status, durationMs }
-    }
-    if (step.name === 'ui-unit') {
-        let uiArgs
-        try {
-            uiArgs = uiJestArgs()
-        } catch (error) {
-            const message = error instanceof Error ? error.message : String(error)
-            console.error(message)
-            return { name: step.name, status: 'fail', durationMs: Date.now() - started }
-        }
-        console.log(`jest maxWorkers=${jestMaxWorkers()}`)
-        const result = runCommand('pnpm', uiArgs, step.env)
-        const durationMs = Date.now() - started
-        const status = result.status === 0 ? 'pass' : 'fail'
-        if (result.error) console.error(result.error.message)
-        console.log(`<== ${step.name} ${status} ${formatDuration(durationMs)}`)
-        return { name: step.name, status, durationMs }
-    }
-    const result = runStepCommand(step)
-    const durationMs = Date.now() - started
-    const status = result.status === 0 ? 'pass' : 'fail'
-    if (result.error) console.error(result.error.message)
-    console.log(`<== ${step.name} ${status} ${formatDuration(durationMs)}`)
-    return { name: step.name, status, durationMs }
-}
-
-function main() {
-    const problem = nodeProblem()
-    let parsed
+function runAttempt(step, run) {
+    if (step.name !== 'unit' && step.name !== 'ui-unit') return run(step.command, step.args, step.env)
+    let args
     try {
-        parsed = parseArgs(process.argv.slice(2))
+        args = step.name === 'unit' ? unitJestArgs() : uiJestArgs()
     } catch (error) {
-        console.error(error instanceof Error ? error.message : String(error))
-        process.exit(1)
+        return { status: 1, error }
     }
-    const head = gitHead()
+    console.log(`jest maxWorkers=${jestMaxWorkers()}`)
+    const result = run('pnpm', args, step.env)
+    if (step.name !== 'unit' || result.status !== 0) return result
+    console.log('node load budget (coverage off)')
+    return run('pnpm', nodeLoadBudgetJestArgs(), step.env)
+}
+
+function readClock() {
+    return { wall: Date.now(), mono: performance.now() }
+}
+
+// Synchronous commands block timers. Sample both clocks around each complete attempt.
+export function runStep(step, { run = runCommand, clock = readClock, pauseMs = DEFAULT_PAUSE_SECONDS * 1000 } = {}) {
+    let interrupted
+    for (;;) {
+        console.log(`\n==> ${step.name}`)
+        const start = clock()
+        const result = runAttempt(step, run)
+        const end = clock()
+        const durationMs = Math.round(end.mono - start.mono)
+        const gapMs = end.wall - start.wall - durationMs
+        if (result.error) console.error(result.error.message)
+        if (result.signal) console.error(`${step.name} exited on ${result.signal}`)
+        const status = result.status === 0 ? 'pass' : 'fail'
+        if (status === 'fail' && !interrupted && gapMs >= pauseMs) {
+            interrupted = { status: 'interrupted by box pause', gapMs, durationMs }
+            console.log(`<== ${step.name} ${interrupted.status} (gap ${formatDuration(gapMs)}), retrying once`)
+            continue
+        }
+        console.log(`<== ${step.name} ${status} ${formatDuration(durationMs)} (clock gap ${gapMs}ms)`)
+        return { name: step.name, status, durationMs: durationMs + (interrupted?.durationMs ?? 0), gapMs, interrupted }
+    }
+}
+
+function cleanHead(root, head) {
+    if (!/^[a-f0-9]{40}$/.test(head)) return false
+    const status = git(root, ['status', '--porcelain', '--untracked-files=normal', '--ignore-submodules=none'])
+    return status.status === 0 && status.stdout === '' && gitHead(root) === head
+}
+
+function resumeSteps(dir, report) {
+    if (!report.clean) throw new Error('--resume needs a clean worktree and a known HEAD')
+    let saved
+    try {
+        saved = JSON.parse(fs.readFileSync(path.join(dir, 'verify-report.json'), 'utf8'))
+    } catch {
+        throw new Error('Cannot resume without a readable verification report. Run pnpm verify to start fresh.')
+    }
+    if (saved?.head !== report.head) throw new Error('Cannot resume verification for a different HEAD')
+    if (saved.clean !== true) throw new Error('Cannot resume without a clean verification record')
+    const invalid = new Error('Cannot resume an invalid or incompatible verification report. Run pnpm verify to start fresh.')
+    if (saved.mode !== 'full' || saved.node !== report.node || !Array.isArray(saved.steps) || saved.steps.length !== report.steps.length)
+        throw invalid
+    // A full run fails fast. Only a contiguous prefix can have completed successfully.
+    const passed = []
+    let error = ''
+    for (const [i, step] of saved.steps.entries()) {
+        if (step?.name !== report.steps[i].name) throw invalid
+        if (step.status === 'not-run' && step.durationMs === null) continue
+        if (i !== passed.length || !Number.isSafeInteger(step.durationMs) || step.durationMs < 0) throw invalid
+        if (!Number.isSafeInteger(step.gapMs)) throw invalid
+        if (step.interrupted !== undefined) {
+            const first = step.interrupted
+            if (
+                first?.status !== 'interrupted by box pause' ||
+                !Number.isSafeInteger(first.gapMs) ||
+                first.gapMs <= 0 ||
+                !Number.isSafeInteger(first.durationMs) ||
+                first.durationMs < 0 ||
+                first.durationMs > step.durationMs
+            )
+                throw invalid
+        }
+        if (step.status === 'fail') {
+            error = `${step.name} failed`
+            continue
+        }
+        if (step.status !== 'pass') throw invalid
+        passed.push({ ...step, resumed: true })
+    }
+    if (saved.ok !== (passed.length === saved.steps.length) || saved.error !== error) throw invalid
+    return passed
+}
+
+export function runPlan(parsed, { root = ROOT, run, clock } = {}) {
+    const { steps } = parsed
+    const dir = path.join(root, '.verify')
+    const problem = nodeProblem()
     const report = {
-        head,
+        head: gitHead(root),
         node: process.version,
         ...(parsed.lane && { lane: parsed.lane, runId: process.env.GITHUB_RUN_ID }),
         mode: parsed.lane ? 'shard' : parsed.quick ? 'quick' : parsed.skip.size ? 'partial' : parsed.fast ? 'fast' : 'full',
-        ok: !problem,
+        ok: false,
         error: problem,
-        steps: []
+        steps: steps.map(({ name }) => ({ name, status: 'not-run', durationMs: null }))
     }
-    if (problem) {
-        console.error(problem)
-        writeReport(report)
-        process.exit(1)
-    }
-
-    const { steps } = parsed
+    const full = report.mode === 'full'
+    if (full) report.clean = cleanHead(root, report.head)
+    const prior = parsed.resume ? resumeSteps(dir, report) : []
     const needsCompiled = parsed.lane && parsed.lane !== 'compile'
-    const distCheck = checkDistPreflight(STEPS, parsed.skip, parsed.fast || needsCompiled)
-    if (!distCheck.ok) {
-        console.error(distCheck.message)
-        report.ok = false
-        report.error = distCheck.message
-        writeReport(report)
-        process.exit(1)
+    const build = prior.findIndex((step) => step.name === 'build')
+    if (build >= 0 && !checkDistPreflight(steps, new Set(['build']), false, root).ok) {
+        console.log('Build output is missing. Resuming at build.')
+        prior.length = build
+    }
+    const distCheck = checkDistPreflight(STEPS, parsed.skip, parsed.fast || needsCompiled, root)
+    if (problem || !distCheck.ok) {
+        report.error = problem || distCheck.message
+        writeReport(report, dir)
+        return report
     }
 
-    for (const step of steps) {
-        if (parsed.skip.has(step.name)) {
-            console.log(`\n==> ${step.name} skip (--skip)`)
-            report.steps.push({ name: step.name, status: 'skip', durationMs: null })
+    report.steps.splice(0, prior.length, ...prior)
+    for (const step of prior) console.log(`==> ${step.name} pass (resumed)`)
+    // Replace any older result before starting work, even when the first step is interrupted.
+    if (full && prior.length < steps.length) writeReport(report, dir)
+    for (let i = prior.length; i < steps.length; i++) {
+        const step = steps[i]
+        if (parsed.skip.has(step.name) || (parsed.fast && !step.fast)) {
+            console.log(`\n==> ${step.name} skip (${parsed.skip.has(step.name) ? '--skip' : '--fast'})`)
+            report.steps[i].status = 'skip'
             continue
         }
-        if (parsed.fast && !step.fast) {
-            console.log(`\n==> ${step.name} skip (--fast)`)
-            report.steps.push({ name: step.name, status: 'skip', durationMs: null })
-            continue
-        }
-        const outcome = runStep(step)
+        const outcome = runStep(step, { run, clock, pauseMs: parsed.pauseMs })
         if (step.files) outcome.files = step.files
-        report.steps.push(outcome)
-        if (outcome.status === 'fail') {
-            report.ok = false
-            report.error = `${step.name} failed`
-            for (const later of steps.slice(steps.indexOf(step) + 1)) {
-                report.steps.push({ name: later.name, status: 'not-run', durationMs: null })
-            }
-            writeReport(report)
-            printTimings(report.steps)
-            console.error(`\npnpm verify failed at ${step.name}`)
-            process.exit(1)
+        report.steps[i] = outcome
+        if (report.clean && !cleanHead(root, report.head)) {
+            report.clean = false
+            if (parsed.resume) report.error = 'HEAD or worktree changed during resumed verification'
         }
+        if (outcome.status === 'fail') report.error = `${step.name} failed`
+        if (report.error) break
+        if (full && i + 1 < steps.length) writeReport(report, dir)
     }
-    writeReport(report)
-    printTimings(report.steps)
-    console.log(`\npnpm verify passed (${report.mode})`)
-    const prefix = parsed.quick ? 'quick' : 'verify'
-    console.log(`report ${path.join(REPORT_DIR, prefix + '-report.json')}`)
+    report.ok = !report.error
+    writeReport(report, dir)
+    return report
+}
+
+function main() {
+    try {
+        const report = runPlan(parseArgs(process.argv.slice(2)))
+        printTimings(report.steps)
+        if (!report.ok) throw new Error(report.error)
+        console.log(`\npnpm verify passed (${report.mode})`)
+        const prefix = report.mode === 'quick' ? 'quick' : 'verify'
+        console.log(`report ${path.join(REPORT_DIR, prefix + '-report.json')}`)
+    } catch (error) {
+        console.error(error instanceof Error ? error.message : String(error))
+        process.exitCode = 1
+    }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

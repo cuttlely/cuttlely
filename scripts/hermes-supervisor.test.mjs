@@ -771,8 +771,8 @@ supervise_hermes
         })
         const checked = async (elapsed, active) => {
             setClock(elapsed)
-            const deadline = Date.now() + 8000
-            while (Date.now() < deadline) {
+            const deadline = performance.now() + 8000
+            while (performance.now() < deadline) {
                 try {
                     const value = JSON.parse(fs.readFileSync(path.join(dir, 'checked'), 'utf8'))
                     if (value.at === base + elapsed && value.active === active) return
@@ -1703,8 +1703,8 @@ describe('recovery restart with a slow server start', () => {
             await delay(2500)
             assert.equal(fs.existsSync(path.join(dir, 'status')), false, 'runtime not recorded as down')
             fs.writeFileSync(path.join(dir, 'listening'), '1')
-            const deadline = Date.now() + 8000
-            while (!fs.existsSync(path.join(dir, 'supervised')) && Date.now() < deadline) await delay(100)
+            const deadline = performance.now() + 8000
+            while (!fs.existsSync(path.join(dir, 'supervised')) && performance.now() < deadline) await delay(100)
             assert.equal(fs.existsSync(path.join(dir, 'supervised')), true, run.output)
             await run.exited
         } finally {
@@ -1726,8 +1726,8 @@ describe('recovery restart with a slow server start', () => {
             assert.equal(fs.readFileSync(path.join(dir, 'status'), 'utf8').trim(), 'down', run.output)
             assert.equal(fs.existsSync(path.join(dir, 'supervised')), false)
             fs.writeFileSync(path.join(dir, 'listening'), '1')
-            const deadline = Date.now() + 8000
-            while (!fs.existsSync(path.join(dir, 'supervised')) && Date.now() < deadline) await delay(100)
+            const deadline = performance.now() + 8000
+            while (!fs.existsSync(path.join(dir, 'supervised')) && performance.now() < deadline) await delay(100)
             assert.equal(fs.existsSync(path.join(dir, 'supervised')), true, run.output)
             await run.exited
         } finally {

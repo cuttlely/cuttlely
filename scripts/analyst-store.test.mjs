@@ -83,9 +83,9 @@ const env = {
     FLOWISE_SECRETKEY_OVERWRITE: 'analyst-test-key'
 }
 process.stdout.write('READY\\n')
-const started = Date.now()
+const started = performance.now()
 while (!fs.existsSync(go)) {
-    if (Date.now() - started > 20000) throw new Error('timed out waiting to start')
+    if (performance.now() - started > 20000) throw new Error('timed out waiting to start')
     await new Promise((resolve) => setTimeout(resolve, 5))
 }
 const store = await provisionAnalyst(env, { workspace })

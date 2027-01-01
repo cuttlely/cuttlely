@@ -140,7 +140,7 @@ describe('orchestrate live proxy', () => {
                         headers: { 'content-type': 'application/json' }
                     },
                     (res) => {
-                        res.on('data', (chunk) => arrived.push({ at: Date.now(), text: chunk.toString('utf8') }))
+                        res.on('data', (chunk) => arrived.push({ at: performance.now(), text: chunk.toString('utf8') }))
                         res.on('end', resolve)
                     }
                 )
