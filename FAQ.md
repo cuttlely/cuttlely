@@ -52,7 +52,7 @@ Like "cuddly".
 
 ### What is Cuttlely?
 
-Cuttlely 2.6.0 is the current release of the Native Agentic Application Platform. It unites STUDIO — Design, CHROMATA — Execute, ANCHOR — Verify, GRASP — Understand and SQWD — Scale. Cuttlely 2.0.0 introduced this native platform, and CHROMATA has been the execution runtime since then. Cuttlely 1.8.0 and earlier use the Hermes Agent Runtime in the [cuttlely-hermes](https://github.com/cuttlely/cuttlely-hermes) repository. Choose the capabilities your application needs. [Explore the platform](./docs/reference/brand-architecture.md).
+Cuttlely 2.7.3 is the current release of the Native Agentic Application Platform. It unites STUDIO — Design, CHROMATA — Execute, ANCHOR — Verify, GRASP — Understand and SQWD — Scale. Cuttlely 2.0.0 introduced this native platform, and CHROMATA has been the execution runtime since then. Cuttlely 1.8.0 and earlier use the Hermes Agent Runtime in the [cuttlely-hermes](https://github.com/cuttlely/cuttlely-hermes) repository. Choose the capabilities your application needs. [Explore the platform](./docs/reference/brand-architecture.md).
 
 Cuttlely 2.1 brings application design, agent execution, trusted intelligence, business insight and infrastructure together. Dashflows, in Grasp, is on by default. Administrators manage it under **Server Settings → Advanced**. An existing explicit off setting stays off. Its capabilities include:
 

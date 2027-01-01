@@ -144,7 +144,7 @@ Cuttlely 2.0.0 and later use CHROMATA and do not bundle the Hermes runtime. Cutt
 
 ## Next concrete tasks
 
-The dependency updates in [#881](https://github.com/cuttlely/cuttlely/pull/881), [#882](https://github.com/cuttlely/cuttlely/pull/882), [#920](https://github.com/cuttlely/cuttlely/pull/920) and [#923](https://github.com/cuttlely/cuttlely/pull/923) are on main. Initial PostgreSQL activation recovery landed in [#921](https://github.com/cuttlely/cuttlely/pull/921), and the direct PostgreSQL server now drains once when a stop reaches both the supervisor and server ([#925](https://github.com/cuttlely/cuttlely/pull/925)).
+The dependency updates in [#881](https://github.com/cuttlely/cuttlely/pull/881), [#882](https://github.com/cuttlely/cuttlely/pull/882), [#920](https://github.com/cuttlely/cuttlely/pull/920), [#923](https://github.com/cuttlely/cuttlely/pull/923) and [#924](https://github.com/cuttlely/cuttlely/pull/924) are on main. Initial PostgreSQL activation recovery landed in [#921](https://github.com/cuttlely/cuttlely/pull/921), and the direct PostgreSQL server now drains once when a stop reaches both the supervisor and server ([#925](https://github.com/cuttlely/cuttlely/pull/925)).
 
 [#922](https://github.com/cuttlely/cuttlely/pull/922) landed on main and covers only PostgreSQL outside BullMQ queue mode. After confirmed loss of the recorded coordinator lease, startup fails running harness jobs and releases their turns, terminates active direct Agentflow executions and fails running direct schedule logs. Leave abandoned queued inline requests, document loaders, BullMQ queue mode, SQLite, MySQL, MariaDB and work without a verifiable owner to [#907](https://github.com/cuttlely/cuttlely/issues/907).
 
