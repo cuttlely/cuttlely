@@ -745,37 +745,42 @@ export function runStep(step, { run = runCommand, clock = readClock, pauseMs = D
     }
 }
 
-function cleanHead(root, head) {
+function matchesCheckout(root, head, requireClean = true) {
     if (!/^[a-f0-9]{40}$/.test(head)) return false
-    const status = git(root, ['status', '--porcelain', '--untracked-files=normal', '--ignore-submodules=none'])
-    return status.status === 0 && status.stdout === '' && gitHead(root) === head
+    if (requireClean) {
+        const status = git(root, ['status', '--porcelain', '--untracked-files=normal', '--ignore-submodules=none'])
+        if (status.status !== 0 || status.stdout !== '') return false
+    }
+    return gitHead(root) === head
 }
 
-// Test switches can turn a skipped fixture into a mandatory check. For connection
-// settings only record whether they are configured, never their contents.
+// Test switches and service targets can change which checks run. Keep only the
+// combined digest in the local report, never individual settings or connection details.
 function verificationProfile() {
-    const switches = [
+    const inputs = new Set([
         'CI',
         'NODE_ENV',
-        'CUTTLELY_TEST_GUARD_LEGACY_ROUND_TRIPS',
-        'CUTTLELY_TEST_INTERACTIVE_BROWSER_MODE',
-        'CUTTLELY_TEST_NATIVE_OFFLINE_INLINE',
-        'CUTTLELY_TEST_NATIVE_REPORTLAB',
-        'CUTTLELY_TEST_LEGACY_RUNTIME',
+        'E2E_BASE_URL',
+        'PGHOST',
+        'PGPORT',
+        'PGUSER',
+        'PGPASSWORD',
+        'PG_BINDIR',
+        'MYSQL_PWD',
+        'DATABASE_URL',
+        'KRAKEN_TEST_DATABASE_URL',
+        'CUTTLELY_LEGACY_RUNTIME_DIR',
         'CUTTLELY_PINNED_NODE_TESTS',
         'CUTTLELY_NATIVE_EXECUTOR',
         'CUTTLELY_NATIVE_FILE_DECODER',
         'CUTTLELY_NATIVE_REPORT_ASSETS',
         'CUTTLELY_NATIVE_WORKER_IMAGE',
-        'CUTTLELY_TEST_NATIVE_PACKAGE'
-    ]
-    const inputs = ['DATABASE_URL', 'KRAKEN_TEST_DATABASE_URL', 'MYSQL_PWD', 'PGPASSWORD', 'PG_BINDIR', 'CUTTLELY_LEGACY_RUNTIME_DIR']
-    const profile = []
-    for (const key of Object.keys(process.env).sort()) {
-        if (switches.includes(key) || /^CUTTLELY_(VERIFY_|REQUIRE_|TEST_REQUIRE_|TEST_.*_REQUIRED$)/.test(key))
-            profile.push([key, process.env[key]])
-        else if (key.startsWith('CUTTLELY_TEST_') || inputs.includes(key)) profile.push([key, Boolean(process.env[key])])
-    }
+        'CUTTLELY_SAFEBOOT_FIXTURE_HOST'
+    ])
+    const profile = Object.keys(process.env)
+        .filter((key) => inputs.has(key) || /^CUTTLELY_(VERIFY|REQUIRE|TEST|PICKER)_/.test(key))
+        .sort()
+        .map((key) => [key, process.env[key]])
     return createHash('sha256').update(JSON.stringify(profile)).digest('hex')
 }
 
@@ -867,7 +872,7 @@ export function runPlan(parsed, { root = ROOT, run, clock } = {}) {
     }
     const full = report.mode === 'full'
     if (full) {
-        report.clean = cleanHead(root, report.head)
+        report.clean = matchesCheckout(root, report.head)
         report.profile = verificationProfile()
     }
     const prior = parsed.resume ? resumeSteps(dir, report) : []
@@ -884,6 +889,9 @@ export function runPlan(parsed, { root = ROOT, run, clock } = {}) {
         return report
     }
 
+    // Checking saved build output can take time, even when no steps remain.
+    if (prior.length && !matchesCheckout(root, report.head)) throw new Error('HEAD or worktree changed while checking saved verification')
+
     report.steps.splice(0, prior.length, ...prior)
     for (const step of prior) console.log(`==> ${step.name} pass (resumed)`)
     // Replace any older result before starting work, even when the first step is interrupted.
@@ -899,9 +907,9 @@ export function runPlan(parsed, { root = ROOT, run, clock } = {}) {
         if (full && step.name === 'build' && outcome.status === 'pass') outcome.digest = buildDigest(root, steps)
         if (step.files) outcome.files = step.files
         report.steps[i] = outcome
-        if (report.clean && !cleanHead(root, report.head)) {
+        if (full && report.head && !matchesCheckout(root, report.head, report.clean)) {
             report.clean = false
-            if (parsed.resume) report.error = 'HEAD or worktree changed during resumed verification'
+            report.error = 'HEAD or worktree changed during verification'
         }
         if (outcome.status === 'fail') report.error = `${step.name} failed`
         if (report.error) break

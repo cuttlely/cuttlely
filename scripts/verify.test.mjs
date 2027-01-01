@@ -323,7 +323,20 @@ describe('full verification progress', () => {
         git('init', '-q')
         fs.writeFileSync(path.join(root, '.gitignore'), '.verify/\n')
         git('add', '.gitignore')
-        git('-c', 'user.name=test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'fixture')
+        const commit = () =>
+            git(
+                '-c',
+                'user.name=test',
+                '-c',
+                'user.email=test@example.invalid',
+                '-c',
+                'commit.gpgsign=false',
+                'commit',
+                '--allow-empty',
+                '-qm',
+                'fixture'
+            )
+        commit()
         const steps = ['one', 'two', 'three'].map((name) => ({ name, command: name }))
         const file = path.join(root, '.verify', 'verify-report.json')
         const read = () => JSON.parse(fs.readFileSync(file, 'utf8'))
@@ -342,7 +355,7 @@ describe('full verification progress', () => {
                 }
             )
         }
-        return { root, git, file, read, calls, verify, steps }
+        return { root, git, commit, file, read, calls, verify, steps }
     }
 
     it('saves each pass before the next step starts and resumes only the completed prefix', (t) => {
@@ -377,11 +390,12 @@ describe('full verification progress', () => {
 
     it('keeps the interrupted attempt visible after resuming a later failure', (t) => {
         const { verify, read, calls } = fixture(t)
+        const gap = parseArgs([]).pauseMs
         let wall = 0
         verify(
             false,
             (name) => {
-                wall += 60000
+                wall += gap
                 return name === 'one' && calls.length === 2 ? 0 : 1
             },
             () => ({ wall, mono: 0 })
@@ -395,23 +409,28 @@ describe('full verification progress', () => {
     })
 
     it('refuses progress from another commit', (t) => {
-        const { verify, git, calls } = fixture(t)
+        const { verify, commit, calls } = fixture(t)
         verify(false)
-        git(
-            '-c',
-            'user.name=test',
-            '-c',
-            'user.email=test@example.invalid',
-            '-c',
-            'commit.gpgsign=false',
-            'commit',
-            '--allow-empty',
-            '-qm',
-            'next'
-        )
+        commit()
         assert.throws(() => verify(true), /HEAD/)
         assert.deepEqual(calls, [])
     })
+
+    for (const dirty of [false, true]) {
+        it(`stops a fresh full run when HEAD moves from a ${dirty ? 'dirty' : 'clean'} checkout`, (t) => {
+            const { verify, root, commit, calls, read } = fixture(t)
+            if (dirty) fs.writeFileSync(path.join(root, 'extra'), 'change')
+            verify(false, () => {
+                commit()
+                return 0
+            })
+            assert.deepEqual(calls, ['one'])
+            assert.equal(read().clean, false)
+            assert.equal(read().ok, false)
+            assert.match(read().error, /HEAD/)
+            assert.equal(read().steps[1].status, 'not-run')
+        })
+    }
 
     it('refuses a dirty checkout, including untracked files, and cannot reuse a dirty run', (t) => {
         const { verify, root, git } = fixture(t)
@@ -421,24 +440,26 @@ describe('full verification progress', () => {
         assert.throws(() => verify(true), /clean/)
         git('add', 'extra')
         assert.throws(() => verify(true), /clean/)
-        verify(false)
+        assert.equal(verify(false).ok, true)
         git('rm', '-q', '--cached', 'extra')
         fs.unlinkSync(file)
         assert.throws(() => verify(true), /clean/)
     })
 
-    it('stops reusing results if tracked files change during a resumed step', (t) => {
-        const { verify, root, calls, read } = fixture(t)
-        verify(false, (name) => (name === 'two' ? 1 : 0))
-        verify(true, () => {
-            fs.appendFileSync(path.join(root, '.gitignore'), 'extra\n')
-            return 0
+    for (const resume of [false, true]) {
+        it(`stops a ${resume ? 'resumed' : 'fresh'} run if tracked files change`, (t) => {
+            const { verify, root, calls, read } = fixture(t)
+            if (resume) verify(false, (name) => (name === 'two' ? 1 : 0))
+            verify(resume, () => {
+                fs.appendFileSync(path.join(root, '.gitignore'), 'extra\n')
+                return 0
+            })
+            assert.equal(read().clean, false)
+            assert.equal(read().ok, false)
+            assert.deepEqual(calls, [resume ? 'two' : 'one'])
+            assert.equal(read().steps[2].status, 'not-run')
         })
-        assert.equal(read().clean, false)
-        assert.equal(read().ok, false)
-        assert.deepEqual(calls, ['two'])
-        assert.equal(read().steps[2].status, 'not-run')
-    })
+    }
 
     it('reuses only identical build output and reruns downstream checks after a change', (t) => {
         const { verify, root, steps, calls, read } = fixture(t)
@@ -469,29 +490,36 @@ describe('full verification progress', () => {
         assert.deepEqual(calls, ['build', 'three'])
     })
 
-    it('refuses passes when test requirements change and never stores connection details', (t) => {
-        const { verify, calls, file } = fixture(t)
-        const flags = ['CUTTLELY_TEST_PG_REQUIRED', 'CUTTLELY_TEST_NATIVE_FILES_REQUIRED', 'CUTTLELY_VERIFY_DISK_LOSS']
-        for (const key of [...flags, 'CUTTLELY_TEST_PG_PASSWORD']) {
+    for (const [key, before, after] of [
+        ['CUTTLELY_PICKER_ONLY', '1', undefined],
+        ['E2E_BASE_URL', 'https://first.invalid', 'https://second.invalid'],
+        ['PGPORT', '33801', '33802'],
+        ['CUTTLELY_TEST_PG_PORT', '33801', '33802'],
+        ['CUTTLELY_TEST_PG_HOST', 'first.invalid', 'second.invalid'],
+        ['CUTTLELY_TEST_PG_PASSWORD', 'synthetic-connection-value', 'different-value'],
+        ['CUTTLELY_TEST_PG_REQUIRED', undefined, '1'],
+        ['CUTTLELY_TEST_NATIVE_FILES_REQUIRED', undefined, '1'],
+        ['CUTTLELY_VERIFY_DISK_LOSS', undefined, '1']
+    ]) {
+        it(`refuses to reuse passes after changing ${key}`, (t) => {
+            const { verify, calls, file } = fixture(t)
             const previous = process.env[key]
-            t.after(() => {
-                if (previous === undefined) delete process.env[key]
-                else process.env[key] = previous
-            })
-            delete process.env[key]
-        }
-        process.env.CUTTLELY_TEST_PG_PASSWORD = 'synthetic-connection-value'
-        verify(false)
-        assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /synthetic-connection-value/)
-        for (const key of flags) {
-            process.env[key] = '1'
-            assert.throws(() => verify(true), /resume/)
+            function set(value) {
+                if (value === undefined) delete process.env[key]
+                else process.env[key] = value
+            }
+            t.after(() => set(previous))
+            set(before)
+            verify(false)
+            assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /first\.invalid|synthetic-connection-value/)
+            set(after)
+            assert.throws(() => verify(true), /different verification settings/)
             assert.deepEqual(calls, [])
-            delete process.env[key]
-        }
-        verify(true)
-        assert.deepEqual(calls, [])
-    })
+            set(before)
+            verify(true)
+            assert.deepEqual(calls, [])
+        })
+    }
 
     it('refuses missing, malformed, incomplete, skipped, or incompatible evidence', (t) => {
         const { verify, file, read } = fixture(t)
