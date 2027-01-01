@@ -442,6 +442,36 @@ export function queuedHistoryIdSql(db) {
         : "COALESCE(json_extract(payload,'$.runId'), json_extract(payload,'$.syncHistoryId'))"
 }
 
+// A synchronous inline request reserves an ID, but only the runner normally opens its row.
+// Record the loss in the queue transaction without copying any of the unprocessed input.
+export function recordLostInlineRun(db, payload, queuedAt, now, message) {
+    const id = safeRunId(payload.syncHistoryId)
+    const name = harnessNameOf(payload.name)
+    if (!id || !name) return
+    const inserted = db
+        .prepare(
+            `INSERT INTO run_history (id, harness_name, chat_id, source, api_key_id, mode,
+                status, error_code, error_message, started_at, finished_at, latency_ms)
+             VALUES (?, ?, ?, ?, ?, ?, 'failed', 'worker_lost', ?, ?, ?, ?)
+             ON CONFLICT (id) DO NOTHING`
+        )
+        .run(
+            id,
+            name,
+            payload.chatId,
+            sourceOf(payload.source),
+            keyIdOf(payload.apiKeyId),
+            payload.mode === 'agent' ? 'agent' : null,
+            previewText(message),
+            queuedAt,
+            now,
+            Math.max(0, now - queuedAt)
+        )
+    if (!inserted.changes) return
+    prune(db, name)
+    return id
+}
+
 // The queue transaction owns the proof of failure. Update only its pre-admitted history row,
 // including an older API process's generic interruption, without replacing a completed turn.
 export function settleLostQueueRun(db, payload, status, code, message, now) {

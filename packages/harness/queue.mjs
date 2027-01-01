@@ -8,7 +8,15 @@ import { promptImages } from './images.mjs'
 import { sessionKey } from './session.mjs'
 import { acceptedUsageJob, claimQueuedJobSql, openUsageRun } from './side-store-schema.mjs'
 import { harnessUsesPostgres, listenForQueueWork, notifyQueueWorkers, queueOwner } from './side-store-postgres.mjs'
-import { accountReturnedBackgroundRun, finishHarnessRun, getRun, newRunId, queuedHistoryIdSql, settleLostQueueRun } from './history.mjs'
+import {
+    accountReturnedBackgroundRun,
+    finishHarnessRun,
+    getRun,
+    newRunId,
+    queuedHistoryIdSql,
+    recordLostInlineRun,
+    settleLostQueueRun
+} from './history.mjs'
 import { getHarness } from './store.mjs'
 import availability from './availability.cjs'
 import { appendEvent, appendJobEvent, recordToolPhase } from './queue-events.mjs'
@@ -151,9 +159,14 @@ function failExpiredWorker(db, id, cutoff, now) {
     failLostJob(db, id, JSON.parse(expired.payload), now)
 }
 
-function failLostJob(db, id, payload, now, reason) {
-    const message = reason ?? 'The harness worker stopped before the turn finished.' + markUnconfirmedToolCalls(db, id)
-    const historyId = settleLostQueueRun(db, payload, 'failed', 'worker_lost', message, now)
+function failLostJob(db, id, payload, now, inlineQueuedAt) {
+    const waiting = inlineQueuedAt !== undefined
+    const message = waiting
+        ? 'The inline process stopped before the queued request started.'
+        : 'The harness worker stopped before the turn finished.' + markUnconfirmedToolCalls(db, id)
+    const historyId = waiting
+        ? recordLostInlineRun(db, payload, inlineQueuedAt, now, message)
+        : settleLostQueueRun(db, payload, 'failed', 'worker_lost', message, now)
     // Keep the same JSON text compatibility as the claim, including escaped NULs.
     delete payload.images
     delete payload.managedUploadReceipts
@@ -187,11 +200,11 @@ export async function settleInterruptedQueue(gone) {
             immediate((db) => {
                 // A queued request has no turn to release. Read its payload only after confirming the loss.
                 const row = db
-                    .prepare("SELECT payload FROM jobs WHERE id=? AND status='queued' AND inline_owner=? FOR UPDATE")
+                    .prepare("SELECT payload, created_at FROM jobs WHERE id=? AND status='queued' AND inline_owner=? FOR UPDATE")
                     .get(id, owner)
                 const request = row && recoveryPayload(row.payload)
                 if (!request?.syncHistoryId || request.runId || request.workOwner) return
-                failLostJob(db, id, request, Date.now(), 'The inline process stopped before the queued request started.')
+                failLostJob(db, id, request, Date.now(), row.created_at)
             })
             continue
         }
