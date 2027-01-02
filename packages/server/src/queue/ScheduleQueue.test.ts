@@ -265,6 +265,18 @@ describe('upsertJobScheduler', () => {
             expect.objectContaining({ name: 'schedule:rec-1' })
         )
     })
+
+    it('skips registration and removes the scheduler for an over-length cron expression', async () => {
+        const suffix = ' * * * *'
+        const expression257 = '0,'.repeat(123) + '000' + suffix
+        expect(expression257.length).toBe(257)
+
+        const q = makeQueue()
+        await expect(q.upsertJobScheduler(makeRecord({ cronExpression: expression257 }) as any)).resolves.toBeUndefined()
+
+        expect(mockBullQueue.upsertJobScheduler).not.toHaveBeenCalled()
+        expect(mockBullQueue.removeJobScheduler).toHaveBeenCalledWith('schedule:rec-1')
+    })
 })
 
 // ─── removeJobScheduler ───────────────────────────────────────────────────────

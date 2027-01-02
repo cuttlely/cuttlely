@@ -47,6 +47,15 @@ describe('validateCronExpression', () => {
         it('accepts valid timezone', () => {
             expect(validateCronExpression('0 9 * * 1-5', 'America/New_York')).toEqual({ valid: true })
         })
+
+        it('accepts a valid cron expression of exactly 256 characters', () => {
+            // Pad the minute field with a redundant comma list so the full 5-field
+            // expression is exactly MAX_CRON_EXPRESSION_LENGTH characters long.
+            const suffix = ' * * * *'
+            const expression256 = '0,'.repeat(123) + '00' + suffix
+            expect(expression256.length).toBe(256)
+            expect(validateCronExpression(expression256)).toEqual({ valid: true })
+        })
     })
 
     describe('invalid inputs', () => {
@@ -117,6 +126,22 @@ describe('validateCronExpression', () => {
             const result = validateCronExpression('* * * * *', 'Invalid/Timezone')
             expect(result.valid).toBe(false)
             expect(result.error).toMatch(/Invalid timezone/)
+        })
+
+        it('rejects a cron expression longer than 256 characters', () => {
+            const suffix = ' * * * *'
+            const expression257 = '0,'.repeat(123) + '000' + suffix
+            expect(expression257.length).toBe(257)
+            const result = validateCronExpression(expression257)
+            expect(result.valid).toBe(false)
+            expect(result.error).toBe('Cron expression must be 256 characters or fewer')
+        })
+
+        it('rejects the advisory oversize comma-list shape by length', () => {
+            const expression = '*,'.repeat(800_000) + '* * * * *'
+            const result = validateCronExpression(expression)
+            expect(result.valid).toBe(false)
+            expect(result.error).toBe('Cron expression must be 256 characters or fewer')
         })
     })
 
@@ -616,6 +641,15 @@ describe('resolveScheduleCron', () => {
             expect(result.error).toBeDefined()
         })
 
+        it('returns the length-cap error for an over-length Start-node expression', () => {
+            const suffix = ' * * * *'
+            const expression257 = '0,'.repeat(123) + '000' + suffix
+            expect(expression257.length).toBe(257)
+            const result = resolveScheduleCron({ scheduleCronExpression: expression257 })
+            expect(result.valid).toBe(false)
+            expect(result.error).toBe('Cron expression must be 256 characters or fewer')
+        })
+
         it('validates timezone from inputs', () => {
             const result = resolveScheduleCron({
                 scheduleCronExpression: '0 9 * * *',
@@ -724,6 +758,21 @@ describe('canScheduleEnable', () => {
                 scheduleEndDate: futureDate
             })
         ).toBe(false)
+    })
+
+    it('returns false for an over-length Start-node cron expression', () => {
+        const suffix = ' * * * *'
+        const expression257 = '0,'.repeat(123) + '000' + suffix
+        expect(expression257.length).toBe(257)
+        expect(
+            canScheduleEnable({
+                scheduleCronExpression: expression257,
+                scheduleInputMode: 'text',
+                scheduleDefaultInput: 'hello',
+                scheduleEndDate: futureDate
+            })
+        ).toBe(false)
+        expect(resolveScheduleCron({ scheduleCronExpression: expression257 }).error).toBe('Cron expression must be 256 characters or fewer')
     })
 
     it('returns false when end date is in the past', () => {

@@ -11,6 +11,7 @@ import { UsageCacheManager } from '../UsageCacheManager'
 import { RedisEventPublisher } from './RedisEventPublisher'
 import { executeScheduleJob } from '../schedule/ScheduleExecutor'
 import type { OssIdentity } from '../identity/ossPlatform'
+import { MAX_CRON_EXPRESSION_LENGTH } from '../services/schedule/utils'
 
 interface ScheduleQueueOptions {
     appDataSource: DataSource
@@ -98,6 +99,16 @@ export class ScheduleQueue extends BaseQueue {
      * BullMQ deduplicates repeatable jobs by jobId pattern — safe to call on every startup.
      */
     public async upsertJobScheduler(record: ScheduleRecord): Promise<void> {
+        if (!record.cronExpression || record.cronExpression.length > MAX_CRON_EXPRESSION_LENGTH) {
+            logger.warn(
+                `[ScheduleQueue]: Skipping schedule ${record.id}: cron expression length ${
+                    record.cronExpression?.length ?? 0
+                } exceeds ${MAX_CRON_EXPRESSION_LENGTH}`
+            )
+            await this.removeJobScheduler(record.id)
+            return
+        }
+
         const timezone = record.timezone ?? 'UTC'
         const jobData: ScheduleAgentflowJobData = {
             scheduleRecordId: record.id,
