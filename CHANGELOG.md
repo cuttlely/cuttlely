@@ -20,6 +20,10 @@ This file records every notable change to Cuttlely. The format follows [Keep a C
 
 -   If a new PostgreSQL installation stops during its first storage setup, Cuttlely retries on restart or stops for operator review. It no longer opens local SQLite side stores after the interruption (#906).
 
+### Security
+
+-   Schedules now reject cron expressions longer than 256 characters with the message "Cron expression must be 256 characters or fewer". In BullMQ queue mode, a stored schedule whose expression is longer than that is skipped at startup with a warning instead of being registered. This removes an input that could exhaust server memory in cron-parser; the cron-parser advisory stays open until the BullMQ upgrade.
+
 ## [2.7.3] - 2026-12-30
 
 ### Added

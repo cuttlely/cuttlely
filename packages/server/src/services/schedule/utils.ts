@@ -9,6 +9,9 @@ import type { ScheduleInputMode } from '../../Interface'
 
 const MIN_SCHEDULE_INTERVAL_SECONDS = Math.max(1, parseInt(process.env.MIN_SCHEDULE_INTERVAL_SECONDS || '60', 10) || 60)
 
+/** Maximum accepted length for a cron expression on the schedule path. */
+export const MAX_CRON_EXPRESSION_LENGTH = 256
+
 /**
  * Validates a cron expression and returns parsed info.
  * Uses a lightweight regex-based check without external dependencies.
@@ -22,6 +25,10 @@ export const validateCronExpression = (
 ): { valid: boolean; error?: string } => {
     if (!expression || typeof expression !== 'string') {
         return { valid: false, error: 'Cron expression must be a non-empty string' }
+    }
+
+    if (expression.length > MAX_CRON_EXPRESSION_LENGTH) {
+        return { valid: false, error: `Cron expression must be ${MAX_CRON_EXPRESSION_LENGTH} characters or fewer` }
     }
 
     const trimmed = expression.trim()
