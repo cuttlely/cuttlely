@@ -132,6 +132,7 @@
             "fast-xml-builder": "^1.1.7",
             "proxy-addr": "^2.0.8",
             "@mem0/community>@langchain/community": "1.1.12",
+            "htmlparser2@12>domutils": "4.1.2",
             "@xmldom/xmldom@0.8": "^0.8.14",
             "brace-expansion@1": "^1.1.20",
             "brace-expansion@2": "^2.1.6",
